@@ -121,7 +121,14 @@ async function pile({ page, read, open, collected, shot }) {
     else await page.keyboard.press('Tab');
   }
   assert.deepEqual((await read()).locations.hardware.searched, [spotOf('hardware', 'timber')]);
-  console.log('pile: cleared by keyboard');
+  // Back in the shop, the two pale lengths are gone from the rack: shade where they stood, and the plank next to it still lit.
+  await page.waitForFunction(() => {
+    const { ctx, canvas } = window.__app, scale = canvas.width / 1280;
+    const red = (x, y) => ctx.getImageData(x * scale, y * scale, 1, 1).data[0];
+    return red(474, 142) < 120 && red(512, 170) > 150;
+  });
+  await shot('pile-gap');
+  console.log('pile: cleared by keyboard, and gone from the rack');
 
   // The haul with the mouse, at a steady hand's price.
   const mesh = await open('hardware', 'meshrolls');

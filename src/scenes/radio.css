@@ -22,11 +22,8 @@
 .radio .orchard-pause { min-height:44px; }
 .radio:has(.orchard-card) .orchard-pause { display:none; }
 .radio .radio-log { pointer-events:none; }
-@media (aspect-ratio > 5/4) {
-  body:has(.radio.orchard-scene) .replay-exit { top:3px; left:auto; right:calc(50vw - min(50vw,88.89dvh) + 145px); transform:none; }
-}
 @media (max-width:1100px) and (aspect-ratio > 5/4), (max-height:610px) and (aspect-ratio > 5/4) {
-  body:has(.radio.orchard-scene) .replay-exit { right:84px; }
+  body:has(.radio.orchard-scene) .replay-exit { top:3px; left:auto; right:84px; transform:none; }
   body:has(.replay-exit) .radio .radio-status:not([hidden]) { max-width:calc(100vw - 245px); }
 }
 .radio .radio-log .line { text-wrap:pretty; }
@@ -46,6 +43,12 @@
   border:1px solid #866d47; border-radius:5px; color:#fff1d2;
 }
 #ui .radio .qte.ask { max-width:none; border-color:#c29556; background:linear-gradient(#372919fc,#19110afa); }
+/* An answer to give: the three of them come up from the set, one after the other. */
+#ui .radio .radio-answers .qte:not(.stays) { animation:radio-asked .22s cubic-bezier(.2,.8,.3,1) both; }
+#ui .radio .radio-answers .qte:nth-child(2) { animation-delay:.05s; }
+#ui .radio .radio-answers .qte:nth-child(3) { animation-delay:.1s; }
+#ui .radio .radio-answers .qte.put-away { animation:window-goes .15s ease-in forwards; }
+@keyframes radio-asked { from { opacity:0; translate:0 12px; } }
 #ui .radio .qte-hello { border-color:#bfd88c; color:#d5f5ac; }
 #ui .radio .qte-hand { pointer-events:none; }
 #ui .radio .qte:is(:hover,:focus-visible,:active,.held) { background:#593c1c; border-color:#ffd783; color:#fff; }
@@ -67,7 +70,8 @@
 .radio .radio-card:not(:has(.chapter-revisit[open])) {
   display:grid; grid-template-rows:minmax(0,1fr) auto auto; max-height:100%;
 }
-.radio .orchard-record { display:block; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+/* With room above it: a scroller cuts what rises over its first line, and its title lost the accents of its capitals. */
+.radio .orchard-record { display:block; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; margin-top:-9px; padding-top:9px; }
 .radio .radio-face { float:right; height:96px; max-width:28%; object-fit:contain; margin-left:6px; }
 .radio .radio-card .who { letter-spacing:.08em; }
 .radio .radio-card .trail { clear:both; }

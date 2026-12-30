@@ -1,3 +1,4 @@
+import './kitchen-bolts.css';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
@@ -100,8 +101,11 @@ export function watchKitchenDoor(image: HTMLImageElement, cover?: DoorCover) {
 /** A second way to play the kitchen without finding the stove idea. A released bolt
  * stays where it is. Continued pressure from both sides makes it slide backwards. */
 export function kitchenDoor(seated = false) {
+  // On the frame, the plate of the keeper, and over the bar its loop; between the two, what is screwed to the door.
   const rails = [0, 1].map(() => el('div', { class: 'kitchen-bolt' }, [
-    el('i', { class: 'bolt-rail' }), el('i', { class: 'bolt-shaft' }), el('i', { class: 'bolt-catch' }),
+    el('i', { class: 'bolt-catch' }),
+    el('i', { class: 'bolt-mount' }, [el('i', { class: 'bolt-rail' }), el('i', { class: 'bolt-shaft' })]),
+    el('i', { class: 'bolt-keep' }),
   ]));
   const door = el('div', { class: 'kitchen-door-detail' }, rails);
   door.setAttribute('aria-hidden', 'true');
@@ -124,8 +128,11 @@ export function kitchenBolts(field: HTMLElement, note: HTMLElement, toggle: HTML
   progress.max = 1;
   progress.setAttribute('aria-label', L('Course du verrou', 'Bolt travel'));
   note.replaceChildren(status, progress);
+  // Beside the arrow of the gesture (lived-scene.ts), which stays in its place when the words change.
+  const words = el('span');
+  toggle.append(words);
   const label = () => {
-    toggle.textContent = pushing ? L('Relâcher le verrou', 'Release bolt') : L('Pousser le verrou', 'Push bolt');
+    words.textContent = pushing ? L('Relâcher le verrou', 'Release bolt') : L('Pousser le verrou', 'Push bolt');
     toggle.setAttribute('aria-pressed', String(pushing));
   };
   const pressurePhase = () => (time + (inserted ? 0.64 : 0)) % PRESSURE_PERIOD;
@@ -149,6 +156,7 @@ export function kitchenBolts(field: HTMLElement, note: HTMLElement, toggle: HTML
     progress.value = travel;
   };
   toggle.onclick = () => { pushing = !pushing; label(); };
+  rails.forEach((rail, i) => rail.addEventListener('click', () => { if (i === inserted) toggle.click(); }));
   label(); show(); toggle.focus();
   return (dt: number) => {
     time += dt;

@@ -1,0 +1,15 @@
+{
+  "id": "fuel_prime",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "The needle of an old glass-covered brass pressure gauge reaches its mark: one small bright metallic tick, then the short clean ring of the brass. Under half a second, close, delicate, starts immediately. No beep, melody, electronic sound or engine. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:21.611Z",
+  "bytes": 12163,
+  "sha256": "81648c2b0a45f90384c2322cbbeacd8e4fe76844e114e3a56c63371fb8e36ab6"
+}

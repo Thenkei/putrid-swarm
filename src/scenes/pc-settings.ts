@@ -5,6 +5,7 @@ import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { alertLabel, hearKey, trapKeyLabels } from '../engine/keys';
 import { getReadability, setReadability } from '../engine/readability';
+import { closeSoftly } from '../engine/shade';
 import './pc-settings.css';
 
 function actionName(action: Action) {
@@ -35,7 +36,7 @@ export const preferencesName = () => L('Écran et touches', 'Display & keys');
 export function openPreferences() {
   const panel = el('dialog', { class: 'pc-settings' });
   panel.setAttribute('aria-label', preferencesName());
-  const close = el('button', { class: 'pc-close', onClick: () => panel.close() }, [
+  const close = el('button', { class: 'pc-close', onClick: () => closeSoftly(panel) }, [
     L('Retour', 'Back'), el('kbd', { text: L('Échap', 'Esc') }),
   ]);
   const pages = [L('Affichage', 'Display'), L('Journée', 'Day keys'), L('Défense de nuit', 'Night keys')];
@@ -148,7 +149,7 @@ export function openPreferences() {
       if (origin || confirmReset) {
         draw();
         if (origin) focusAction(origin);
-      } else panel.close();
+      } else closeSoftly(panel);
       return;
     }
     if (event.key === 'Tab') {

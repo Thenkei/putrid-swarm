@@ -2,6 +2,7 @@ import { HOUSE_CENTER, sectorOf } from '../core/map';
 import type { RepairKey } from '../core/repairs';
 import type { GameState } from '../core/types';
 import { THRESHOLDS } from '../house-layout';
+import { sizeCanvas, type Seen } from './photo-camera';
 import { depthOf, project, sectorRotation, unproject, type View } from './projection';
 import { dayDeviceVisual } from './world';
 import { drawYardPicture, yardStill } from './yard-picture';
@@ -18,20 +19,20 @@ export function repairView(state: GameState, key: RepairKey) {
 }
 
 /** Put the selected job just above the tappable gain label. Use the resulting
- * yard, including its later sun, broken boards, repaired sprites and door bars. */
-export function paintRepair(canvas: HTMLCanvasElement, state: GameState, key: RepairKey) {
+ * yard, including its later sun, broken boards, repaired sprites and door bars.
+ * `seen` moves the camera on its way to the job. */
+export function paintRepair(canvas: HTMLCanvasElement, state: GameState, key: RepairKey, seen: Seen = aim => aim) {
   const { width, height } = canvas.getBoundingClientRect();
   if (!width || !height) return;
   const scale = Math.min(2, 1280 / width, 960 / height);
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  sizeCanvas(canvas, width * scale, height * scale);
   const target = repairView(state, key);
   const house = key === 'house', device = typeof key === 'number';
   const base: View = { ...target, x: 0, y: 0, w: canvas.width, h: canvas.height,
     zoom: Math.min(3.2, canvas.width / (house ? 350 : 245), (canvas.height - 44 * scale) / (house ? 288 : device ? 120 : 160)) };
   const top = house ? 88 : device ? 27 : 45;
   const centre = unproject(base, base.w / 2, base.h / 2 - top * base.zoom + 16 * scale);
-  const view = { ...base, cx: centre.gx, cy: centre.gy };
+  const view = seen({ ...base, cx: centre.gx, cy: centre.gy });
   const point = project(view, target.cx, target.cy);
   const scene = yardStill(state);
   const devices = state.yard.devices.map(d => dayDeviceVisual(d, d.id === key));

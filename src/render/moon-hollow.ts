@@ -1,8 +1,11 @@
-import { CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowGaze } from '../core/moon-pack';
+import { CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowGaze, PAIL_STRIKES } from '../core/moon-pack';
 import { clamp01, smoothstep } from '../core/math';
-import { lightPool, patrolCel } from './epic-night-light';
+import { lightPool } from './epic-night-light';
 import { sprite } from '../engine/assets';
+import { CRAWL_DOWN, CRAWL_SLOTS, crawlMount } from './infected-moves';
 import { calmMotion } from './lighting';
+import { moonlit, type SheetCel } from './moonlight';
+import gait from './mob-gaits.json';
 import { cub, CUB_MOVES, cubCrouchCel, cubRisingCel, heldStride, wolf, WOLF_LEAP, wolfMoves, type WolfStride } from './moon-pack';
 import { hash2 } from './noise';
 
@@ -12,16 +15,18 @@ export type HollowRoute = 'noise' | 'track';
 export interface Spot { readonly x: number; readonly y: number }
 /** The point of the painting at the centre of the frame, and how close the camera is. */
 export interface Shot extends Spot { readonly zoom: number }
+/** The villagers of the stand-off, by the painted sheets each is drawn from: the man in the cap, the cyclist, the butcher. */
+export type Villager = 'shambler' | 'runner' | 'brute';
 export interface Body extends Spot {
+  readonly who: Villager;
   readonly height: number;
-  /** 1 walks to the right, towards the oak; -1 faces the trunk Hugo is behind. */
-  readonly face: number;
-  /** Width left of a body seen mid-turn. */
-  readonly turn: number;
-  /** Ground covered, which picks the stride; null stands planted. */
+  /** How far it has come round, from the oak (0, its back shown) to the trunk Hugo is behind (1, its face). */
+  readonly round: number;
+  /** Whether a turn it is in the middle of takes it back to the oak. */
+  readonly away: boolean;
+  /** Ground covered, in its own heights, which picks the stride; null stands planted. */
   readonly stride: number | null;
   readonly eyes: number;
-  readonly lean: number;
 }
 
 export const FRAME = { w: 900, h: 420 } as const;
@@ -77,32 +82,46 @@ const PATHS = {
   track: { from: [{ x: 338, y: 288 }, { x: 268, y: 281 }, { x: 196, y: 293 }], to: [{ x: 648, y: 275 }, { x: 604, y: 270 }, { x: 446, y: 287 }] },
   noise: { from: [{ x: 420, y: 288 }, { x: 352, y: 281 }, { x: 284, y: 293 }], to: [{ x: 648, y: 275 }, { x: 604, y: 270 }, { x: 560, y: 285 }] },
 } as const;
+/** The butcher leads: his is the ear to watch from the pail. The man in the cap comes last and looks back on the tracks. */
+const CAST = ['brute', 'runner', 'shambler'] as const;
 const HEIGHTS = [86, 82, 92] as const;
-const LURED = [{ x: 388, y: 340, height: 150 }, { x: 276, y: 362, height: 178 }, { x: 486, y: 330, height: 138 }] as const;
-const ON_HUGO = [{ x: 318, y: 396, height: 214 }, { x: 160, y: 418, height: 246 }, { x: 468, y: 378, height: 190 }] as const;
-const ON_DEN = [{ x: 664, y: 268, height: 86 }, { x: 698, y: 275, height: 90 }, { x: 728, y: 266, height: 84 }] as const;
+// Coming to the pail, for Hugo or back to the roots, they keep their order from right to left: nobody walks through
+// anybody. Out of the hollow the cyclist, on all fours, comes lowest and nearest.
+const LURED = [{ x: 486, y: 330, height: 138 }, { x: 388, y: 340, height: 150 }, { x: 276, y: 362, height: 178 }] as const;
+const ON_HUGO = [{ x: 500, y: 378, height: 190 }, { x: 240, y: 416, height: 236 }, { x: 372, y: 396, height: 214 }] as const;
+const ON_DEN = [{ x: 728, y: 266, height: 84 }, { x: 698, y: 275, height: 90 }, { x: 664, y: 268, height: 86 }] as const;
+/** How far they walk into the clearing while it comes in sight. */
+const ENTRY = 170;
+const apart = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.y - a.y);
 
-/** The three stragglers of the stand-off: `time` is their clock, `lured` how far the pail has drawn them off. */
-export function stragglers(route: HollowRoute, time: number, lured: number): Body[] {
+/** The three stragglers of the stand-off: `time` is their clock, `lured` how far the pail has drawn them off, `entered`
+ * the seconds since the clearing came in sight, over which they walk into it. */
+export function stragglers(route: HollowRoute, time: number, lured: number, entered = Infinity): Body[] {
   const clock = Math.min(time, HOLLOW_SECONDS), gaze = hollowGaze(clock);
-  const path = PATHS[route];
-  return [0, 1, 2].map(i => {
-    const watcher = route === 'track' ? i === 2 : i === 0;
-    const halts = route === 'noise' || watcher;
-    const share = route === 'noise' ? (clock - opened(clock)) / (HOLLOW_SECONDS - OPEN_SECONDS)
+  const noisy = route === 'noise', path = PATHS[route], drawn = smoothstep(0, 1, lured);
+  // A stand-off started before they are all there finds them in place half a second later.
+  const arrived = Math.max(smoothstep(.2, 2.5, entered), clamp01(clock / .5));
+  // Each blow heard brings them a third of the way, facing the pail for as long as they are coming.
+  const third = lured * PAIL_STRIKES % 1, coming = clamp01(third / .8) * clamp01((.98 - third) / .06);
+  // On the tracks the watcher's back is the opening; by the pail the leader turning an ear is.
+  const opening = hollowGaze(clock + .001) > gaze;
+  const away = !noisy ? opening : coming > gaze ? third > .9 : !opening;
+  return CAST.map((who, i) => {
+    const watcher = i === (noisy ? 0 : 2), height = HEIGHTS[i]!, lure = LURED[i]!;
+    const share = noisy ? (clock - opened(clock)) / (HOLLOW_SECONDS - OPEN_SECONDS)
       : watcher ? opened(clock) / OPEN_SECONDS : clock / HOLLOW_SECONDS;
-    const walked = between(path.from[i]!, path.to[i]!, share);
-    const planted = time >= HOLLOW_SECONDS || (halts && (route === 'noise' ? gaze > .5 : gaze < .5));
-    // On the tracks the watcher's back is the opening; by the pail the leader turning an ear is.
-    const towards = watcher ? (route === 'track' ? 1 - gaze : gaze) : 0;
-    const drawn = smoothstep(0, 1, lured);
-    const spot = between(walked, LURED[i]!, drawn);
+    const from = path.from[i]!, walked = between(from, path.to[i]!, share), spot = between(walked, lure, drawn);
+    // Once there, the one who watches the tracks looks back before anything else happens.
+    const towards = !watcher ? 0 : noisy ? gaze : Math.min(1 - gaze, Math.max(clamp01((entered - 2.35) / .4), clock / .35));
+    // The leader is the only one who listens until something has been heard, then they all do.
+    const round = noisy ? Math.max(watcher ? gaze : gaze * Math.min(1, drawn * 5), coming) : towards;
+    const halted = noisy ? gaze > .5 && coming <= 0 : watcher && gaze < .5;
+    const grown = mix(height, lure.height, drawn);
+    const paces = round > .5 ? apart(walked, lure) * drawn : ENTRY * arrived + apart(from, walked) * (1 - drawn);
     return {
-      ...spot, height: mix(HEIGHTS[i]!, LURED[i]!.height, drawn),
-      face: drawn > .02 || towards > .5 ? -1 : 1,
-      turn: drawn > .02 ? 1 : Math.max(.4, Math.abs(1 - 2 * towards)),
-      stride: planted ? null : Math.hypot(spot.x - path.from[i]!.x, spot.y - path.from[i]!.y) + i * 17,
-      eyes: Math.max(drawn, clamp01(towards * 2 - 1)), lean: 0,
+      who, x: spot.x - ENTRY * (1 - arrived), y: spot.y, height: grown, round, away,
+      stride: arrived >= 1 && (time <= 0 || time >= HOLLOW_SECONDS || halted) ? null : paces / grown + i * .3,
+      eyes: Math.max(drawn, clamp01(towards * 2 - 1)),
     };
   });
 }
@@ -110,30 +129,26 @@ export function stragglers(route: HollowRoute, time: number, lured: number): Bod
 /** Cornered: they leave the hollow and come for the man behind the trunk, slowly, then all at once. */
 export function closing(from: readonly Body[], seconds: number): Body[] {
   return from.map((body, i) => {
-    const turned = clamp01((seconds - .14 * i) / .34);
     const near = clamp01((seconds - .5 - .1 * i) / (CORNERED_SECONDS - .5 - .1 * i)) ** 1.7;
-    const spot = between(body, ON_HUGO[i]!, near);
-    const facing = body.face < 0 ? 1 : turned;
-    return {
-      ...spot, height: mix(body.height, ON_HUGO[i]!.height, near), face: facing > .5 ? -1 : 1,
-      turn: Math.max(.4, Math.abs(1 - 2 * facing)), stride: near > 0 ? Math.hypot(spot.x - body.x, spot.y - body.y) + i * 23 : null,
-      eyes: clamp01(facing * 2 - 1), lean: -.06 * near,
-    };
+    const round = Math.max(body.round, clamp01((seconds - .14 * i) / .34));
+    return { ...towardsSpot(body, ON_HUGO[i]!, near), round, away: false, eyes: clamp01(round * 2 - 1) };
   });
 }
 
 /** His path barred, they fall back on the roots. */
 export function fallingBack(from: readonly Body[], seconds: number): Body[] {
   return from.map((body, i) => {
-    const turned = clamp01((seconds - .3 - .1 * i) / .3);
-    const back = smoothstep(.45 + .08 * i, 1.75 + .1 * i, seconds);
-    const spot = between(body, ON_DEN[i]!, back);
-    return {
-      ...spot, height: mix(body.height, ON_DEN[i]!.height, back), face: turned > .5 ? 1 : -1,
-      turn: Math.max(.4, Math.abs(1 - 2 * turned)), stride: back > 0 && back < 1 ? Math.hypot(spot.x - body.x, spot.y - body.y) * 1.5 : null,
-      eyes: 1 - turned, lean: .1 * Math.sin(Math.PI * back),
-    };
+    const round = Math.min(body.round, 1 - clamp01((seconds - .3 - .1 * i) / .3));
+    return { ...towardsSpot(body, ON_DEN[i]!, smoothstep(.45 + .08 * i, 1.75 + .1 * i, seconds)), round, away: true, eyes: round };
   });
+}
+
+/** A body `share` of the way to another place and height, its stride counted in its own size all along. */
+function towardsSpot(body: Body, to: Spot & { readonly height: number }, share: number): Body {
+  return {
+    ...body, ...between(body, to, share), height: mix(body.height, to.height, share),
+    stride: share > 0 && share < 1 ? ownGround(apart(body, to), body.height, to.height, share) : null,
+  };
 }
 
 /** Two points of light where a face is turned to the camera. */
@@ -149,52 +164,170 @@ export function glints(ctx: CanvasRenderingContext2D, x: number, y: number, gap:
   ctx.restore();
 }
 
-// A struck straggler goes down on painted cels, graded as the patrol's walk is (patrolCel) so it stays the same man:
-// thrown on its back (tools/pack-run.py `thrown`), or pitched forward on the shambler's own fall (mob_fall_shambler,
-// its front row). Both are 224 × 144 cels at the pixel size of the walk, the feet on FALL_FEET.
-export const STRUCK = { thrown: { sheet: 'epic_thrown_shambler', cels: 8 }, felled: { sheet: 'mob_fall_shambler', cels: 14 } } as const;
-const FALL_W = 224, FALL_H = 144, FALL_FEET = 141, WALK_INK = 110;
+// Paintings made by day, brought into the light of this wood: Hugo's arm and the grass he watches from are on the near
+// side of the trunk, in its shade, and the grass goes down into the dark. The stragglers stand under the moon (moonlit).
+const LIGHTS = {
+  arm: { filter: 'saturate(.45) brightness(.56)', veil: '#2440593d', foot: '#1a2c3d5c' },
+  grass: { filter: 'saturate(.55) brightness(.86) contrast(1.12)', veil: '#1b3a5450', foot: '#060c12a6' },
+} as const;
 const graded = new Map<string, HTMLCanvasElement>();
-function gradedSheet(key: string): HTMLCanvasElement | undefined {
+function gradedSheet(key: string, light: keyof typeof LIGHTS): HTMLCanvasElement | undefined {
   const atlas = sprite(key);
   if (!atlas) return undefined;
-  let out = graded.get(key);
+  const { filter, veil, foot } = LIGHTS[light];
+  let out = graded.get(key + light);
   if (!out) {
     out = document.createElement('canvas');
     out.width = atlas.img.width; out.height = atlas.img.height;
     const ink = out.getContext('2d');
     if (!ink) return undefined;
-    ink.filter = 'saturate(.23) brightness(.92)';
+    ink.filter = filter;
     ink.drawImage(atlas.img, 0, 0);
     ink.filter = 'none';
     ink.globalCompositeOperation = 'source-atop';
-    ink.fillStyle = '#516b772e';
+    const shade = ink.createLinearGradient(0, 0, 0, out.height);
+    shade.addColorStop(.35, veil); shade.addColorStop(.95, foot);
+    ink.fillStyle = shade;
     ink.fillRect(0, 0, out.width, out.height);
-    graded.set(key, out);
+    graded.set(key + light, out);
   }
   return out;
 }
 
-/** A painted fall of a straggler, or undefined when its sheet is missing or motion is reduced. */
-export interface Struck { readonly sheet: keyof typeof STRUCK; readonly cel: number }
+/** His open hand, as this wood lights it. */
+export function moonlitHand(): { img: HTMLCanvasElement; w: number; h: number } | undefined {
+  const art = sprite('desk_hand_open'), img = gradedSheet('desk_hand_open', 'arm');
+  return art && img && { img, w: art.w, h: art.h };
+}
 
-export function straggler(ctx: CanvasRenderingContext2D, body: Body, alpha = 1, struck?: Struck) {
-  const fall = struck && !calmMotion() ? gradedSheet(STRUCK[struck.sheet].sheet) : undefined;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  lightPool(ctx, body.x, body.y + 1, body.height * .25, body.height * .055, '#0d1011b0');
-  if (fall && struck) {
-    // The painting carries the whole of the fall: no lean.
-    const scale = body.height / WALK_INK;
-    ctx.translate(body.x, body.y); ctx.scale(-body.face * body.turn * scale, scale);
-    ctx.drawImage(fall, Math.min(STRUCK[struck.sheet].cels - 1, struck.cel) * FALL_W, 0, FALL_W, FALL_H, -FALL_W / 2, -FALL_FEET, FALL_W, FALL_H);
-    ctx.restore();
-    return;
+/** One painted cel of a straggler. `feet` is the row of its cell that stands on the ground, `mount` how far the drawing
+ * is moved from there, `lies` the middle and the half-length of what is on the ground, both in standing heights. */
+export interface Cel extends SheetCel {
+  readonly feet: number;
+  readonly mirrored?: boolean;
+  readonly mount?: readonly [number, number];
+  readonly lies?: readonly [number, number];
+}
+const standing = (w: number) => (sheet: string, index: number, mirrored = false): Cel =>
+  ({ sheet, index, w, h: gait.cellHeight, feet: gait.cellHeight - gait.groundInset, mirrored });
+const walkCel = standing(gait.cellWidth), blowCel = standing(gait.strikeCellWidth);
+/** On all fours the cyclist's hands and knees, not his lowest ink, stand on the ground point (as in the yard). */
+const crawlCel = (index: number): Cel =>
+  ({ ...blowCel('mob_crawl_runner', index), mount: crawlMount('runner', index < CRAWL_SLOTS) ?? [0, 0], lies: [-.06, .6] });
+/** The falls of the yard (src/render/mob-falls.json), whose last cels lie on the row the feet stood on. */
+const fallCel = (sheet: string, index: number, lies: readonly [number, number] | null): Cel =>
+  ({ sheet, index, w: 224, h: 144, feet: 141, ...(lies && { lies, ground: 141 }) });
+/** The two who stay down, painted finer for the close picture the rescue ends on (tools/moon-fallen.py). */
+const restingCel = (index: number, lies: readonly [number, number]): Cel =>
+  ({ sheet: 'epic_fallen', index, w: 400, h: 200, feet: 190, ground: 190, fine: 2.5, lies });
+/** Where the cyclist's feet are once he has sprung up: where his hands were. */
+const SPRUNG = [-.3, .11] as const;
+const gaitCel = (ground: number, stride: number) => Math.floor(ground / stride % 1 * gait.frames);
+
+/** The man in the cap thrown on his back (tools/pack-run.py `thrown`): struck, lifted, level in the air, down, still. */
+export const thrownCel = (cel: number): Cel => cel > 6 ? restingCel(1, [-.05, .46]) : fallCel('epic_thrown_shambler', cel, cel > 4 ? [-.05, .46] : null);
+/** The butcher pitching forward, on his own fall of the yard (its front row), then lying as its last key has him. */
+export const felledCel = (cel: number): Cel => cel > 11 ? restingCel(0, [-.04, .6]) : fallCel('mob_fall_brute', cel, cel > 7 ? [-.04, .58] : null);
+/** The cyclist up off all fours: 0 to 3 raising himself on the spot, then on his feet where his hands were. */
+export const risingCel = (cel: number): Cel => cel < 4 ? crawlCel(24 + cel) : { ...blowCel('mob_crawl_runner', 24 + Math.min(5, cel)), mount: SPRUNG };
+/** And away at the run he has in the yard, `ground` heights from where he sprang up. */
+export const runningCel = (ground: number): Cel => ({ ...walkCel('mob_gait_runner', gaitCel(ground, 1.08)), mount: SPRUNG });
+
+// What each is painted on: its walk (and the ground one stride covers, in heights), its halt on both feet, and its
+// turns, seen from behind on the way to the oak and from the front on the way to Hugo. They come round with the head
+// and the chest first, the hips and the feet after: the man in the cap on the turns of the Chief's file and of the
+// gate, the butcher over his shoulder (tools/butcher-glance.py) then stepping round on the spot, the cyclist rearing up
+// off his hands to look and dropping again.
+const PAINTED: Readonly<Record<Villager, {
+  readonly stride: number;
+  readonly walk: (front: boolean, cel: number) => Cel;
+  readonly halt: (front: boolean) => Cel;
+  readonly toHugo: readonly Cel[];
+  readonly toOak: readonly Cel[];
+}>> = {
+  shambler: {
+    stride: .78, walk: (front, cel) => walkCel('mob_gait_shambler', front ? cel : gait.frames + cel), halt: front => blowCel('mob_strike_shambler', front ? 15 : 31),
+    toHugo: [walkCel('mob_file_shambler', 21), walkCel('mob_file_shambler', 22), walkCel('chief_turn_atlas', 1, true), walkCel('chief_turn_atlas', 0)],
+    toOak: [walkCel('chief_turn_atlas', 0), walkCel('chief_turn_atlas', 1), walkCel('mob_file_shambler', 22), walkCel('mob_file_shambler', 21)],
+  },
+  brute: {
+    stride: .62, walk: (front, cel) => walkCel('mob_gait_brute', front ? cel : gait.frames + cel), halt: front => blowCel('mob_strike_brute', front ? 15 : 31),
+    toHugo: [walkCel('mob_glance_brute', 0), walkCel('mob_gait_brute', 12, true), walkCel('mob_gait_brute', 4)],
+    toOak: [walkCel('mob_gait_brute', 4, true), walkCel('mob_gait_brute', 12, true), walkCel('mob_glance_brute', 0)],
+  },
+  runner: {
+    stride: .65, walk: (front, cel) => crawlCel((front ? 0 : CRAWL_SLOTS) + CRAWL_DOWN + cel), halt: front => crawlCel(front ? 24 : 36),
+    toHugo: [crawlCel(36), crawlCel(59), crawlCel(27), crawlCel(24)],
+    toOak: [crawlCel(24), crawlCel(27), crawlCel(59), crawlCel(36)],
+  },
+};
+
+/** The cel a straggler is on. With movement reduced it faces one way or the other, and no turn is played between. */
+export function stragglerCel(body: Pick<Body, 'who' | 'round' | 'away' | 'stride'>, calm: boolean): Cel {
+  const { stride, walk, halt, toHugo, toOak } = PAINTED[body.who], front = body.round > .5;
+  if (!calm && body.round > 0 && body.round < 1) {
+    const cels = body.away ? toOak : toHugo;
+    return cels[Math.floor((body.away ? 1 - body.round : body.round) * cels.length)]!;
   }
-  ctx.translate(body.x, body.y); ctx.rotate(body.lean); ctx.scale(body.turn, 1);
-  patrolCel(ctx, 0, 0, body.height, body.face, body.stride);
+  return body.stride === null ? halt(front) : walk(front, gaitCel(body.stride, stride));
+}
+
+// All three halt at once, and the rescue goes through its falls and its flight within a second. Those cels are painted over
+// before they are wanted, one with each picture from the first of the clearing, under the painting of the wood: nobody
+// sees them there, and the graphics card has them all the same.
+const AHEAD: readonly Cel[] = [
+  ...Object.values(PAINTED).flatMap(({ halt, toHugo, toOak }) => [halt(false), halt(true), ...toHugo, ...toOak]),
+  ...Array.from({ length: 7 }, (_, i) => thrownCel(i + 1)), ...Array.from({ length: 13 }, (_, i) => felledCel(i)),
+  ...Array.from({ length: 6 }, (_, i) => risingCel(i)), ...Array.from({ length: gait.frames }, (_, i) => runningCel(1.08 * (i + .5) / gait.frames)),
+];
+let painted = 0;
+function paintAhead(ctx: CanvasRenderingContext2D) {
+  if (painted === AHEAD.length) return;
+  const art = moonlit(AHEAD[painted++]!);
+  if (art) ctx.drawImage(art.img, FRAME.w / 2, FRAME.h / 2);
+}
+
+// Where the eyes are painted on the cels that look at Hugo: the point between them, from the middle of the cel and up
+// from the ground, and half the gap, in the pixels of the sheets.
+const EYE_GAP: Readonly<Record<Villager, number>> = { shambler: 3.4, brute: 3, runner: 2.6 };
+const EYES: Readonly<Record<string, Readonly<Record<number, readonly [number, number]>>>> = {
+  mob_gait_shambler: [[-19, 95], [-20, 89], [-20, 88], [-17, 96], [-17, 97], [-17, 96], [-18, 94], [-18, 93],
+    [-20, 96], [-21, 92], [-23, 88], [-22, 90], [-20.5, 94], [-19, 98], [-19, 95.5], [-19, 93.5]],
+  mob_strike_shambler: { 15: [-13.5, 94] },
+  chief_turn_atlas: [[-17, 97], [8, 99]],
+  mob_gait_brute: [[-19.5, 101], [-20, 98], [-20, 99], [-19.5, 100], [-18.5, 102], [-18.5, 100.5], [-18, 98], [-17, 101.5],
+    [-17.5, 102], [-20.5, 99], [-21, 99], [-20, 100], [-19, 101], [-18.5, 100], [-18, 99], [-18, 99]],
+  mob_strike_brute: { 15: [-22, 98] },
+  mob_crawl_runner: { 7: [-35, 44], 8: [-46, 35.5], 9: [-57, 36], 10: [-55, 38.5], 11: [-53, 43], 12: [-54, 38.5], 13: [-55, 36.5], 14: [-53.5, 40],
+    15: [-51.5, 44], 16: [-56, 39.5], 17: [-61, 36], 18: [-57, 39], 19: [-53, 42], 20: [-55, 38], 21: [-57, 35.5], 22: [-45.5, 39],
+    24: [-55, 51.5], 25: [-58.5, 54], 26: [-72, 79], 27: [-75, 84] },
+};
+
+/** What stands between the eye and the far side of the clearing, along its painted edge: the trunk Hugo is behind, the
+ * root that runs from it, and the pail on the root. */
+const TRUNK = [[90, 0], [88, 60], [84, 100], [79, 130], [78, 150], [79, 170], [81, 200], [88, 220], [98, 245], [106, 255], [115, 263],
+  [125, 270], [145, 279], [155, 283], [162, 288], [183, 288], [193, 291], [200, 299], [204, 312], [206, 420]] as const;
+/** Whoever has his feet higher in the picture than the foot of the pail passes behind all of it. */
+const PAIL_FOOT = 330;
+
+/** A straggler, its feet on its spot. The rescue gives the cel of a fall or of a flight, and how far off the ground it is. */
+export function straggler(ctx: CanvasRenderingContext2D, body: Body, given?: Cel, lift = 0) {
+  const cel = given ?? stragglerCel(body, calmMotion()), art = moonlit(cel);
+  const { height } = body, scale = height / gait.inkHeight / (cel.fine ?? 1), side = cel.mirrored ? -1 : 1;
+  const [middle, reach] = cel.lies ?? [0, .25], [across, down] = cel.mount ?? [0, 0];
+  ctx.save();
+  if (body.x < 300 && body.y < PAIL_FOOT) {
+    ctx.beginPath(); outline(ctx, [...TRUNK, [FRAME.w, FRAME.h], [FRAME.w, 0]]); ctx.clip();
+  }
+  lightPool(ctx, body.x + middle * height, body.y + 1, height * reach, height * (cel.ground ? .1 : .055), '#0d1011b0');
+  if (art) {
+    ctx.translate(body.x + across * height, body.y + down * height - lift); ctx.scale(side * scale, scale);
+    if (cel.fine) ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(art.img, art.left - cel.w / 2, art.top - cel.feet);
+    const eyes = EYES[cel.sheet]?.[cel.index];
+    if (eyes) glints(ctx, eyes[0], -eyes[1], EYE_GAP[body.who], body.eyes, '#cfe0c6');
+  }
   ctx.restore();
-  if (alpha === 1 && Math.abs(body.lean) < .5) glints(ctx, body.x + body.face * body.height * .05, body.y - body.height * .875, body.height * .034, body.eyes, '#cfe0c6');
 }
 
 // The crouch the scenes ask for comes in steps (standing, half down, flat): the cub goes there at its own pace.
@@ -277,24 +410,41 @@ export function wash(ctx: CanvasRenderingContext2D, colour: string, alpha: numbe
   ctx.save(); ctx.globalAlpha = Math.min(1, alpha); ctx.fillStyle = colour; ctx.fillRect(0, 0, FRAME.w, FRAME.h); ctx.restore();
 }
 
-/** Fern blades between the eye and the clearing: they slide further than the painting when the camera moves. */
-export function fronds(ctx: CanvasRenderingContext2D, shot: Shot, time: number) {
-  const slide = { x: (WIDE.x - shot.x) * 1.9 * shot.zoom, y: (WIDE.y - shot.y) * 1.5 * shot.zoom + (shot.zoom - 1) * 96 };
+// The long grass and the nettles between the eye and the clearing, from the far ones to the near: where each is rooted,
+// how tall it stands, and which way it arches (the two tufts were painted for the orchard's corners, `grass_a` to the
+// right). They stop short of the pail, and go on past the frame on the side the camera leaves.
+const TUFTS = [
+  { key: 'orchard_fg_grass_a', x: 150, height: 112, face: 1 },
+  { key: 'orchard_fg_grass_a', x: 806, height: 142, face: -1 },
+  { key: 'orchard_fg_grass_b', x: 72, height: 158, face: -1 },
+  { key: 'orchard_fg_grass_a', x: 1040, height: 212, face: -1 },
+  { key: 'orchard_fg_grass_b', x: 906, height: 206, face: 1 },
+  { key: 'orchard_fg_grass_a', x: -4, height: 226, face: 1 },
+] as const;
+export const TUFT_ROOT = 474;
+
+/** They slide further than the painting when the camera moves, but never up past the foot they are cut at. Lowered
+ * (`rise` 0), the longest of them is out of the frame. */
+export function grassSlide(shot: Shot, rise: number): Spot {
+  const y = (WIDE.y - shot.y) * 1.5 * shot.zoom + (shot.zoom - 1) * 96;
+  return { x: (WIDE.x - shot.x) * 1.9 * shot.zoom, y: Math.max(FRAME.h - TUFT_ROOT, y) + (1 - rise) * 240 };
+}
+
+/** Each bends from its root in its own time. */
+export function nearGrass(ctx: CanvasRenderingContext2D, shot: Shot, time: number, rise = 1) {
+  const slide = grassSlide(shot, rise);
   ctx.save();
   ctx.translate(slide.x, slide.y);
-  for (let i = 0; i < 26; i++) {
-    const right = i % 2 === 1;
-    const root = { x: right ? 930 - hash2(i, 1, 61) * 230 : -40 + hash2(i, 1, 61) * 210, y: 452 + hash2(i, 2, 61) * 26 };
-    const length = 74 + hash2(i, 3, 61) * 92;
-    const sway = Math.sin(time * (.7 + hash2(i, 4, 61) * .6) + i) * 5;
-    const bend = (right ? -1 : 1) * (22 + hash2(i, 5, 61) * 58) + sway;
-    const tip = { x: root.x + bend, y: root.y - length };
-    ctx.fillStyle = i % 3 ? '#06090a' : '#0b1210';
-    ctx.beginPath();
-    ctx.moveTo(root.x - 7, root.y);
-    ctx.quadraticCurveTo(root.x - 6 + bend * .2, root.y - length * .6, tip.x, tip.y);
-    ctx.quadraticCurveTo(root.x + 8 + bend * .45, root.y - length * .5, root.x + 7, root.y);
-    ctx.fill();
+  for (const [i, { key, x, height, face }] of TUFTS.entries()) {
+    const art = gradedSheet(key, 'grass');
+    if (!art) continue;
+    const width = height * art.width / art.height;
+    const bend = Math.sin(time * (.7 + hash2(i, 4, 61) * .6) + i * 2.1) * 6 / height;
+    ctx.save();
+    ctx.translate(x, TUFT_ROOT);
+    ctx.transform(face, 0, -bend, 1, 0, 0);
+    ctx.drawImage(art, -width / 2, -height, width, height);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -315,6 +465,7 @@ export interface StandoffFrame {
 }
 
 export function drawStandoff(ctx: CanvasRenderingContext2D, image: HTMLImageElement, frame: StandoffFrame) {
+  paintAhead(ctx);
   plate(ctx, image);
   const blink = frame.clock % 3.7 < .13 ? .1 : 1;
   glints(ctx, 716, 199, 4.6, frame.watched * blink, '#e8b65a');

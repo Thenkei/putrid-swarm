@@ -145,8 +145,11 @@ export function outsideSillDepth(rot: Rot, depth: number): number {
   return Math.max(depth, depthOf(rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.315);
 }
 
-/** While crossing the sill, the jamb hides the part of the sprite still inside the house. */
-export function clipAtSill(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, facing: number) {
+/**
+ * While crossing the sill, the jamb hides the part of the sprite still inside the house. `along` is where he crosses it,
+ * in pixels along the sill from its middle at zoom 1.
+ */
+export function clipAtSill(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, facing: number, along = 0) {
   const sill = THRESHOLDS[sector];
   const foot = project(view, sill.gx, sill.gy);
   const width = sill.width * view.zoom;
@@ -156,16 +159,18 @@ export function clipAtSill(ctx: CanvasRenderingContext2D, view: View, sector: Se
   const inset = sector === 'grange' ? .07 : (leftHinge === (insideEdge < 0) ? .14 : .025);
   const edgeX = foot.x + width * insideEdge * (1 - 2 * inset);
   const edgeY = foot.y + (edgeX - foot.x) * sill.slope;
+  // Out of doors on this side of the line, in the house on the other.
+  const lineX = foot.x + along * view.zoom, lineY = foot.y + along * view.zoom * sill.slope;
   const limit = facing > 0 ? view.x + view.w : view.x;
   ctx.beginPath();
   ctx.moveTo(edgeX, edgeY);
   ctx.lineTo(edgeX, edgeY - height);
-  ctx.lineTo(foot.x, foot.y - height);
-  ctx.lineTo(foot.x, view.y);
+  ctx.lineTo(lineX, lineY - height);
+  ctx.lineTo(lineX, view.y);
   ctx.lineTo(limit, view.y);
   ctx.lineTo(limit, view.y + view.h);
-  ctx.lineTo(foot.x, view.y + view.h);
-  ctx.lineTo(foot.x, foot.y);
+  ctx.lineTo(lineX, view.y + view.h);
+  ctx.lineTo(lineX, lineY);
   ctx.closePath();
   ctx.clip();
 }

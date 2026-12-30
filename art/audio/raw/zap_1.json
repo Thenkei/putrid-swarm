@@ -4,12 +4,12 @@
   "provider": "elevenlabs",
   "endpoint": "/v1/sound-generation",
   "request": {
-    "text": "A car battery shorted through jump leads clipped to an iron chain: sharp crackling sparks and an angry steady electrical buzz with sizzling. No voice.",
+    "text": "High voltage electricity sizzling and sparking without a break, angry hum. No voice, music or ambience.",
     "model_id": "eleven_text_to_sound_v3",
     "duration_seconds": 3,
     "prompt_influence": 0.45
   },
-  "generatedAt": "2026-11-17T17:01:43.341Z",
+  "generatedAt": "2026-12-29T14:13:21.000Z",
   "bytes": 48944,
-  "sha256": "faf1a2b92330b9ce2d9f8faef0af8f05c144570492b2706d0dc96a6436e4136a"
+  "sha256": "0b81d86dd5a2a0368164a26fb434da538d49428402e3e837027fbe0ec9cb9ae4"
 }

@@ -95,8 +95,8 @@ def write_reference():
     ground.paste(pack, (0, 0), pack)
     ground.save(REF)
     print(f"✓ {REF.relative_to(ROOT)} {ground.width}x{ground.height}")
-    # The stragglers of the full-moon night walk on the shambler's gait sheet, graded in the game; its held cel
-    # (the one patrolCel stands them on) on magenta is the identity reference of their throw.
+    # The last straggler of the full-moon night walks on the shambler's gait sheet, graded in the game; a cel of it
+    # (the one patrolCel stands a walker on) on magenta is the identity reference of his throw.
     layout = json.loads((ROOT / "src/render/mob-gaits.json").read_text())
     w, h, held = layout["cellWidth"], layout["cellHeight"], 5
     gait_sheet = Image.open(gait.SPRITES / "mob_gait_shambler.webp").convert("RGBA")
@@ -569,7 +569,7 @@ def bake_cub():
 
 
 # A straggler's throw shares the geometry of the painted falls (src/render/mob-falls.json): 224 × 144 cels, the feet
-# line FALL_GROUND, at the pixel size of the gait sheet the stragglers walk on.
+# line FALL_GROUND, at the pixel size of the gait sheet he walks on.
 FALL_CEL = (224, 144)
 FALL_GROUND = 140
 

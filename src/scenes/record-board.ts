@@ -1,3 +1,8 @@
+import flourUrl from '../assets/record-flour-cels.webp';
+import spillUrl from '../assets/record-flour-spill.webp';
+import starUrl from '../assets/record-glass-crack.webp';
+import shardsUrl from '../assets/record-glass-shards.webp';
+import { smoothstep } from '../core/math';
 import { calmMotion } from '../engine/motion';
 import './record-board.css';
 import { basketOpening, INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
@@ -82,38 +87,90 @@ function stack(name: 'record-cart' | 'record-sacks', { x, width, height }: Obsta
 
 const bound = (x: number) => Math.round(Math.max(0, Math.min(100, x)));
 
-// The glass breaks in the pane. Its shards fall under gravity while flour hangs
-// in the air. Neither effect consumes a random number from the player's deal.
-function scatter(scene: SVGElement, point: Point, glass: boolean, still: boolean, desk: SearchDesk, customer: ReturnType<typeof shopper>): void {
-  if (glass) scene.append(within(402, 0, 70, 126, [
-    svg('path', { class: 'record-crack', transform: move(point),
-      d: 'M0 0l17 12 -3 8 25 14 M0 0l9 -21 19 -3 7 -13 M0 0l30 -3 16 -14 M0 0l5 23 -4 6 13 14 M9 -21l-7 -13 M30 -3l8 7' }),
-  ]));
-  if (still) return;
-  const chips = Array.from({ length: 14 }, (_, i) => glass
-    ? svg('path', { d: 'M-2 -4L3 0L-1 6Z', fill: i % 2 ? '#c1e4ff' : '#6898b6', stroke: '#f0faff', 'stroke-width': .8 })
-    : svg('circle', { r: 3 + i % 6, fill: '#fff1cf' }));
-  const burst = svg('g', { transform: move(point), class: 'record-burst' }, chips);
-  scene.append(burst);
+// What a miss breaks is painted (tools/records-burst.py): the flour out of the game's own smoke and of the table under
+// these sacks, the glass out of the shop's window. Neither effect consumes a random number from the player's deal.
+
+/** One cel of the puff of flour, in units of the aisle, and where in it the record strikes. */
+const PUFF = { width: 116, height: 104, x: 62, y: 66, columns: 4, rows: 3 } as const;
+/** When each cel gives way to the next, in seconds after the blow. */
+const PUFF_TURNS = [.05, .09, .14, .195, .26, .335, .42, .515, .615, .72, .83] as const;
+const STAR = 100, SHARD = 16, SHARD_KINDS = 8, SHARD_FALL = 900;
+/** The panes of the door painted in `record-aisle`, row by row: the glass splits inside them, never over their bars. */
+const PANES: readonly (readonly [y: number, height: number, columns: readonly (readonly [x: number, width: number])[]])[] = [
+  [3, 19.6, [[402.4, 17.5], [422.2, 14.8], [439.2, 14.8], [456, 14.5]]],
+  ...([[32.7, 29], [64, 24.7], [90.8, 31.2]] as const).map(([y, height]) =>
+    [y, height, [[402.4, 17.5], [422.3, 14.6], [439.4, 30.6]]] as const),
+];
+/** All has come down by then. The board stays before the player a little longer (MISSED_SECONDS in scavenge.ts). */
+const SETTLED = .85;
+
+let warm: readonly HTMLImageElement[] = [];
+/** Fetched while the player is aiming: nothing may be missing at the moment of the blow. */
+function warmBurst(): void {
+  if (warm.length || typeof Image === 'undefined') return;
+  warm = [flourUrl, spillUrl, starUrl, shardsUrl].map(url => {
+    const image = new Image();
+    image.src = url;
+    return image;
+  });
+}
+
+/** The flour bursts out of the sack, rolls up, parts, and comes down on the tiles, where it stays. */
+function puff(scene: SVGElement, point: Point, sacks: Obstacle): (t: number) => void {
+  const cels = picture(flourUrl, 0, 0, PUFF.width * PUFF.columns, PUFF.height * PUFF.rows);
+  const cloud = svg('g', { class: 'record-burst' }, [within(0, 0, PUFF.width, PUFF.height, [cels])]);
+  const spill = svg('g', { class: 'record-spill' }, [picture(spillUrl, point.x - 46, TILES - 3, 66, 10)]);
+  scene.append(spill, cloud);
+  // The flight stops at the front of a square stack. The painted cloth begins a little further in, under the record's edge.
+  const x = Math.max(point.x, sacks.x + sacks.width * .26) - PUFF.x, y = point.y - 1 - PUFF.y;
+  return t => {
+    setSvg(spill, { opacity: smoothstep(.36, .8, t) });
+    if (t >= SETTLED) return cloud.remove();
+    const cel = PUFF_TURNS.filter(turn => t >= turn).length;
+    setSvg(cels, { x: -(cel % PUFF.columns) * PUFF.width, y: -Math.floor(cel / PUFF.columns) * PUFF.height });
+    const sunk = 27 * (Math.max(0, t - .27) / .6) ** 1.5;
+    setSvg(cloud, { transform: move({ x, y: y + sunk }), opacity: 1 - smoothstep(.7, SETTLED, t) });
+  };
+}
+
+/** The door's glass splits where it was struck. What has come out of it lands on the tiles and lies there. */
+function shatter(scene: SVGElement, point: Point): (t: number) => void {
+  const star = () => picture(starUrl, point.x - STAR / 2, point.y - STAR / 2, STAR, STAR);
+  const shards = Array.from({ length: 14 }, (_, i) => {
+    const out = Math.cos(i * 2.4) * (40 + i * 4) - 45, up = Math.sin(i * 2.4) * (40 + i * 4) - 30;
+    const drop = TILES + 3 + i * 5 % 11 - point.y;
+    return {
+      node: svg('g', {}, [within(-SHARD / 2, -SHARD / 2, SHARD, SHARD, [
+        picture(shardsUrl, -SHARD / 2 - i % SHARD_KINDS * SHARD, -SHARD / 2, SHARD * SHARD_KINDS, SHARD)])]),
+      out, up, lands: (-up + Math.sqrt(up * up + 2 * SHARD_FALL * drop)) / SHARD_FALL, size: .55 + i % 3 * .2,
+    };
+  });
+  // On the glass, behind the record that is stuck in it. The pieces fly this side of everything.
+  scene.firstElementChild!.after(svg('g', { class: 'record-crack' },
+    PANES.flatMap(([y, height, columns]) => columns.map(([x, width]) => within(x, y, width, height, [star()])))));
+  scene.append(svg('g', { class: 'record-burst' }, shards.map(shard => shard.node)));
+  return t => shards.forEach(({ node, out, up, lands, size }, i) => {
+    const age = Math.min(t, lands), down = t >= lands;
+    // It flashes as it tumbles, and is seen from as low as the tiles are once it lies on them.
+    const flat = size * Math.cos(Math.PI * (2 + i % 3) * age / lands);
+    setSvg(node, { transform: move({ x: point.x + out * age, y: point.y + up * age + SHARD_FALL / 2 * age * age })
+      + (down ? ' scale(1 .45)' : '') + ` rotate(${i * 144 + 480 * age}) scale(${flat} ${size})` });
+  });
+}
+
+function scatter(scene: SVGElement, point: Point, sacks: Obstacle | null, still: boolean, desk: SearchDesk, customer: ReturnType<typeof shopper>): void {
+  const pose = sacks ? puff(scene, point, sacks) : shatter(scene, point);
+  // Reduced motion only sees what is left of it.
+  if (still) return pose(SETTLED);
+  const sound = sacks ? null : clink(scene, point, true);
   let t = 0;
-  const sound = glass ? clink(scene, point, true) : null;
+  pose(t);
   desk.everyFrame(dt => {
     t += dt;
-    if (sound) {
-      sound(t / .23);
-      customer.startle(t - .23, true);
-    } else customer.show(0);
-    const fade = Math.max(0, 1 - t * 2);
-    if (!fade) return burst.remove();
-    chips.forEach((chip, i) => {
-      const angle = i * 2.4;
-      const radius = t * (62 + i * 5);
-      const x = Math.cos(angle) * radius - (glass ? 52 * t : 0);
-      const y = Math.sin(angle) * radius + (glass ? t * (360 * t - 55) : -48 * t);
-      const scale = glass ? .6 + (i % 3) * .22 : .3 + t * 3;
-      setSvg(chip, { transform: move({ x, y }) + ` rotate(${angle * 60 + t * 480}) scale(${scale})`,
-        opacity: glass ? Math.min(1, fade * 3) : fade * .78 });
-    });
+    pose(t);
+    if (!sound) return;
+    sound(t / .23);
+    customer.startle(t - .23, true);
   });
 }
 
@@ -128,7 +185,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     desk.board.replaceChildren(el('div', { class: 'record-albums' }, puzzle.albums.map((album, cover) => {
       const button = desk.button(album, () => {
         desk.progress({ kind: 'records', album: cover, landed: false });
-        aim(cover);
+        desk.turn(() => aim(cover));
       });
       button.dataset.cover = String(cover);
       button.append(el('small', { text: v.pressings[cover]! }));
@@ -136,6 +193,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     })));
   };
   const aim = (album: number, initial: Aim = INITIAL_AIM, landed = false): void => {
+    if (!landed) warmBurst();
     const customer = shopper();
     const previous = svg('path', { class: 'record-previous' });
     const arc = svg('path', { class: 'record-arc' });
@@ -206,7 +264,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
         });
       }
       const take = el('button', { class: 'salvage-piece record-take', text: s.take, onClick: collect });
-      desk.board.replaceChildren(scene, take);
+      desk.board.replaceChildren(scene, el('div', { class: 'record-ready' }, [take]));
       desk.status(onRim ? v.clatter : s.recordClear, false);
       take.focus();
     };
@@ -423,7 +481,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
           customer.show(0);
           gleam.style.opacity = '1';
           contact.classList.add('missed-choice');
-          if (hit === 'window' || hit === 'flour') scatter(scene, at(time), hit === 'window', still, desk, customer);
+          if (hit === 'window' || hit === 'flour') scatter(scene, at(time), hit === 'flour' ? aisle.sacks : null, still, desk, customer);
         },
       });
     });

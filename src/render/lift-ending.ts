@@ -6,6 +6,9 @@ export const LIFT_FALL = .85;
 export const LIFT_IMPACT = 1.18;
 export const LIFT_RECAP = 2.8;
 
+/** The three photographs follow each other in a third of a second: none of them can wait to be decoded. */
+export const LIFT_ART = ['plate_lift_raised', 'plate_lift_fall', 'plate_lift_end', 'fx_dust'] as const;
+
 /** Drive all three photographs and the floor-level dust from the same impact clock. */
 export function drawLiftEnding(ctx: CanvasRenderingContext2D, time: number, oneArm: boolean, still: boolean): void {
   if (still) {

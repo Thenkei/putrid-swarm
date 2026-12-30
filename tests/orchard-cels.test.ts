@@ -38,6 +38,27 @@ const meanDiff = (a: Uint8Array, b: Uint8Array) => {
   return { diff: sum / 3 / Math.max(1, n), n };
 };
 
+const luma = (r: number, g: number, b: number): number => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/** How warm the light fur of a rabbit cel is (red over green), and how much of the animal is salmon skin. */
+const coat = (pixels: Uint8Array) => {
+  let warmth = 0;
+  let fur = 0;
+  let salmon = 0;
+  let n = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3]! <= 200) continue;
+    const [r, g, b] = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
+    n++;
+    if (luma(r, g, b) > 185) {
+      warmth += r - g;
+      fur++;
+    }
+    if (r > 120 && r > 1.45 * g && b > 0.35 * r) salmon++;
+  }
+  return { warmth: warmth / fur, salmon: salmon / n };
+};
+
 describe('the orchard cels', () => {
   it('lays every set out in the atlas the layout describes', () => {
     for (const [name, entry] of Object.entries(SETS)) {
@@ -64,24 +85,41 @@ describe('the orchard cels', () => {
     const entry = SETS.guard!;
     const [arm, rabbit] = await Promise.all([cel('guard', 0), cel('guard', 1)]);
     const { data: older } = await rgba(listing.orchard_arm_guard!.file, { width: entry.cellW, height: entry.cellH });
-    // Laid one over the other as the scene draws them while the rabbit hangs on: the older painting.
+    // Laid one over the other as the scene draws them while the rabbit hangs on: the older painting, the rabbit in
+    // another coat (below) but as light and as dark at every point.
     const together = new Uint8Array(arm.length);
+    const beside = new Uint8Array(arm.length);
     let rabbitPixels = 0;
     let bareUnderRabbit = 0;
+    let shade = 0;
     for (let i = 0; i < arm.length; i += 4) {
       const ra = rabbit[i + 3]! / 255;
       const aa = arm[i + 3]! / 255;
       const out = ra + aa * (1 - ra);
       for (let c = 0; c < 3; c++) together[i + c] = out > 0 ? (rabbit[i + c]! * ra + arm[i + c]! * aa * (1 - ra)) / out : 0;
       together[i + 3] = out * 255;
+      if (rabbit[i + 3]! < 10) beside.set(together.subarray(i, i + 4), i);
       if (rabbit[i + 3]! > 200) {
         rabbitPixels++;
+        shade += Math.abs(luma(together[i]!, together[i + 1]!, together[i + 2]!) - luma(older[i]!, older[i + 1]!, older[i + 2]!));
         if (arm[i + 3]! < 60) bareUnderRabbit++;
       }
     }
-    expect(meanDiff(together, older).diff).toBeLessThan(6);
+    expect(meanDiff(beside, older).diff).toBeLessThan(6);
+    // Resampling alone leaves about 6 here; the same drawing four pixels aside is near 38.
+    expect(shade / rabbitPixels).toBeLessThan(12);
     // Torn off, it leaves no rabbit behind: most of where it was is empty on the arm layer.
     expect(rabbitPixels).toBeGreaterThan(20000);
     expect(bareUnderRabbit / rabbitPixels).toBeGreaterThan(0.6);
+  });
+
+  it('gives the rabbit on the arm, and falling off it, the coat of the one that turned round', async () => {
+    const turned = coat(await cel('turn', 5));
+    for (const [set, frame] of [['guard', 1], ['tumble', 0], ['tumble', 1], ['tumble', 2], ['tumble', 3], ['tumble', 4], ['tumble', 5]] as const) {
+      const worn = coat(await cel(set, frame));
+      // In the colours it was painted in, its fur is 4 to 8 redder, and its salmon ears and pads are up to a ninth of it.
+      expect(Math.abs(worn.warmth - turned.warmth), `${set} ${frame}`).toBeLessThan(3.5);
+      expect(worn.salmon, `${set} ${frame}`).toBeLessThan(0.035);
+    }
   });
 });

@@ -101,11 +101,23 @@ async function run(lang,touch) {
       await page.mouse.move(0,0);
     }
     await layouts('choose',inspect);
+    // The sheet grows to what the box holds: when the find is laid on it, it still has the height it had.
+    await page.evaluate(()=>{
+      const sheet=document.querySelector('.salvage-case'),height=()=>Math.round(sheet.getBoundingClientRect().height);
+      window.turned={before:height()};
+      new MutationObserver((_,watch)=>{
+        if(!sheet.querySelector('.till-found'))return;
+        window.turned.after=height();
+        watch.disconnect();
+      }).observe(sheet,{childList:true,subtree:true});
+    });
     if(!touch) {
       await page.locator(box(12)).focus();
       await page.keyboard.press('Enter');
     }else await act(box(12));
     await page.locator('.till-found').waitFor();
+    const turned=await page.evaluate(()=>window.turned);
+    if(!touch)assert.equal(turned.after,turned.before,'the sheet jumped to the find');
     assert.equal(await page.locator('.till-rounds i').count(),3);
     assert.match(await page.locator('.salvage-status').innerText(),/5/);
     assert.equal((await read()).outing.shells,undefined);
@@ -145,6 +157,12 @@ async function run(lang,touch) {
     assert.match(await page.locator('.salvage-status').innerText(),/−6 min/);
     assert.match(await page.locator('.search-return').innerText(),/19:00.*6/);
     assert.equal((await read()).hoursLeft,LOCATIONS.hardware.travelHours);
+    // The wrong box is struck out on its own label: the stroke ends where the box does.
+    assert.equal(await page.locator('.till-rejected .till-carton').evaluate(box=>{
+      const b=box.getBoundingClientRect(),s=box.querySelector('.carton-struck').getBoundingClientRect();
+      return s.width>0&&s.left>b.left&&s.right<b.right&&s.top>b.top&&s.bottom<b.bottom;
+    }),true,'the stroke keeps to the wrong box');
+    assert.equal(await page.locator(box(12)+' .carton-struck').isVisible(),false);
     await layouts('late',inspect);
     await act(box(12));
     await act('.till-found + button');

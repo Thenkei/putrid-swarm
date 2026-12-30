@@ -1,4 +1,5 @@
 import { el } from '../engine/dom';
+import { closeWith } from '../engine/shade';
 import paperBreadBag from '../assets/paper-bread-bag.webp';
 import paperDeliverySlip from '../assets/paper-delivery-slip.webp';
 import './lived-scene.css';
@@ -13,6 +14,11 @@ import './hand-paper.css';
  * A dialog with the class `paper-scene` is laid out for it: its way out (`.lived-leave`), a `.paper-stage` with
  * the paper, a `.paper-foot` with the story.
  */
+
+/** Put the paper held in this dialog back down, the way it came up (hand-paper.css, `paper-comes`). */
+export function putPaperDown(dialog: HTMLDialogElement, then?: () => void): void {
+  closeWith(dialog, [{ opacity: 0, translate: '0 min(26px, 2.4dvh)' }], { seconds: .18, then });
+}
 
 /** How small and how large a paper may be drawn to be held whole. */
 const PAPER_ZOOM = { min: .62, max: 1.9 };

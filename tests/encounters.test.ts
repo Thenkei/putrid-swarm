@@ -512,6 +512,20 @@ describe('the load is not safe until the refuge', () => {
     expect(choicesOf(state).map((c) => c.id)).toEqual(['pay', 'bargain', 'detour', 'defend']);
   });
 
+  it('never the same people at two roadblocks running, while others could be there', () => {
+    const next = (day: number, flags: GameState['flags'], away?: Parameters<typeof rollAmbush>[2]) => {
+      const road = loaded({ wood: 9 }, { day });
+      const groups = Array.from({ length: 60 }, (_, seed) => rollAmbush({ ...road, where: 'road', flags: { ...road.flags, ...flags } }, createRng(seed), away)?.encounter.group);
+      return [...new Set(groups.filter((group) => group !== undefined))];
+    };
+    expect(next(5, { ambushes: 1, 'ambush:2': 1 })).toEqual(['van']);
+    expect(next(6, { ambushes: 2, 'ambush:2': 1, 'ambush:5': 2 })).toEqual(['committee']);
+    // Nobody else on the roads that day: them again.
+    expect(next(5, { ambushes: 1, 'ambush:4': 1 }, { rivals: [], groups: ['van'] })).toEqual(['committee']);
+    const barred = rollAmbush({ ...loaded({ wood: 9 }, { day: 5 }), where: 'road' }, createRng(1));
+    expect(barred?.flags['ambush:5']).toBe(1);
+  });
+
   it('paying is choosing what to hand over: the right count, of things they accept, from the boot', () => {
     const state = stopped({ wood: 6, springs: 3 });
     expect(fail(act(state, { type: 'pay', payment: { wood: 2 } }))).toBe('bad_payment');

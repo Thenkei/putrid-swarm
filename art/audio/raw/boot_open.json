@@ -1,0 +1,15 @@
+{
+  "id": "boot_open",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "The boot lid of an old French estate car being opened, close dry foley, under one second. First the push button and latch: one compact metallic clunk. Then the lid swings up on tired struts with a short soft creak. Starts immediately with the clunk. No slam, engine, keys or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:18.627Z",
+  "bytes": 18433,
+  "sha256": "46556864664742747d0cc3187d310c0958dcbdf235ce9912f5df1f08d9234591"
+}

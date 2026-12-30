@@ -1,0 +1,15 @@
+{
+  "id": "window_knock",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Two quick firm knuckle taps on the side window of an old estate car, heard from the driver's seat. Tap-tap, a quarter of a second apart, bright thin glass with a small dull rattle of the pane in its door. Starts immediately, over within half a second. Isolated dry close foley. No engine, road, wood door, voice, music or echo.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T20:12:46.499Z",
+  "bytes": 10492,
+  "sha256": "cd3d32d2a3b9b9d54073e8017c3310d9911f866f2ed6434222de98cea84f4483"
+}

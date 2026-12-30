@@ -6,15 +6,18 @@ import { cookCall } from './band-memories';
 import { porchStoveAt } from '../render/porch-stove';
 import { ENTRIES } from '../core/map';
 import { windAt } from '../render/wind';
-import { lightRoomWindow, paintedRoom, type Detail, type Outline } from './painted-room';
-import { livedScene, type Lived } from './lived-scene';
+import { giveWay, leaveRoom, lightRoomWindow, paintedRoom, showRoom, stillOf, type Detail, type LeftRoom, type Outline } from './painted-room';
+import { leaveScene, livedScene, type Lived } from './lived-scene';
+import { AT_DOOR, AT_WALL, HOB, HOB_UNDER_ROD } from './refuge-room';
 import { stoveReturn } from './stove-return';
+import { caughtAtLock, prepareHands } from './caught-at-lock';
 import { kitchenBolts, watchKitchenDoor } from './kitchen-bolts';
 import darkroomPlate from '../assets/darkroom-paper.webp';
 import kitchenPlate from '../assets/epic-kitchen.webp';
 import kitchenEmptyPlate from '../assets/epic-kitchen-night-empty.webp';
 import kitchenDoorPlate from '../assets/epic-kitchen-night-stove-door.webp';
 import kitchenBottlePlate from '../assets/epic-kitchen-night-rig-bottle.webp';
+import kitchenRodPlate from '../assets/epic-kitchen-night-rig-rod.webp';
 import kitchenLancePlate from '../assets/epic-kitchen-night-rig-lance.webp';
 import porchHeroArt from '../assets/porch-hero.webp';
 import porchFleeArt from '../assets/porch-hero-flee.webp';
@@ -28,7 +31,8 @@ import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { BARRICADE } from '../core/data/devices';
 import { escortFeed } from './garden-escort';
-import { gardenAftermath, gardenShutter, warmGardenArt } from '../render/garden-scenery';
+import { warmGardenFeed } from '../render/garden-feed';
+import { gardenAftermath, gardenShutter } from '../render/garden-scenery';
 import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
 import { sleeveButton } from './vhs-sleeve';
@@ -37,7 +41,7 @@ import { holdVhsGate } from './vhs-gate';
 import { rememberEnding } from '../engine/progress';
 import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
-import { developGaragePrint, garagePrint } from './garage-print';
+import { developGaragePrint, showGaragePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
 import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReady, stoveReserved } from '../core/stove';
 import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
@@ -53,9 +57,10 @@ import { assetUrl, warmArt } from '../engine/assets';
 import { moonArt } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
-import { el, keepTab } from '../engine/dom';
+import { el, giveKeys, keepTab, putAway } from '../engine/dom';
 import { mopedTally } from '../core/night-tracks';
 import { fmt, line as L, S } from '../engine/i18n';
+import { unasked } from '../engine/unasked';
 import { heroArt, oneArmed } from './common';
 
 const button = (text: string, onClick: () => void) => el('button', { class: 'btn', text, onClick });
@@ -63,12 +68,14 @@ const button = (text: string, onClick: () => void) => el('button', { class: 'btn
 const choice = (text: string, onClick: () => void) => el('button', { class: 'btn btn-primary', text, onClick });
 /** The nights whose pages are painted are lived in, full screen (scenes/lived-scene.ts). The moon's feed and the relay keep the desk's own card. */
 const LIVED_NIGHTS: readonly number[] = [GARDEN_NIGHT, 4, MIGRATION_NIGHT];
+/** Seconds a page takes to hide what was on the screen (styles.css, `window-opens`), and a picture or two more. */
+const PAGE_COMES = 0.25;
 /** The shape of the kitchen's paintings, and of a picture that is not a painting when its page does not say. */
 const KITCHEN_RATIO = 1280 / 540;
 // Where things are on the pictures of the lived nights (percent): the front door in the kitchen, the two bolts and
 // the keyhole on their close views, the man at the wicket under the window, the sill the signal is given from.
 const KITCHEN_DOOR = { x: 89.5, y: 47 } as const;
-const BOLTS = [{ x: 40, y: 31 }, { x: 40, y: 69 }] as const;
+const BOLTS = [{ x: 62, y: 19.8 }, { x: 62, y: 49.6 }] as const;
 const KEYHOLE = { x: 51, y: 36 } as const;
 const WICKET = { x: 53, y: 66 } as const;
 const SHUTTER = { x: 4, y: 40 } as const;
@@ -77,22 +84,24 @@ const SHUTTER = { x: 4, y: 40 } as const;
 // stove pulled up to it, its outline is what shows above the stove, and round the bottle once one is strapped on.
 // The stove before the door is outlined as its body alone, so that its box and the door's stay a thumb apart.
 const DOOR_WHOLE: Outline = [[73.8, 0.8], [82.4, 0.4], [90.9, 0], [90.9, 42], [90.9, 83], [82.4, 81.2], [73.8, 79.4], [73.8, 40]];
-const DOOR_OVER_STOVE: Outline = [[73.8, 0.8], [82.4, 0.4], [90.9, 0], [90.9, 22], [90.9, 45], [82.4, 45], [73.8, 45], [73.8, 22]];
-const DOOR_ROUND_BOTTLE: Outline = [[73.8, 0.8], [90.9, 0], [90.9, 45], [87, 45], [86.7, 30.5], [85.5, 26], [85.4, 19.8], [84.6, 18.6], [81, 18.6], [80.3, 19.8], [80.4, 26], [79.3, 30], [79.1, 45], [73.8, 45]];
+const DOOR_OVER_STOVE: Outline = [[73.8, 0.8], [82.4, 0.4], [90.9, 0], [90.9, 22], [90.9, 44.6], [82.4, 44.6], [73.8, 44.6], [73.8, 22]];
+const DOOR_ROUND_BOTTLE: Outline = [[73.8, 0.8], [82.4, 0.4], [90.9, 0], [90.9, 44.6], [88.5, 44.6], [88.2, 43.5], [87.9, 41.5], [87.7, 39], [87.8, 36.5], [88, 33.5], [88.1, 30.5], [88, 28], [87.7, 25.9], [87.1, 24.2], [86.3, 23], [85.4, 22.5], [85.2, 20.6], [85.5, 19.7], [84.9, 18.8], [83, 18.4], [81, 18.7], [80.3, 19.7], [80.6, 20.8], [80.7, 25.6], [80, 26.7], [79.5, 28.4], [79.2, 31], [79.1, 35.1], [79, 39.4], [79.2, 40.1], [79.2, 44.6], [73.8, 44.6]];
 const DOOR_SHAPE: Readonly<Record<NightKitchenPicture, Outline>> = {
-  night: DOOR_WHOLE, nightStoveGone: DOOR_WHOLE, nightStoveAtDoor: DOOR_OVER_STOVE, nightBottleOnStove: DOOR_ROUND_BOTTLE, nightLanceOnStove: DOOR_ROUND_BOTTLE,
+  night: DOOR_WHOLE, nightStoveGone: DOOR_WHOLE, nightStoveAtDoor: DOOR_OVER_STOVE, nightBottleOnStove: DOOR_ROUND_BOTTLE, nightRodOnStove: DOOR_ROUND_BOTTLE, nightLanceOnStove: DOOR_ROUND_BOTTLE,
 };
-/** The stove at its wall, the pale plaster where it stood (down to the rack propped under it), and the stove before the door. */
-const STOVE_AT_WALL: Outline = [[4.5, 29.2], [5.2, 27.7], [17, 27.9], [17.7, 29.3], [18.2, 49.8], [20.3, 52.3], [22.3, 55.5], [22.4, 100], [7.9, 100], [7.9, 93.8], [4.4, 89.8], [4.3, 53.8], [4.7, 51]];
-const STOVE_PLACE: Outline = [[5.2, 28.6], [11, 28.3], [16.9, 28.5], [17.2, 38], [17.2, 46.3], [15.9, 46.6], [14.8, 48], [14.3, 52.2], [14.5, 54.6], [14.9, 65], [14.9, 77.4], [12.3, 78.6], [11.9, 74.3], [6.3, 76.3], [5, 76.6], [5.2, 60], [5.4, 45], [5.2, 32]];
-const STOVE_AT_DOOR: Outline = [[76.1, 46], [87.1, 46], [87.6, 47.5], [87.5, 87.4], [86.4, 89.6], [74.6, 89.5], [74, 88.3], [74, 49.4]];
+/** The pale plaster where the stove stood, up to the pan left on the counter, with the oven rack and the tray under it. */
+const STOVE_PLACE: Outline = [[5.1, 28.3], [4.7, 29.2], [5.1, 31.2], [5.8, 34.6], [5.8, 40], [5.5, 44], [5.9, 47], [5.8, 52], [5.8, 68.8], [5.2, 69.3], [4.7, 71.4], [5.2, 73.4], [5.9, 73.9], [6.1, 77.2], [6, 79], [7.6, 97.2], [8, 97.6], [11, 95.8], [12, 96.9], [16.3, 94.1], [16.5, 92.6], [15.5, 78.1], [14.9, 77.2], [14.8, 60], [14.7, 55.2], [14.2, 54.2], [14.2, 52], [15, 51.2], [14.8, 48.4], [14.9, 47.4], [15.8, 46.5], [17.2, 46.1], [17.3, 43], [17.1, 36], [16.9, 28.4]];
+/** The stove itself, by the day's own outlines: round the pan, then round what is tied and laid on it. */
+const STOVE_SHAPE: Readonly<Record<NightKitchenPicture, Outline>> = {
+  night: AT_WALL.shape, nightStoveGone: STOVE_PLACE, nightStoveAtDoor: AT_DOOR.shape, nightBottleOnStove: HOB.shape, nightRodOnStove: HOB_UNDER_ROD.shape, nightLanceOnStove: HOB_UNDER_ROD.shape,
+};
 /** The film's own shape, and the yard's as the porch sees it. */
-const TAPE_RATIO = 960 / 412, YARD_RATIO = 896 / 420, GARDEN_RATIO = 900 / 390;
+const TAPE_RATIO = 960 / 412, YARD_RATIO = 996 / 420, GARDEN_RATIO = 900 / 390;
 type Spot = Detail & { finding?: FindingId };
 /** What a painted page offers: the buttons, the place they are tied to (percent of the painting), and the point of it that place is, if it is one. */
 interface Offer { at: { x: number; y: number }; choices: HTMLButtonElement[]; point?: number }
 const KITCHEN_NIGHT: Readonly<Record<NightKitchenPicture, string>> = {
-  night: kitchenPlate, nightStoveAtDoor: kitchenDoorPlate, nightBottleOnStove: kitchenBottlePlate, nightLanceOnStove: kitchenLancePlate, nightStoveGone: kitchenEmptyPlate,
+  night: kitchenPlate, nightStoveAtDoor: kitchenDoorPlate, nightBottleOnStove: kitchenBottlePlate, nightRodOnStove: kitchenRodPlate, nightLanceOnStove: kitchenLancePlate, nightStoveGone: kitchenEmptyPlate,
 };
 
 /** Hugo on the porch, drawn facing left with the lance: its size in the yard, and where its feet, the lance's tip and the hose's end are. */
@@ -105,11 +114,9 @@ const PORCH_FLEE = { w: 132, h: 200, tall: 62, feet: [49, 198] } as const;
 const PORCH_FLEE_SECONDS = .55;
 /** He fires in front of his house, not through it: a quarter turn each side of the way out of the door. */
 const PORCH_AIM_HALF = Math.PI / 2;
-/** Caught: the beat between the hand on his shoulder and the night's end. */
-const PORCH_CAUGHT_SECONDS = 1.1;
-/** From this many cells of the doorstep, the porch says they are coming up the steps. */
 /** Night 5's page opens on this many bodies against the front door, or on any once the door is down to this share. */
 const DOOR_PRESS = 4, DOOR_GIVING = .45;
+/** From this many cells of the doorstep, the porch says they are coming up the steps. */
 const PORCH_TOO_CLOSE_CELLS = 3.4;
 /** Where a doorstep is in a picture of the yard, the ground a step out of it, and the picture's scale. */
 export interface Doorstep { readonly x: number; readonly y: number; readonly out: { readonly x: number; readonly y: number }; readonly zoom: number }
@@ -135,6 +142,8 @@ export class EpicNight {
   /** The painting of the page on screen, and whether Hugo stands at one of its things. */
   private room: ReturnType<typeof paintedRoom> | null = null;
   private near = false;
+  /** What the page before showed: the next picture comes in over it. */
+  private left: { readonly room: LeftRoom | null; readonly still: HTMLCanvasElement | null } | null = null;
   /** The ways out of the page other than back to the watch. */
   private ways: HTMLElement[] = [];
   /** What is written over the corner of a picture while it is played: what comes up behind him, the time he has left. */
@@ -142,6 +151,8 @@ export class EpicNight {
   /** The stage's subtitles, borrowed while a page covers the stage. */
   private subtitle: { node: HTMLElement; parent: Node; next: Node | null } | null = null;
   private elapsed = 0;
+  /** Seconds since the page on screen was opened. */
+  private here = 0;
   private clock: ((dt: number) => void) | null = null;
   private readonly lane: number;
 
@@ -234,6 +245,8 @@ export class EpicNight {
   private mark(key: string, value = 1) { this.app.state = markEpic(this.app.state!, key, value); }
   get active() { return this.panel !== null; }
   get holdsDesk() { return this.active && !this.outside; }
+  /** Nothing is seen of the cameras any more. They are still there while the page comes over them. */
+  get covers() { return this.active && this.here >= PAGE_COMES; }
   /** The page that fills the screen, above the stage: what must be seen over it (the pause menu) is shown inside it. */
   get screen(): HTMLElement | null { return this.scene?.dialog ?? null; }
   /** The night is left with a page still open: what was borrowed from the stage goes back to it. */
@@ -299,6 +312,7 @@ export class EpicNight {
 
   update(dt: number): boolean {
     if (this.active) {
+      this.here += dt;
       if (document.hidden || this.reading) return true;
       this.elapsed += dt;
       this.clock?.(dt);
@@ -336,6 +350,7 @@ export class EpicNight {
   }
 
   private openPage(day: number, garden: boolean, manual: boolean): boolean {
+    this.here = 0;
     const kitchen = manual || day === MIGRATION_NIGHT;
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.desk.inert = true;
@@ -401,22 +416,25 @@ export class EpicNight {
     this.returnSubtitle();
     this.scene = null;
     this.room = null;
+    this.left = null;
     this.near = false;
     this.ways = [];
     this.words = [];
     this.desk.inert = false;
-    if (scene) {
-      if (scene.dialog.open) scene.dialog.close();
-      scene.dialog.remove();
-    } else this.panel.remove();
+    const back = this.previousFocus;
+    this.previousFocus = null;
+    const takeUp = () => (back && back !== document.body && back.isConnected ? back : this.desk.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
+    const page = this.panel;
     this.panel = null;
     this.clock = null;
     this.outside = false;
     this.title = el('h2');
     this.note = el('p');
-    const back = this.previousFocus;
-    (back && back !== document.body && back.isConnected ? back : this.desk.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
-    this.previousFocus = null;
+    // The watch is taken up again at once, and seen again as the page gives way to it.
+    if (scene?.dialog.open) return leaveScene(scene.dialog, () => { scene.dialog.remove(); takeUp(); });
+    if (scene) scene.dialog.remove();
+    else putAway(page);
+    takeUp();
   };
 
   private returnSubtitle() {
@@ -436,6 +454,7 @@ export class EpicNight {
       name: 'epic-night', title: '', leave: L('Reprendre la veille', 'Back to the desk'), heading,
       // Escape never leaves a page of the night: it steps back from a thing, or pauses (the keys below).
       onEscape: () => true,
+      onLeave: () => this.close(),
     });
     // A previous card may have moved the shared field out of its frame.
     this.board.replaceChildren(this.field);
@@ -462,7 +481,6 @@ export class EpicNight {
     });
     // Closed by its way out, or by the browser's own back gesture: either way the watch is taken up again, and at
     // once by the way out (a dialog only says that it closed a moment later).
-    scene.leave.addEventListener('click', () => { if (this.scene === scene) this.close(); });
     scene.dialog.addEventListener('close', () => { if (this.scene === scene) this.close(); }, { once: true });
     scene.open(this.app.ui);
     // What Hugo says aloud stays subtitled: the page is above the stage, where the subtitles are written.
@@ -473,9 +491,13 @@ export class EpicNight {
     }
   }
 
-  /** A page of a lived night: its title, what is told at the foot of its picture, and whether the watch can be gone back to from it. */
-  private stage(title: string, text: string, out = true) {
+  /**
+   * A page of a lived night: its title, what is told at the foot of its picture, and whether the watch can be gone back
+   * to from it. Its picture comes in over the last one, unless it has its own way in (`still` is then null).
+   */
+  private stage(title: string, text: string, out = true, still = stillOf(this.scene!.frame)) {
     const scene = this.scene!;
+    const left = { room: this.room && leaveRoom(this.room), still };
     this.clock = null;
     this.outside = false;
     this.elapsed = 0;
@@ -495,6 +517,12 @@ export class EpicNight {
     this.field.replaceChildren();
     scene.narrate(text);
     this.showField();
+    scene.frame.querySelector(':scope > .room-before')?.remove();
+    if (left.still) {
+      scene.frame.append(left.still);
+      giveWay(left.still);
+    }
+    this.left = left;
     (out ? scene.leave : scene.dialog.querySelector<HTMLElement>('.epic-pause'))?.focus({ preventScroll: true });
   }
 
@@ -546,8 +574,8 @@ export class EpicNight {
     scene.leave.after(room.back);
     scene.frame.style.setProperty('--room-ratio', String(room.ratio));
     scene.frame.classList.remove('epic-whole');
-    room.host.classList.add('room-arrives');
-    scene.frame.replaceChildren(room.host);
+    showRoom(scene.frame, room, this.left?.room, this.left?.still);
+    this.left = null;
     wide();
     (offer?.choices[0] ?? room.board.querySelector<HTMLElement>('.room-point'))?.focus({ preventScroll: true });
     return room;
@@ -637,7 +665,7 @@ export class EpicNight {
       this.showField(16 / 9, 1.65, .71);
       const { seed } = this.app.state!;
       const held = this.flag('garageHeldKey');
-      this.clock = developGaragePrint(this.field, this.note, seed, held, () => discover(this.app, 'pocket'), outcome => {
+      this.clock = developGaragePrint(this.field, this.note, seed, held, () => discover(this.app, 'pocket'), (outcome, from) => {
         if (outcome === 'sharp') {
           this.mark('garagePrint');
           if (held) this.mark('garagePrintHeld', held);
@@ -646,9 +674,9 @@ export class EpicNight {
           ? L('Sur le tirage, un reflet de laiton au bord d’une poche. Tu reconnais le bleu de travail de Gérard.', 'In the print, brass glints at the edge of a pocket. You recognise Gérard’s coveralls.')
           : outcome === 'spoiled'
             ? L('Le tirage a noirci. Tu as quand même vu l’anneau dépasser du bleu de Gérard.', 'The print went dark. You still saw the ring sticking out of Gérard’s coveralls.')
-            : L('Retiré trop tôt. La poche est encore blanche. Tu pourras regarder au garage en plein jour.', 'Lifted too soon. The pocket is still blank. You can look in the garage by daylight.'));
+            : L('Retiré trop tôt. La poche est encore blanche. Tu pourras regarder au garage en plein jour.', 'Lifted too soon. The pocket is still blank. You can look in the garage by daylight.'), true, null);
         this.showField(16 / 9);
-        this.field.replaceChildren(el('div', { class: 'garage-print-result' }, [garagePrint(seed, held, outcome)]));
+        showGaragePrint(this.field, seed, held, outcome, from);
       });
     };
     this.stage(title, L('La caméra a gardé une image de l’atelier de Gérard. Il reste une feuille pour la tirer. La veille est en pause.', 'The camera saved a frame of Gérard’s workshop. There’s one sheet left to print it. The watch is paused.'));
@@ -748,7 +776,7 @@ export class EpicNight {
     const title = L('On pousse à la porte', 'They are pushing at the door');
     // A day that ran out left the work where it was: the stove is in front of the door, as far along as it got.
     const stage = kitchenStage(this.app.state!);
-    const plate = KITCHEN_NIGHT[nightKitchenPicture(stage)];
+    const picture = nightKitchenPicture(stage), plate = KITCHEN_NIGHT[picture];
     // He fires from the front door's own porch: the picture is the yard on that side, with him and the stove in it.
     const facing: SectorId = 'portail';
     const hero = pictureOf(porchHeroArt), runner = pictureOf(porchFleeArt);
@@ -764,7 +792,8 @@ export class EpicNight {
       let fuel = STOVE_BURSTS, flameUntil = 0, hitCount = 0;
       const startWave = this.sim.waveIndex;
       const yard = el('canvas', { class: 'porch-yard' });
-      yard.width = 896;
+      // As wide as the door's painting he comes from: the picture keeps its size when he steps out.
+      yard.width = 996;
       yard.height = 420;
       yard.tabIndex = 0;
       // Where he aims, as a direction from the lance: it starts toward the gate, down the path.
@@ -808,7 +837,7 @@ export class EpicNight {
         lastFire = this.elapsed;
         fuel--;
       };
-      const hints = L('Clique dans la cour pour cracher. Au clavier : ← → pour viser, Espace pour cracher.', 'Click in the yard to spit fire. Keyboard: ← → to aim, Space to spit.');
+      const hints = L('Cliquez dans la cour pour cracher. Au clavier : ← → pour viser, Espace pour cracher.', 'Click in the yard to spit fire. Keyboard: ← → to aim, Space to spit.');
       const headBack = (why: 'empty' | 'reached' | 'back' = fuel === 0 ? 'empty' : 'back') => {
         // The word that follows is said on the porch: the page keeps the yard as he last saw it, not the kitchen he left.
         let seen: string | undefined;
@@ -820,7 +849,7 @@ export class EpicNight {
       // Going back in is the way out of the porch.
       const back = this.way(button(L('Couper le gaz et rentrer', 'Shut the gas and go back in'), () => headBack()));
       // The lane from the gate to the porch, and him on it.
-      this.showField(YARD_RATIO, 1.45, .74);
+      this.showField(YARD_RATIO, 1.612, .677);
       this.field.append(yard);
       yard.setAttribute('aria-label', hints);
       yard.style.cursor = 'crosshair';
@@ -835,14 +864,14 @@ export class EpicNight {
       yard.style.objectFit = 'fill';
       yard.onpointermove = point;
       yard.style.touchAction = 'none';
-      yard.onpointerdown = e => { if (e.button !== 0 || !e.isPrimary) return; e.preventDefault(); yard.focus(); point(e); fire(); };
+      yard.onpointerdown = e => { if (e.button !== 0 || !e.isPrimary) return; e.preventDefault(); giveKeys(yard); point(e); fire(); };
       yard.onkeydown = e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') aim = inFront(aim + (e.key === 'ArrowLeft' ? .14 : -.14));
         else if (e.code === 'Space' || e.key === 'Enter') fire();
         else return;
         e.preventDefault();
       };
-      yard.focus();
+      giveKeys(yard);
       this.outside = true;
       // At the cook's notch the stove spits by itself as the gas opens: whoever was pushing at the door burns on the steps,
       // the rest give ground. The bottle is not counted down for it, and it is the flame he writes down.
@@ -972,7 +1001,7 @@ export class EpicNight {
           'The gauge is already shaking. One outing per bottle, even if you come straight back. Eight bursts at best. The door will slam behind you. Miss the lock and they’ll catch you on the porch.'), false);
       // He is in the doorway: both things he can do are at the door, and the painting is held on it.
       this.paint(plate, KITCHEN_RATIO, [], {
-        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz 🔥', 'Open the gas 🔥'), outside), choice(L('Refermer la porte', 'Shut the door again'), manual ? this.close : () => this.kitchen())],
+        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz', 'Open the gas'), outside), choice(L('Refermer la porte', 'Shut the door again'), manual ? this.close : () => this.kitchen())],
       }, { ...KITCHEN_DOOR, scale: 1.5 });
     };
     if (manual) { stepOut(); return; }
@@ -988,6 +1017,8 @@ export class EpicNight {
         this.app.save();
         this.stage(title, L('Les deux verrous tiennent. Les coups glissent le long du montant.', 'Both bolts hold. The blows glance off the doorframe.') +
           (gate.hp > before ? ' · +' + Math.round(gate.hp - before) + ' ' + S().sector.portail : ''));
+        // The bolt goes home by itself, under the key that was about to let go of it.
+        unasked(this.scene!.dialog);
       });
       // The hand that pushes is on the bolt being pushed: the upper one, then the lower.
       let lower = false;
@@ -1003,27 +1034,27 @@ export class EpicNight {
     this.stage(title, L('Les corps masquent la caméra de la porte d’entrée. La poignée tourne.', 'Bodies block the front-door feed. The handle turns.'));
     // Going out and bolting are both done at the door: they are offered on it.
     const atDoor = [
-      ...(ready ? [choice(L('Sortir sur le perron avec la lance 🔥', 'Step onto the porch with the lance 🔥'), stepOut)] : []),
+      ...(ready ? [choice(L('Sortir sur le perron avec la lance', 'Step onto the porch with the lance'), stepOut)] : []),
       choice(L('Tirer les verrous', 'Slide the bolts'), bolt),
     ];
     // Pushed out by day, the stove waits on the porch and the kitchen keeps its pale rectangle; otherwise it never left its wall.
     const kitchen = this.paint(plate, KITCHEN_RATIO, [
-      { finding: 'latch', ...KITCHEN_DOOR, shape: DOOR_SHAPE[nightKitchenPicture(stage)], label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
+      { finding: 'latch', ...KITCHEN_DOOR, shape: DOOR_SHAPE[picture], label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
       reserved
-        ? { x: 12, y: 52, shape: STOVE_PLACE, label: L('Regarder la place de la gazinière', 'Look at where the stove stood'),
+        ? { x: 12, y: 52, shape: STOVE_SHAPE[picture], label: L('Regarder la place de la gazinière', 'Look at where the stove stood'),
           read: !ready ? L('La bouteille vide tinte sur le perron. La poignée de la porte, elle, ne tient plus en place.', 'An empty bottle rattles on the porch. The door handle won’t stop moving.') : L('Un rectangle clair au mur. Elle est dehors, sur le perron, de l’autre côté de cette porte, la lance posée dessus. Un fond de bouteille : huit flambées, pas neuf.', 'A pale rectangle on the wall. It is outside on the porch, on the other side of that door, with the lance lying on it. The dregs of a bottle: eight bursts, not nine.') }
         : stage === 'untouched'
-          ? { finding: 'hob', x: 14, y: 53, shape: STOVE_AT_WALL, label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup. Entre 0 et 1, elle crache. Ce soir, ça ne sert à rien de le savoir.', 'The old stove is staying put. Its lid jumps at every knock. Between 0 and 1 it spits. Tonight that is no use to anyone.') }
+          ? { finding: 'hob', x: 14, y: 53, shape: STOVE_SHAPE[picture], label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup. Entre 0 et 1, elle crache. Ce soir, ça ne sert à rien de le savoir.', 'The old stove is staying put. Its lid jumps at every knock. Between 0 and 1 it spits. Tonight that is no use to anyone.') }
           // Left unfinished, it says how far it got; finished and never pushed out, that it is on the wrong side of this door.
-          : { x: 77, y: 66, shape: STOVE_AT_DOOR, label: L('Regarder la gazinière', 'Look at the stove'), read: stage === 'pulled'
+          : { x: 77, y: 66, shape: STOVE_SHAPE[picture], label: L('Regarder la gazinière', 'Look at the stove'), read: stage === 'pulled'
             ? L('Elle est restée en plan devant la porte, sans réservoir ni lance. À chaque coup, la porte cogne dedans. Il te manquait une heure ou deux de jour.', 'It was left standing in front of the door, with no tank and no lance. At every knock the door bangs into it. You were an hour or two of daylight short.')
-            : stage === 'bottle'
+            : stage === 'bottle' || stage === 'rod'
               ? L('Elle est restée en plan devant la porte, la bouteille sanglée dessus. Sans lance, c’est un meuble. À chaque coup, la porte cogne dedans.', 'It was left standing in front of the door with the bottle strapped on top. Without a lance it is a piece of furniture. At every knock the door bangs into it.')
               : rigDone(this.app.state!, 'dial')
                 ? L('Montée, réglée, et toujours dans ta cuisine, du mauvais côté de la porte. Ce n’est pas maintenant que tu vas l’ouvrir pour la sortir.', 'Built, set, and still in your kitchen, on the wrong side of the door. This is no time to open it and push the thing out.')
                 : L('La lance est en travers du couvercle, le bouton pas réglé. Tu ne vas pas craquer des allumettes maintenant pour trouver le bon cran. À chaque coup, la porte cogne dedans.', 'The lance lies across the lid, the dial not set. You are not going to strike matches now to find the right notch. At every knock the door bangs into it.') },
     ], { at: KITCHEN_DOOR, point: 0, choices: atDoor });
-    this.clock = watchKitchenDoor(kitchen.image, stage === 'pulled' ? 'stove' : stage === 'bottle' || stage === 'lance' ? 'bottle' : undefined);
+    this.clock = watchKitchenDoor(kitchen.image, stage === 'pulled' ? 'stove' : stage === 'bottle' || stage === 'rod' || stage === 'lance' ? 'bottle' : undefined);
   }
 
   /**
@@ -1042,7 +1073,7 @@ export class EpicNight {
       const tap = choice(L('Enfoncer la clé (Espace)', 'Drive the key in (Space)'), () => {});
       const windowExit = button(L('Passer par la fenêtre (−2 porte)', 'Climb through the window (−2 door)'), () => {
         hit();
-        this.close();
+        this.overTheSill();
       });
       const rule = pressed
         ? L('Il est sur toi. Ta main tremble : appuie quand la clé est devant la serrure, avant que la barre rouge soit vide.', 'He is on you. Your hand is shaking: press when the key is in front of the lock, before the red bar runs out.')
@@ -1056,8 +1087,9 @@ export class EpicNight {
       grip.setAttribute('aria-hidden', 'true');
       grip.hidden = true;
       const allowed = keyDeadline(calmMotion());
-      // Once one of them is on the porch the key has to be in the lock before `time` runs out; `taken` counts the beat after it has.
-      let onHim = pressed, time = allowed, taken: number | null = null;
+      // Once one of them is on the porch the key has to be in the lock before `time` runs out; `taken` is what is seen once it has.
+      let onHim = pressed, time = allowed, taken: ReturnType<typeof caughtAtLock> | null = null;
+      void prepareHands(this.sim.night);
       const swing = stoveReturn(this.field, this.note, tap, windowExit, true, () => {
         hit();
         say(MISSES[misses++ % MISSES.length]!, { interrupt: true });
@@ -1086,10 +1118,10 @@ export class EpicNight {
       window.addEventListener('keydown', onSpace, true);
       this.outside = true;
       this.clock = dt => {
-        if (taken !== null) {
-          // Caught in front of his own door: the night ends by its usual way out.
-          taken += dt;
-          if (taken >= PORCH_CAUGHT_SECONDS) {
+        if (taken) {
+          // Caught in front of his own door: the night is lost there, and the screens stay on with nobody at the desk.
+          swing(dt);
+          if (taken(dt)) {
             this.sim.catchOnPorch();
             this.close();
           }
@@ -1104,12 +1136,12 @@ export class EpicNight {
         if (onHim && !swing.caught()) {
           time -= dt;
           if (time <= 0) {
-            taken = 0;
+            swing.taken();
+            taken = caughtAtLock(this.field, this.sim.night);
             tap.disabled = windowExit.disabled = true;
             grip.hidden = true;
             behind.textContent = L('Trop tard.', 'Too late.');
             this.note.textContent = L('Une main sur ton épaule. Puis les autres.', 'A hand on your shoulder. Then the others.');
-            audio.play('door', .5);
             return;
           }
         }
@@ -1148,6 +1180,24 @@ export class EpicNight {
     if (voice) this.speak(voice);
   }
 
+  /**
+   * In by the window: the sill takes his weight, he blows, and the kitchen is round him again. The night waits for him
+   * there; he is still talking when the watch is taken up again.
+   */
+  private overTheSill() {
+    this.stage(L('Cuisine', 'Kitchen'), '', false);
+    this.paint(KITCHEN_NIGHT[nightKitchenPicture(kitchenStage(this.app.state!))], KITCHEN_RATIO, []);
+    audio.play('rail_creak', .95, .86);
+    const beats: Array<readonly [at: number, then: () => void]> = [
+      [.36, () => audio.play('effort_breath', .6)],
+      [.85, () => say('vo_stove_in', { interrupt: true })],
+      [2.6, this.close],
+    ];
+    this.clock = () => {
+      while (beats.length > 0 && this.elapsed >= beats[0]![0]) beats.shift()![1]();
+    };
+  }
+
   private arcadeIntro() {
     warmVhsRoom();
     void audio.prepareSample('vhs_play');
@@ -1163,7 +1213,7 @@ export class EpicNight {
     this.stage(L('NUIT IV · Édition vidéo', 'NIGHT IV · Video edition'), swap + (sleeve
       ? L('La jaquette est posée à côté. Cette sacoche jaune… « Il a vraiment tourné ça pendant sa tournée ? »', 'The sleeve lies beside it. That yellow satchel… “Did he really film this on his round?”')
       : L('À la place, la cassette du vidéoclub, sans jaquette. Sur l’étiquette : « Rembobiner au portail rouge. »', 'In her place, the tape from the video shop, with no sleeve. On the label: “Rewind at the red gate.”')), false);
-    const label = (x: number, y: number, shape: Outline) => ({ finding: 'rewind' as const, x, y, shape, label: L('Lire l’étiquette de la bande', 'Read the tape label'), read: L('« Rembobiner au portail rouge. » ← → changent de voie, Espace tire. À la souris, maintiens le clic et glisse.', '“Rewind at the red gate.” ← → change lanes, Space fires. Click and drag with the mouse.') });
+    const label = (x: number, y: number, shape: Outline) => ({ finding: 'rewind' as const, x, y, shape, label: L('Lire l’étiquette de la bande', 'Read the tape label'), read: L('« Rembobiner au portail rouge. » ← → changent de voie, Espace tire. À la souris, maintenez le clic et glissez.', '“Rewind at the red gate.” ← → change lanes, Space fires. Click and drag with the mouse.') });
     // The outlines: the words written on the satchel, and the paper label of the tape as each painting has it.
     const dedication = { finding: 'signature' as const, x: 41, y: 74, shape: [[35.8, 76], [36.6, 73.2], [42.2, 70.8], [46.7, 70.2], [47.2, 72], [46.6, 77.2], [43.9, 80.8], [41.5, 82.1], [38.1, 82.7], [37.8, 80], [36.1, 78.5]] as const, label: L('Lire la dédicace', 'Read the dedication'), read: L('Même sacoche que sur le colis. Le facteur a signé « cachet double » à côté de son portrait.', 'The same satchel as on the parcel. The postman signed “double fee” beside his portrait.') };
     // The lone tape lies on the recorder in a painting of its own, so its label is measured there.
@@ -1293,7 +1343,7 @@ export class EpicNight {
   /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
   private windows(briefed = false) {
     this.scene!.dialog.classList.add('garden-window');
-    warmGardenArt();
+    void warmGardenFeed();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
     this.field.style.backgroundImage = 'url("' + neighbourPlate + '")';
     const lamp = Boolean(this.flag('lamp'));
@@ -1341,6 +1391,8 @@ export class EpicNight {
           this.speak('vo_epic_neighbor');
           this.way(button(L('Décrocher', 'Pick up'), () => cookCall(this.app)));
         }
+        // The last signal is still in the hand: it does not take him back to his desk before he has seen the answer.
+        unasked(this.scene!.dialog);
       });
       signal.focus({ preventScroll: true });
     };
@@ -1364,20 +1416,22 @@ export class EpicNight {
         this.stage(title, lamp
           ? L('Tu tires le volet sur la lampe allumée. Par la fente, la veste blanche reste un moment au portillon.', 'You pull the shutter to over the lit lamp. Through the gap, the white jacket stays a while at the wicket.')
           : L('Tu tires le volet. Par la fente, la veste blanche reste un moment au portillon.', 'You pull the shutter to. Through the gap, the white jacket stays a while at the wicket.'));
-        const view = el('canvas', { class: 'garden-feed' });
-        view.width = 900;
-        view.height = 390;
-        this.showField(GARDEN_RATIO);
-        this.field.append(view);
-        this.clock = gardenShutter(view);
+        // The window he looked through all along stays on screen, and the leaves come in behind its frame.
+        const view = this.paint(neighbourPlate, KITCHEN_RATIO, []);
+        lightRoomWindow(view.image, lamp);
+        this.scene!.lookAt(view.board, WICKET.x);
+        const leaves = el('canvas', { class: 'room-overlay' });
+        leaves.setAttribute('aria-hidden', 'true');
+        view.layer.append(leaves);
+        this.clock = gardenShutter(leaves, lamp);
     };
     this.stage(title, told(lamp ? 'beat.garden.lamp' : 'beat.garden.curtain') + ' ' + told('beat.garden.cost'), false);
     // Guiding him or shutting him out is decided about the man at the wicket: both are offered on him.
     const coat = { x: 53, y: 63 };
     // The outlines: the man himself, whom the page knows by his jacket, and the head of the lamp the glint comes from.
     const view = this.paint(neighbourPlate, KITCHEN_RATIO, [
-      { finding: 'coat', ...coat, shape: [[56, 47], [56.9, 49.2], [56.7, 53], [57.5, 53.3], [58.2, 54.2], [58.1, 56.2], [57.2, 58.4], [56.6, 61.7], [55.2, 62.6], [55.9, 66.4], [55.6, 68.6], [53.3, 67.8], [52.5, 78], [52.7, 85.6], [49.1, 85.5], [49.7, 78], [50.1, 65], [51.3, 57], [54.6, 51.5], [54.9, 48.5]], label:L('Observer la veste blanche', 'Watch the white jacket'), read:L('Il attend qu’on lui fasse signe. Quand une silhouette passe devant lui, il baisse la tête derrière la haie.', 'He waits for a sign. When a figure crosses ahead of him he ducks behind the hedge.') },
-      { finding: lamp ? 'litSignal' : 'curtain', x: 9, y: 51, shape: [[8.5, 28.6], [10, 30.8], [11.2, 36.2], [13.6, 38.4], [15.2, 42], [16.2, 46.2], [16.5, 48.4], [14.6, 51.2], [12, 53.7], [9, 55.6], [6.6, 56.5], [5.6, 55.8], [5.5, 47], [6.3, 40.5], [6, 34], [6.5, 30.6]], label:L('Regarder le reflet', 'Inspect the reflection'), read:lamp ? L('L’ampoule se reflète sur le loquet. Il voit ta main dès qu’elle passe devant la lampe. Tu la tiens basse, derrière le rideau : un éclat pour lui, rien pour la rue.', 'The bulb shines on the latch. He sees your hand as soon as it crosses the lamp. You hold it low, behind the curtain: a glint for him, nothing for the street.')
+      { finding: 'coat', ...coat, shape: [[54.9, 49.6], [55, 48.4], [55.4, 47.3], [56, 46.9], [56.5, 47.7], [56.8, 49.2], [56.8, 51], [56.5, 52.4], [56, 53.2], [55.4, 53.9], [55.3, 55.2], [55.5, 57.2], [55.9, 58.2], [56.4, 57.8], [56.7, 57], [56.5, 55.4], [56.5, 54.6], [56.8, 55], [57.2, 53.5], [57.7, 53.5], [58, 54.2], [57.8, 55.7], [57.4, 57.3], [57, 58.7], [56.7, 60.8], [56.3, 61.8], [55.7, 61.9], [54.9, 60.7], [54.4, 63.1], [53.9, 64.6], [54.3, 65.3], [55.1, 65], [55.6, 65.5], [55.9, 66.6], [55.7, 67.7], [55.2, 67.2], [54.9, 66.7], [54.1, 67], [53.3, 66.5], [52.9, 66.8], [52.6, 70.5], [52.7, 74.5], [52.6, 77], [52.4, 78], [51.8, 81.3], [52.4, 83.8], [52.7, 84.9], [52.5, 85.8], [51.2, 85.8], [50.2, 85], [49.6, 84.4], [49.1, 84], [49.2, 81], [49.5, 76], [49.9, 71], [50.2, 66], [50.4, 63.7], [50.2, 62.6], [50.7, 60], [51.2, 57], [51.8, 54.8], [52.6, 53], [53.7, 51.8], [54.4, 50.9], [54.8, 51.2]], label:L('Observer la veste blanche', 'Watch the white jacket'), read:L('Il attend qu’on lui fasse signe. Quand une silhouette passe devant lui, il baisse la tête derrière la haie.', 'He waits for a sign. When a figure crosses ahead of him he ducks behind the hedge.') },
+      { finding: lamp ? 'litSignal' : 'curtain', x: 9, y: 51, shape: [[6.5, 30.6], [7.3, 29], [8.4, 28.2], [9.4, 28.7], [10.1, 30.6], [11.2, 36.2], [13.6, 38.4], [15.2, 42], [16.2, 46.2], [16.5, 48.4], [14.6, 51.2], [12, 53.7], [9, 55.6], [6.6, 56.5], [5.6, 55.8], [5.5, 47], [6.3, 40.5], [6, 34]], label:L('Regarder le reflet', 'Inspect the reflection'), read:lamp ? L('L’ampoule se reflète sur le loquet. Il voit ta main dès qu’elle passe devant la lampe. Tu la tiens basse, derrière le rideau : un éclat pour lui, rien pour la rue.', 'The bulb shines on the latch. He sees your hand as soon as it crosses the lamp. You hold it low, behind the curtain: a glint for him, nothing for the street.')
         // The print brought home and the lamp never set: the work left undone is said once, where it is missed.
         : lampLeftUnset(this.app.state!) ? L('Le tirage est resté sur le bureau, la lampe éteinte à côté. Il reste le rideau : son ombre va jusqu’au sentier, et il lui faut un instant pour lever les yeux.', 'The print stayed on the desk, the lamp unlit beside it. That leaves the curtain: its shadow reaches the path, and it takes him a moment to look up.')
         : L('Le rideau fait une ombre jusque sur le sentier. Il lui faut un instant pour lever les yeux.', 'The curtain casts a shadow all the way to the path. It takes him a moment to look up.') }

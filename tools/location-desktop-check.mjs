@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
+import { messagesOn } from './messages.mjs';
 
 const [target = 'dev', shots] = process.argv.slice(2);
 if (shots) await mkdir(shots, { recursive: true });
@@ -113,6 +114,17 @@ try {
           await shot(label);
         }
       }
+      if (id === 'garage') {
+        // The bench lights up round Hugo, who stands at it; it is still pressed there (above, at the middle of its box).
+        const bench = await page.evaluate(() => {
+          const line = Number(document.querySelector('.place-art [data-spot="0"]').dataset.line);
+          const path = document.querySelectorAll('.place-shape')[line];
+          const mark = document.querySelectorAll('.place-marker')[line];
+          const lit = (x, y) => path.isPointInFill(new DOMPoint(x, y));
+          return { hugo: lit(384, 265), doors: lit(495, 265), glint: lit(parseFloat(mark.style.left), parseFloat(mark.style.top)) };
+        });
+        assert.deepEqual(bench, { hugo: false, doors: true, glint: true }, label + ' bench outline');
+      }
       await page.mouse.move(width / 2, 20);
       await preview.waitFor({ state: 'hidden' });
       if (id === 'hardware') {
@@ -132,10 +144,31 @@ try {
       await page.locator('.notebook-close:focus').waitFor();
       await key('Escape');
       await page.locator('.field-notebook').waitFor({ state: 'detached' });
+      // The note at the foot of the picture is not thrown elsewhere by the trunk that opens beside it.
+      const noteAt = () => page.locator('.place-desktop .loc-title').evaluate(node => {
+        const { x, y } = node.getBoundingClientRect();
+        return [Math.round(x), Math.round(y)];
+      });
+      const noteWas = await noteAt();
       await key('c');
       await page.locator('.stash[open] .home-stocks [data-resource]').first().waitFor();
+      assert.deepEqual(await noteAt(), noteWas, label + ' the note keeps its place');
+      const kept = '.yard-clock, .place-noise, .supply-toggle, .topbar .icon-btn, .stash, .notebook-open, .loc-leave button, .loc-title';
+      assert.deepEqual(await messagesOn(page, kept), [], label + ' messages beside the open trunk');
       await key('Escape');
       assert.equal(await page.locator('.stash[open]').count(), 0, label + ' trunk closes');
+      for (const { x, y, index } of points) {
+        await page.mouse.move(x, y);
+        await preview.waitFor();
+        assert.deepEqual(await messagesOn(page, kept + ', .place-thing', [x, y]), [], label + ' messages over ' + names[index]);
+      }
+      await shot(label + '-said');
+      await page.mouse.move(width / 2, 20);
+      await preview.waitFor({ state: 'hidden' });
+      await page.evaluate(async () => {
+        (await import('/src/engine/voice.ts')).hush();
+        window.__app.clearToast();
+      });
       await page.keyboard.down('Alt');
       const numbers = await page.locator('.place-marker kbd:visible').allTextContents();
       assert.ok(points.every((_, i) => numbers.includes(String(i + 1))), label + ' reveal shortcuts ' + numbers);
@@ -159,6 +192,16 @@ try {
       await key('Escape');
       await page.locator('.scavenge').waitFor({ state: 'detached' });
       assert.ok(await first.evaluate(el => document.activeElement === el), label + ' focus returns');
+      // One hand, one light: what was searched keeps the focus and its light, until the mouse goes on to something else.
+      const lit = () => page.locator('.place-shape').evaluateAll(paths => paths.flatMap((path, line) => path.matches('.is-on, .is-linked') ? [String(line)] : []));
+      const reached = () => page.evaluate(() => document.activeElement.dataset.line);
+      assert.deepEqual(await lit(), [await first.getAttribute('data-line')], label + ' the search left with a key lights its thing');
+      const other = points.find(point => point.index !== 0);
+      await page.mouse.move(other.x, other.y);
+      assert.deepEqual(await lit(), [await page.locator('.place-art [data-spot="' + other.index + '"]').getAttribute('data-line')], label + ' the mouse lights one thing alone');
+      assert.equal(await reached(), await first.getAttribute('data-line'), label + ' the mouse leaves the focus where it was');
+      await key('Tab');
+      assert.deepEqual(await lit(), [await reached()], label + ' the next key takes the light back');
       await first.click({ button: 'right' });
       await choice.locator('.btn-primary').waitFor();
       assert.ok((await choice.innerText()).includes(afterStash), label + ' stash forecast');

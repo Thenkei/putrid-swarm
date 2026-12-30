@@ -81,6 +81,8 @@ try {
         await document.fonts.ready;
       });
       if (!phone) {
+        // Their sheet comes with the rest of the art, behind the title.
+        await page.waitForFunction(async () => !!(await import('/src/engine/assets.ts')).sprite('map_fronts'), null, { timeout: 60000 });
         // Compare just the original painting's doorways. A static map must look
         // like the end of the animation, even before the first frame advances.
         const checks = await page.evaluate(async days => {

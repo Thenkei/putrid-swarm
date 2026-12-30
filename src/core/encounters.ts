@@ -311,6 +311,18 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
   };
 }
 
+/** Kept with the day it happened: which group barred the road. Older saves have 1 whoever it was, and the first is always the committee. */
+const barredBy = (group: GroupId): number => GROUP_IDS.indexOf(group) + 1;
+
+/** The group of the last roadblock before today, or null. */
+function lastToBar({ day, flags }: Pick<GameState, 'day' | 'flags'>): GroupId | null {
+  for (let past = day - 1; past >= ENCOUNTER.ambushFromDay; past--) {
+    const group = GROUP_IDS[(flags[`ambush:${past}`] ?? 0) - 1];
+    if (group) return group;
+  }
+  return null;
+}
+
 /** Decides whether a group bars the road as the break leaves with what it loaded. */
 export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Ambush> | null {
   const { day, flags, outing } = state;
@@ -326,7 +338,10 @@ export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY)
   const first = !flags['ambushes'];
   if (!first && !rng.chance(ENCOUNTER.ambushChance)) return null;
   // The first roadblock is the neighbours': faces the player may already know.
-  const group: GroupId = first && candidates.includes('committee') ? 'committee' : rng.pick(candidates);
+  // After that never the same people twice running, with the same words, while others could be there.
+  const last = lastToBar(state);
+  const fresh = candidates.filter((id) => id !== last);
+  const group: GroupId = first && candidates.includes('committee') ? 'committee' : rng.pick(fresh.length > 0 ? fresh : candidates);
   const def = GROUPS[group];
 
   const known = acquaintance(state, def.member);
@@ -352,7 +367,7 @@ export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY)
   };
   return {
     encounter,
-    flags: { ...flags, ambushes: (flags['ambushes'] ?? 0) + 1, [majorsKey(day)]: (flags[majorsKey(day)] ?? 0) + 1, [`ambush:${day}`]: 1 },
+    flags: { ...flags, ambushes: (flags['ambushes'] ?? 0) + 1, [majorsKey(day)]: (flags[majorsKey(day)] ?? 0) + 1, [`ambush:${day}`]: barredBy(group) },
   };
 }
 

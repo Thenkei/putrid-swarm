@@ -235,6 +235,8 @@ export type SimEvent = (
   | { readonly type: 'stir'; readonly next: number }
   /** The last few of a spent wave give up and turn back to the hedge: `count` of them. Once per gap between two waves. */
   | { readonly type: 'ebb'; readonly count: number }
+  /** One of them has got back to the hedge and is off the lot. `enemy` is how he was as he reached it. */
+  | { readonly type: 'left'; readonly enemy: Readonly<Enemy> }
   | { readonly type: 'hedge'; readonly cue: 'sprint' | 'pack'; readonly sector: SectorId }
   | { readonly type: 'hedge'; readonly cue: Rig; readonly sector: SectorId; readonly left: number }
   | { readonly type: 'spawn'; readonly enemy: EnemyTypeId; readonly sector: SectorId }
@@ -262,10 +264,12 @@ export type SimEvent = (
   | { readonly type: 'breach'; readonly sector: SectorId }
   | { readonly type: 'house_defense'; readonly sector: SectorId }
   /** One blast, one shell, one of them down: `shells` is what is left after it. */
-  | { readonly type: 'house_shot'; readonly sector: SectorId; readonly shells: number }
+  | { readonly type: 'house_shot'; readonly sector: SectorId; readonly shells: number; readonly enemyId: number }
   /** The trigger on an empty chamber, as someone gets in: the house is theirs. */
   | { readonly type: 'house_dry'; readonly sector: SectorId }
   | { readonly type: 'desk_return'; readonly spent: number }
+  /** Someone goes in through a door that no longer holds. He counts as inside from here on; `enemy` is how he stood on the doorstep. */
+  | { readonly type: 'crossed'; readonly sector: SectorId; readonly enemy: Readonly<Enemy> }
   | { readonly type: 'entered'; readonly sector: SectorId; readonly enemy: EnemyTypeId; readonly damage: number }
   | { readonly type: 'telegraph'; readonly kind: TelegraphKind; readonly enemyId: number; readonly x: number; readonly y: number; readonly sector: SectorId; readonly seconds: number }
   | { readonly type: 'interrupt'; readonly x: number; readonly y: number; readonly pose: EnemyImpact }
@@ -391,7 +395,7 @@ export const HOUSE_WATCH_SECONDS = 4;
 /** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one; three of them cut it short. */
 export const DESK_RECOVERY_SECONDS = 12;
 
-interface Intruder { type: EnemyTypeId; sector: SectorId; entry: CorridorEntry | undefined }
+interface Intruder { id: number; type: EnemyTypeId; sector: SectorId; entry: CorridorEntry | undefined }
 
 interface HouseDefense {
   readonly shotsBefore: number;
@@ -563,7 +567,7 @@ export class NightSim {
   private shellsFired = 0;
   /** The shotgun was empty when someone got in. */
   private dry = false;
-  private caughtOnPorch = false;
+  private porchLost = false;
   firstHouseDefense: DefenseTake | undefined;
   private highlight: NightHighlight | undefined;
   private readonly tracks = new NightTracks();
@@ -1636,6 +1640,7 @@ export class NightSim {
     }
     if (field[idx(cx, cy)] === 0) {
       this.tracks.finish(e, 'left');
+      this.events.push({ type: 'left', enemy: { ...e } });
       e.alive = false;
       return;
     }
@@ -1840,10 +1845,13 @@ export class NightSim {
     return e.type === 'boar' ? 'boar' : 'ram';
   }
 
-  private enterHouse(type: EnemyTypeId, sector: SectorId, damage: number, index?: number): void {
+  private enterHouse(e: Enemy, sector: SectorId): void {
+    const { id, type, def: { houseDamage: damage } } = e;
+    const index = this.tracks.mark(id)?.index;
     const entry: CorridorEntry | undefined = index === undefined ? undefined : { index, damage: 0, result: 'inside' };
     if (entry) this.corridor.push(entry);
-    const intruder = { type, sector, entry };
+    const intruder = { id, type, sector, entry };
+    this.events.push({ type: 'crossed', sector, enemy: { ...e } });
     // Nothing left in the shotgun: whoever gets in takes the house.
     if (this.shells <= 0) {
       this.takeHouse(intruder);
@@ -1921,7 +1929,7 @@ export class NightSim {
       this.killCount++;
       this.indoorKills++;
       this.lastHouseShot = { at: this.time, sector: target.sector };
-      this.events.push({ type: 'house_shot', sector: target.sector, showAt: this.time, shells: this.shells });
+      this.events.push({ type: 'house_shot', sector: target.sector, showAt: this.time, shells: this.shells, enemyId: target.id });
     }
     if (defense.intruders.length > 0) return;
     // The corridor is empty. He does not climb the stairs for the second it takes the next one to walk in: he holds it
@@ -1971,7 +1979,7 @@ export class NightSim {
     if (!e.def.boss) {
       e.alive = false;
       this.tracks.finish(e, 'inside');
-      this.enterHouse(e.type, sector, e.def.houseDamage, this.tracks.mark(e.id)?.index);
+      this.enterHouse(e, sector);
       return;
     }
     // Bosses stay on the doorstep and keep hammering the house itself.
@@ -2602,8 +2610,13 @@ export class NightSim {
   /** He was locked out on his own porch and they closed on him before the key turned: the night is lost at once, by the usual way out. */
   catchOnPorch(): void {
     if (this.houseHp <= 0 || this.outcome !== 'ongoing') return;
-    this.caughtOnPorch = true;
+    this.porchLost = true;
     this.loseHouse(this.houseHp);
+  }
+
+  /** The night is lost on the porch: nobody is left at the desk. */
+  get caughtOnPorch(): boolean {
+    return this.porchLost;
   }
 
   /**
@@ -2742,7 +2755,8 @@ export class NightSim {
     }
   }
 
-  private separate(): void {
+  /** Nobody stands in anybody else. Also for the pictures that follow the outcome (core/last-steps.ts). */
+  separate(): void {
     const list = this.enemies;
     for (let i = 0; i < list.length; i++) {
       const a = list[i] as Enemy;
@@ -2850,7 +2864,7 @@ export class NightSim {
       ...(this.indoorKills > 0 && { indoorKills: this.indoorKills }),
       ...(this.shellsFired > 0 && { shellsFired: this.shellsFired }),
       ...(this.dry && { dry: true as const }),
-      ...(this.caughtOnPorch && { caughtOnPorch: true as const }),
+      ...(this.porchLost && { caughtOnPorch: true as const }),
       ...(this.ally && this.heldDoor === null && { allyTurned: true as const }),
       bossDefeated: this.bossDefeated,
       ...(this.bossArrived && { bossArrived: this.bossArrived }),

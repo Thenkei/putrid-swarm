@@ -41,10 +41,12 @@ import { el } from '../engine/dom';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { endingsTally, rememberEnding as remember } from '../engine/progress';
 import { hush, say, type VoiceId } from '../engine/voice';
-import { Atmosphere, drawArm } from './atmosphere';
+import { ARM_TRAVEL, Atmosphere, drawArm } from './atmosphere';
 import { calmMotion } from '../render/lighting';
 import { drawArmInfection } from '../render/orchard-infection';
 import { CELS, CLAP_KEYS, TUMBLE_ON_ARM, celArt, drawCelAt, drawFlyingCel, drawRabbitCel, hasCels } from '../render/orchard-cels';
+import { RUN_GRASS, RUN_LANDINGS, RUN_SECONDS, pawGap, runAt, runSize } from '../render/orchard-run';
+import { cardLaid } from './common';
 import { goDay, goEnd, goTitle } from './flow';
 import './orchard.css';
 
@@ -87,6 +89,12 @@ const SPOT = {
   nail: at(SHOT.fence, 0.538, 0.1),
 } as const;
 
+/**
+ * How much larger the rabbit is drawn than its cels were laid for: by the pole it was half the animal the wide view
+ * paints there, then twice as large again on his arm. The camera, the hand held out and the leap all go by it.
+ */
+const RABBIT = 1.6;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const clamp01 = (v: number): number => clamp(v, 0, 1);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -113,7 +121,8 @@ interface PromptSpec {
 
 const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
   walk_in: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: 640, y: 604 } },
-  approach: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: 560, y: 268 } },
+  // Under its feet, where the walk in was asked for: the ears take all the room above it as he comes closer.
+  approach: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: 600, y: 604 } },
   clap: { keys: ['left', 'right'], how: 'both', tap: 'clap', at: { x: 936, y: 452 } },
   go_left: { keys: ['left'], how: 'hold', hold: 'left', at: { x: 132, y: 300 } },
   go_right: { keys: ['right'], how: 'hold', hold: 'right', at: { x: 1148, y: 300 } },
@@ -148,20 +157,30 @@ const KEY_OF: Readonly<Record<string, keyof Held | 'down'>> = {
 // ───────────────────────────── Timings of what the reducer does not time ─────────────────────────────
 
 const INTRO_SECONDS = 2.6;
-const BOLT_SECONDS = 0.85;
 const CLAP_READY = 0.19;
 const CLAP_CONTACT = 0.30;
 const CLAP_SECONDS = 0.76;
 const TAKE_SECONDS = 0.5;
 const FLING_SECONDS = 0.7;
+/** Where the rabbit he tears off is by then: past the edge of the picture, and how much smaller for the distance. */
+const FLUNG = { x: 1440, y: 330, size: 0.34 } as const;
+/** The arm that shook it off is out of the picture by then, and the same arm comes up with its wound. */
+const ARM_BACK = 0.35;
 const FACE_REVEAL = 0.92;
 const CROUCH = 1.28;
 const LEAP_LIFT = 0.24;
-const BOUNDS = [
-  { start: 0, end: 0.44, height: 58 },
-  { start: 0.44, end: 0.76, height: 39 },
-  { start: 0.76, end: 1, height: 23 },
-];
+/** Where the fist closes: on the frame of the saw, on the binding of the rope. */
+const SAW_GRIP: Point = { x: SPOT.saw.x - 23, y: SPOT.saw.y - 150 };
+const ROPE_GRIP: Point = { x: SPOT.nail.x + 1, y: SPOT.nail.y + 113 };
+/** From the fingertips of the reaching hand to the middle of it closed, on screen. */
+const FIST = 77;
+/** The arm is up in this long, and its teeth are in it. */
+const CATCH_SECONDS = 0.19;
+/** Where its jaws are on the raised arm, in pixels of the guard sprite, and how tall it leaps there for its head to be the size of the one that hangs on. */
+const JAWS_ON_ARM = [251, 296] as const;
+const CAUGHT_HEIGHT = 380;
+/** His eyes follow it up to the trees: from when it has gone past where the next key comes up, and how far they lift. */
+const WATCH_GO = { after: CLAP_SECONDS - CLAP_CONTACT, lift: 56 } as const;
 const CHEW_GAPS = [2.4, 3.2, 2.75, 3.5];
 
 // ───────────────────────────── Painted cels (src/render/orchard-cels.ts) ─────────────────────────────
@@ -175,6 +194,8 @@ const TURN: readonly (readonly [number, number])[] = [[.18, 0], [.36, 1], [.72, 
 /** The first bound of the bolt starts from sitting; the others from the gathered landing of the one before. */
 const FIRST_BOUND: readonly (readonly [number, number])[] = [[.1, 1], [.25, 2], [.76, 3], [.92, 4], [Infinity, 5]];
 const NEXT_BOUND: readonly (readonly [number, number])[] = [[.08, 5], [.2, 6], [.34, 7], [.78, 3], [.92, 4], [Infinity, 5]];
+/** The leap of a rabbit the arm meets early, by how far it is on its way to it. */
+const CAUGHT_LEAP: readonly (readonly [number, number])[] = [[.18, 1], [.42, 2], [.72, 3], [Infinity, 4]];
 /** Chewing, ten drawings a second, from the cel it sits on and back to it. */
 const CHEW_LOOP = [0, 1, 2, 3, 1, 2, 3, 0];
 /** How large the painted clap keys are drawn, and the stage row their sleeves are cut on at the top of the clap. */
@@ -228,6 +249,8 @@ export class OrchardScene implements Scene {
   private workSound: 'tie' | 'splice' | null = null;
   private nextWorkStroke = 0;
   private ending: Ending | null = null;
+  /** How much of its shade lies over the last picture: none while the report is put down to look at it. */
+  private shade: () => number = () => 1;
   /** Whether this browser had never seen that ending: the end screen says so, as for every other death. */
   private firstTime = false;
 
@@ -465,6 +488,8 @@ export class OrchardScene implements Scene {
     this.pointerHold = null;
     this.keyHold = null;
     this.stopWorkSound();
+    // The picture goes dark on him: the button goes with it, and is not left alone on the black.
+    if (ending !== 'spared') this.pauseButton.classList.add('gone-dark');
     this.firstTime = rememberEnding(ending);
     switch (ending) {
       case 'spared':
@@ -536,14 +561,14 @@ export class OrchardScene implements Scene {
         ),
         el('p', { class: `cost ${ending === 'maimed' ? 'bad' : 'good'}`, text: cost }),
         // His last word on it is on the card itself, so it is not laid over the button as a subtitle.
-        ending === 'maimed' ? el('p', { class: 'quote', text: `« ${s.voice.vo_orchard_one_arm} »` }) : null,
+        ending === 'maimed' ? el('p', { class: 'quote', text: line(`« ${s.voice.vo_orchard_one_arm} »`, `“${s.voice.vo_orchard_one_arm}”`) }) : null,
       ]),
       el('div', { class: 'actions' }, [
         el('span', { class: 'paths', text: fmt(s.orchard.paths, { n: seen.seen, total: seen.total }) }),
         el('button', { class: 'btn btn-primary', text: onward, onClick: () => this.settle() }),
       ]),
     ]);
-    chapterReport(card, line('Revoir le verger', 'Look at the orchard'));
+    this.shade = chapterReport(card, line('Revoir le verger', 'Look at the orchard'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
     const record = card.querySelector<HTMLElement>('.orchard-record')!;
     record.tabIndex = -1;
@@ -748,17 +773,21 @@ export class OrchardScene implements Scene {
     const o = this.orchard;
     let wanted: { tip: Point; lean: number } | null = null;
     if (this.take) {
-      // Out to the thing and back, in one movement.
-      const target = this.onScreen(this.take.what === 'saw' ? { x: SPOT.saw.x - 70, y: SPOT.saw.y - 170 } : { x: SPOT.nail.x - 6, y: SPOT.nail.y + 150 });
-      this.hand = { tip: target, lean: this.take.what === 'saw' ? -0.5 : -0.2 };
+      // Out to the thing and back with it, in one movement.
+      const saw = this.take.what === 'saw';
+      const grip = this.onScreen(saw ? SAW_GRIP : ROPE_GRIP);
+      const lean = saw ? -0.5 : -0.2;
+      // A short way up first: that is what takes it off its nail, or from between the roots.
+      const unhook = 18 * Math.sin(clamp01((this.take.t - TAKE_SECONDS * 0.5) / 0.14) * Math.PI);
+      this.hand = { tip: { x: grip.x + Math.sin(lean) * FIST, y: grip.y - Math.cos(lean) * FIST - unhook }, lean };
       this.handReach = Math.sin(Math.min(1, this.take.t / TAKE_SECONDS) * Math.PI);
       return;
     }
     if (o.place === 'pole' && o.heading === null && ((o.beat === 'watch' && o.hold > 0.04) || (o.beat === 'reveal' && o.clock < 0.92))) {
-      // Held out to it, palm down, the way one does with something small and frightened.
-      const rabbit = this.onScreen({ x: SPOT.rabbit.x, y: SPOT.rabbit.y - 120 });
+      // Held out to it, palm down, the way one does with something small and frightened: never quite to its flank.
+      const rabbit = this.onScreen({ x: SPOT.rabbit.x + 47 * RABBIT, y: SPOT.rabbit.y });
       const h = smooth(o.hold);
-      wanted = { tip: { x: lerp(860, rabbit.x + 150, h), y: lerp(600, rabbit.y + 150, h) }, lean: -0.46 };
+      wanted = { tip: { x: lerp(860, rabbit.x + 77, h), y: lerp(600, rabbit.y - 36, h) }, lean: -0.46 };
     } else if (o.beat === 'loose' && o.hold > 0 && o.rope && !o.tied) {
       // Across to the other arm, pulling the rope tight.
       wanted = { tip: { x: 452 + Math.sin(this.time * 22) * 5, y: 548 - o.hold * 26 }, lean: -1.2 };
@@ -787,18 +816,20 @@ export class OrchardScene implements Scene {
         const h = smooth(o.hold);
         target.zoom = 1.05 + 0.5 * h;
         target.x = lerp(target.x, SPOT.rabbit.x, h);
-        target.y = lerp(target.y, SPOT.rabbit.y - 70, h);
+        target.y = lerp(target.y, SPOT.rabbit.y - 70 * RABBIT, h);
       } else if (o.beat === 'reveal' || o.beat === 'guard') {
         target.zoom = still ? 1.55 : 1.55 + 0.13 * smooth((o.clock - 0.4) / 0.55);
         if (o.beat === 'guard' && !still) target.zoom = 1.68 + 0.04 * smooth(o.clock / 0.32);
         target.x = SPOT.rabbit.x;
-        target.y = SPOT.rabbit.y - 80;
+        target.y = SPOT.rabbit.y - 80 * RABBIT;
       } else if (o.beat === 'mend' || (this.spliced && this.phase === 'outro')) {
         // Settle in before the first wrap, then leave time to see the finished joint.
         const h = this.spliced ? 1 - smooth((this.phaseTime - .95) / 1.55) : smooth(o.hold / .55);
         target.zoom = 1.05 + .69 * h;
         target.x = lerp(target.x, SPOT.splice.x, h);
-        target.y = lerp(target.y, SPOT.splice.y - 16, h);
+        const gone = this.clap === null ? Infinity : this.clap - CLAP_CONTACT;
+        const watching = !still && gone > WATCH_GO.after && gone < RUN_SECONDS;
+        target.y = lerp(target.y - (watching ? WATCH_GO.lift : 0), SPOT.splice.y - 16, h);
       }
     }
     const k = 1 - Math.exp(-dt * (o.beat === 'reveal' || o.beat === 'guard' ? 9 : 5));
@@ -941,15 +972,15 @@ export class OrchardScene implements Scene {
     return () => {
       const ctx = this.app.ctx;
       const o = this.orchard;
-      const reaching = this.take && this.take.t < TAKE_SECONDS * 0.5 ? this.take.what : null;
-      if (place === 'tree' && (!o.saw || reaching === 'saw')) {
-        this.shadow(ctx, SPOT.saw.x - 34, SPOT.saw.y - 4, 74, 13, 0.4);
-        // Propped against the root, where it has been since the last pruning.
-        this.drawSprite(ctx, 'orchard_items_saw', SPOT.saw.x, SPOT.saw.y, 318, { ax: 0.14, ay: 0.975, flip: true, rot: -0.1 });
+      const taken = this.inFist();
+      const there = (what: 'saw' | 'rope'): boolean => !o[what] || (this.take?.what === what && taken !== what);
+      if (place === 'tree') {
+        // Its shadow leaves the ground as the saw does.
+        const shade = there('saw') ? 1 : taken === 'saw' ? this.handReach : 0;
+        if (shade > 0) this.shadow(ctx, SPOT.saw.x - 34, SPOT.saw.y - 4, 74, 13, 0.4 * shade);
+        if (there('saw')) this.drawThing(ctx, 'saw');
       }
-      if (place === 'fence' && (!o.rope || reaching === 'rope')) {
-        this.drawSprite(ctx, 'orchard_items_rope', SPOT.nail.x - 6, SPOT.nail.y - 4, 292, { ax: 0.42, ay: 0.03, rot: Math.sin(this.time * 0.9) * 0.012 });
-      }
+      if (place === 'fence' && there('rope')) this.drawThing(ctx, 'rope');
       if (place === 'pole') {
         if (this.spliced || (o.beat === 'mend' && o.hold > 0)) this.drawSplice(ctx, this.spliced ? 1 : o.hold);
         this.drawRabbit(ctx);
@@ -957,39 +988,86 @@ export class OrchardScene implements Scene {
     };
   }
 
+  /** The saw propped against the root, where it has been since the last pruning; the rope on its nail. The plates are painted without them. */
+  private drawThing(ctx: CanvasRenderingContext2D, what: 'saw' | 'rope'): void {
+    if (what === 'saw') this.drawSprite(ctx, 'orchard_items_saw', SPOT.saw.x, SPOT.saw.y, 318, { ax: 0.14, ay: 0.975, flip: true, rot: -0.1 });
+    else this.drawSprite(ctx, 'orchard_items_rope', SPOT.nail.x - 6, SPOT.nail.y - 4, 292, { ax: 0.42, ay: 0.03, rot: Math.sin(this.time * 0.9) * 0.012 });
+  }
+
+  /** What the fist has closed on, for as long as it is on its way out of the picture. */
+  private inFist(): 'saw' | 'rope' | null {
+    return this.take && this.take.t >= TAKE_SECONDS * 0.5 ? this.take.what : null;
+  }
+
+  /** It leaves in the fist: from where it was, along the way the arm goes back (drawArm), trailing a little behind it. */
+  private drawTaken(ctx: CanvasRenderingContext2D): void {
+    const what = this.inFist();
+    if (!what) return;
+    const layer = this.groundShots().find((shot) => shot.place === (what === 'saw' ? 'tree' : 'fence'));
+    if (!layer) return;
+    const { tip, lean } = this.hand;
+    const back = (1 - this.handReach) * ARM_TRAVEL;
+    // The hand has risen to unhook it: the thing has too.
+    const grip = this.onScreen(what === 'saw' ? SAW_GRIP : ROPE_GRIP);
+    const fist = { x: tip.x - Math.sin(lean) * (FIST + back), y: tip.y + Math.cos(lean) * (FIST + back) };
+    ctx.save();
+    ctx.translate(fist.x, fist.y);
+    ctx.rotate((what === 'saw' ? -0.5 : 0.4) * (1 - this.handReach));
+    ctx.translate(-grip.x, -grip.y);
+    ctx.transform(...shotTransform(layer.shot, layer.cam));
+    this.drawThing(ctx, what);
+    ctx.restore();
+  }
+
+  /** Clapped away: over the cable and up the meadow in leaps, into the grass at each landing, until the mist has it. */
+  private drawRun(ctx: CanvasRenderingContext2D, seconds: number): void {
+    const top = -OVER * SHOT.pole.focusY;
+    // The push and the nearest landings leave clumps of grass where they were.
+    for (const landing of RUN_LANDINGS) {
+      const age = (seconds - landing.at) / .27;
+      const size = runSize(landing.y);
+      if (age >= 0 && age <= 1 && size > .3) this.drawLanding(ctx, landing.x, landing.y + top, age, size * 1.2);
+    }
+    const step = runAt(seconds);
+    if (!step) return;
+    const size = RABBIT * step.size;
+    const air = 4 * step.phase * (1 - step.phase);
+    const y = step.y + top;
+    this.shadow(ctx, step.x, y - 3 * size, (44 - air * 12) * size, 8 * size, (.32 - air * .14) * step.alpha);
+    // Painted bounds: off its haunches, stretched out, front paws down, hind feet past them, and off again.
+    const frame = celAt(step.leap === 0 ? FIRST_BOUND : NEXT_BOUND, step.phase);
+    const paws = pawGap(frame) / (CELS.bound.unit ?? 1) * size;
+    if (!drawRabbitCel(ctx, 'bound', frame, step.x, y - step.hop + paws, size, step.alpha)) {
+      this.drawSprite(ctx, 'orchard_rabbit_bolt', step.x, y - step.hop, 157 * size, { alpha: step.alpha, rot: lerp(-.18, .16, step.phase), squash: 1 + .11 * air });
+    }
+    // The blades in front of it, back over it where they are painted.
+    const grass = sprite(RUN_GRASS.sprite);
+    if (!grass) return;
+    const row = clamp(Math.round(step.tufts - RUN_GRASS.top), 0, grass.h - 1);
+    ctx.drawImage(grass.img, 0, row, grass.w, grass.h - row, RUN_GRASS.left, RUN_GRASS.top + top + row, grass.w, grass.h - row);
+  }
+
   private drawRabbit(ctx: CanvasRenderingContext2D): void {
-    const o = this.orchard;
     const { x, y } = SPOT.rabbit;
     const still = calmMotion();
     if (this.clap !== null && this.clap >= CLAP_CONTACT) {
-      const t = (this.clap - CLAP_CONTACT) / BOLT_SECONDS;
-      if (t >= 1) return;
-      if (still) {
-        this.drawSprite(ctx, 'orchard_rabbit_more_side', x, y, 172, { alpha: 1 - smooth(t / .52) });
-        return;
-      }
-      // The push and two landings leave clumps of grass at their fixed points on the plate.
-      for (const bound of BOUNDS) {
-        const age = (t - bound.start) / .32;
-        if (age < 0 || age > 1) continue;
-        this.drawLanding(ctx, x + 330 * bound.start, y - 150 * bound.start, age, 1 - bound.start * .6);
-      }
-      const index = BOUNDS.findIndex(item => t < item.end);
-      const bound = BOUNDS[index]!;
-      const phase = (t - bound.start) / (bound.end - bound.start);
-      const hop = 4 * phase * (1 - phase);
-      const depth = 1 - t * .6;
-      this.shadow(ctx, x + 330 * t, y - 150 * t, (44 - hop * 12) * depth, 8 * depth, (.32 - hop * .14) * (1 - t));
-      const alpha = 1 - smooth((t - .68) / .32);
-      // Painted bounds: off its haunches, stretched out, front paws down, hind feet past them, and off again.
-      const frame = celAt(index === 0 ? FIRST_BOUND : NEXT_BOUND, phase);
-      if (!drawRabbitCel(ctx, 'bound', frame, x + 330 * t, y - 150 * t - hop * bound.height, lerp(1, 62 / 157, t), alpha)) {
-        this.drawSprite(ctx, 'orchard_rabbit_bolt', x + 330 * t, y - 150 * t - hop * bound.height, lerp(157, 62, t), {
-          alpha, rot: lerp(-.18, .16, phase), squash: 1 + .11 * hop,
-        });
-      }
+      if (still) this.drawSprite(ctx, 'orchard_rabbit_more_side', x, y, 172 * RABBIT, { alpha: 1 - smooth((this.clap - CLAP_CONTACT) / .44) });
+      else this.drawRun(ctx, this.clap - CLAP_CONTACT);
       return;
     }
+    // Everything it does on the flattened grass is laid at the size of its cels, and grown from the ground under it.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(RABBIT, RABBIT);
+    ctx.translate(-x, -y);
+    this.drawSitting(ctx);
+    ctx.restore();
+  }
+
+  private drawSitting(ctx: CanvasRenderingContext2D): void {
+    const o = this.orchard;
+    const { x, y } = SPOT.rabbit;
+    const still = calmMotion();
     if (o.beat === 'arrive' || o.beat === 'watch' || (this.clap !== null && this.clap < CLAP_CONTACT)) {
       this.shadow(ctx, x, y - 3, 56, 11, 0.36);
       // Close up, it has stopped chewing. That should have been a warning.
@@ -1147,25 +1225,29 @@ export class OrchardScene implements Scene {
     return canvas;
   }
 
-  private drawAttack(ctx: CanvasRenderingContext2D, t: number, caught = 0): void {
+  /** The rabbit in the air, at his eyes. `caught`: how far the arm coming up has turned it aside, its teeth on `bite`. */
+  private drawAttack(ctx: CanvasRenderingContext2D, t: number, caught = 0, bite: Point = { x: CX, y: CY }): void {
     const foot = this.onScreen(SPOT.rabbit);
     if (calmMotion()) {
-      this.drawSprite(ctx, 'orchard_rabbit_more_leap', foot.x, foot.y - 115, 270, { ay: .5, alpha: 1 - caught });
+      this.drawSprite(ctx, 'orchard_rabbit_more_leap', foot.x, foot.y - 115 * RABBIT, 270 * RABBIT, { ay: .5, alpha: 1 - caught });
       return;
     }
     const rise = smooth(t / LEAP_LIFT);
     const rush = Math.pow(clamp01((t - LEAP_LIFT) / (1 - LEAP_LIFT)), 1.8);
     const crouching = rise < .34;
-    const crouchHeight = foot.y - this.onScreen({ x: SPOT.rabbit.x, y: SPOT.rabbit.y - 135 }).y;
-    const airborne = lerp(crouchHeight, 304, rise);
-    const fromY = foot.y - lerp(crouchHeight / 2, 130, rise);
-    const x = lerp(lerp(foot.x, CX, rush), 335, caught);
-    const y = lerp(lerp(fromY, CY + 24, rush), 352, caught);
-    const height = lerp(lerp(airborne, 1020, rush) + Math.max(0, t - 1) * 650, 310, caught);
+    const crouchHeight = foot.y - this.onScreen({ x: SPOT.rabbit.x, y: SPOT.rabbit.y - 135 * RABBIT }).y;
+    const airborne = lerp(crouchHeight, 304 * RABBIT, rise);
+    const fromY = foot.y - lerp(crouchHeight / 2, 130 * RABBIT, rise);
+    // Its jaws are a tenth of its height right of the middle of the leaping cels, and a little above it.
+    const x = lerp(lerp(foot.x, CX, rush), bite.x - .1 * CAUGHT_HEIGHT, caught);
+    const y = lerp(lerp(fromY, CY + 24, rush), bite.y + .04 * CAUGHT_HEIGHT, caught);
+    const height = lerp(lerp(airborne, 1020, rush) + Math.max(0, t - 1) * 650, CAUGHT_HEIGHT, caught);
     if (hasCels('leap')) {
       // Painted: crouched, pushing off, leaving the ground, stretching out, at the eyes, jaws wide. The crouch is the
       // reveal's last cel, so the jump starts on the picture the turn ended on.
-      const frame = rise < .34 ? 0 : rise < .72 ? 1 : rush < .12 ? 2 : rush < .3 ? 3 : rush < .62 ? 4 : 5;
+      const leap = rise < .34 ? 0 : rise < .72 ? 1 : rush < .12 ? 2 : rush < .3 ? 3 : rush < .62 ? 4 : 5;
+      // Caught before it had left the ground, it goes through the same leap on its way to the arm.
+      const frame = caught > 0 ? Math.max(leap, celAt(CAUGHT_LEAP, caught)) : leap;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(-.06 * caught);
@@ -1221,20 +1303,19 @@ export class OrchardScene implements Scene {
     }
 
     if (o.beat === 'clamped' && hasCels('guard')) {
-      // The arm swings up into view; the rabbit flies at it, and from the moment the arm is there it hangs on it.
-      const contact = still ? 1 : smooth(o.clock / .19);
+      // The arm swings up into view and the rabbit flies at it: teeth and sleeve get to the same point together, and from
+      // then on it hangs there. Both are drawn from that point, so nothing jumps from one painting to the other.
+      const caught = still ? 1 : clamp01(o.clock / CATCH_SECONDS);
       const recoil = still ? 0 : Math.sin(Math.PI * smooth((o.clock - .12) / .26));
-      const place = this.guardPlace(contact, recoil, shiver, still);
-      const bitten = contact >= .72;
-      if (!bitten) this.drawAttack(ctx, this.interceptedAt, contact);
-      this.drawGuard(ctx, place, { arm: true, rabbit: bitten });
+      if (caught < 1) this.drawAttack(ctx, this.interceptedAt, caught, this.onGuard(this.guardPlace(1, recoil, shiver, still), ...JAWS_ON_ARM));
+      this.drawGuard(ctx, this.guardPlace(smooth(caught), recoil, shiver, still), { arm: true, rabbit: caught === 1 });
       return;
     }
 
     if (o.beat === 'clamped') {
-      const contact = still ? 1 : smooth(o.clock / .19);
+      const contact = still ? 1 : smooth(o.clock / CATCH_SECONDS);
       const recoil = still ? 0 : Math.sin(Math.PI * smooth((o.clock - .12) / .26));
-      if (contact < 1) this.drawAttack(ctx, this.interceptedAt, contact);
+      if (contact < 1) this.drawAttack(ctx, this.interceptedAt, contact, this.onGuard(this.guardPlace(1, recoil, shiver, still), ...JAWS_ON_ARM));
       this.drawSprite(ctx, 'orchard_arm_guard', -34 - recoil * 27 + shiver * this.shake * .3, STAGE_H + 92 + (1 - contact) * 306 + recoil * 48, 810, {
         ax: 0,
         ay: 1,
@@ -1245,31 +1326,32 @@ export class OrchardScene implements Scene {
     }
 
     if (this.fling !== null && this.fling < FLING_SECONDS) {
-      // Torn off and thrown: the arm goes down, the rabbit goes over the grass.
+      // Torn off and thrown: the arm goes down, the rabbit goes over the grass and out of the picture.
       const t = this.fling / FLING_SECONDS;
+      const drop = this.fling / ARM_BACK;
       if (!still && hasCels('guard') && hasCels('tumble')) {
         // The arm drops away; the rabbit, torn off where it hung, tumbles over the grass on its painted cels.
         const start = this.guardPlace(1, 0, 0, false);
         start.rot = 0;
-        this.drawGuard(ctx, { x: start.x - t * 220, y: start.y + t * t * 520, rot: -t * .5 }, { arm: true, rabbit: false });
+        if (drop < 1) this.drawGuard(ctx, { x: start.x - drop * 160, y: start.y + drop * drop * 860, rot: -drop * .5 }, { arm: true, rabbit: false });
         const [x0, y0, x1, y1] = TUMBLE_ON_ARM.guardBox;
         const from = this.onGuard(start, (x0 + x1) / 2, (y0 + y1) / 2);
         // The cel is drawn so the rabbit of its first frame is exactly as large as on the arm.
         const onArm = CELS.tumble.cellH * (810 / CELS.guard.cellH) / TUMBLE_ON_ARM.cellScale;
         const frame = t < .06 ? 0 : Math.min(5, 1 + Math.floor((t - .06) / .94 * 5));
         ctx.save();
-        ctx.translate(lerp(from.x, 1180, t), lerp(from.y, 300, t) - Math.sin(t * Math.PI) * 190);
+        ctx.translate(lerp(from.x, FLUNG.x, t), lerp(from.y, FLUNG.y, t) - Math.sin(t * Math.PI) * 190);
         ctx.rotate(t * 1.6);
-        drawFlyingCel(ctx, 'tumble', frame, 0, 0, onArm * lerp(1, 90 / 330, t), 1 - t * t);
+        drawFlyingCel(ctx, 'tumble', frame, 0, 0, onArm * lerp(1, FLUNG.size, t));
         ctx.restore();
       } else if (!still) {
-        this.drawSprite(ctx, 'orchard_arm_guard', -34 - t * 220, STAGE_H + 92 + t * t * 520, 810, { ax: 0, ay: 1, rot: -t * 0.5 });
-        this.drawSprite(ctx, 'orchard_rabbit_bolt', lerp(330, 1180, t), lerp(430, 300, t) - Math.sin(t * Math.PI) * 190, lerp(330, 90, t), { ay: 0.5, rot: t * 7, alpha: 1 - t * t });
+        if (drop < 1) this.drawSprite(ctx, 'orchard_arm_guard', -34 - drop * 160, STAGE_H + 92 + drop * drop * 860, 810, { ax: 0, ay: 1, rot: -drop * 0.5 });
+        this.drawSprite(ctx, 'orchard_rabbit_bolt', lerp(330, FLUNG.x, t), lerp(430, FLUNG.y, t) - Math.sin(t * Math.PI) * 190, 330 * lerp(1, FLUNG.size, t), { ay: 0.5, rot: t * 7 });
       }
     }
 
     if (o.beat === 'loose' || (o.beat === 'sawing' && this.canopy < 1) || this.ending === 'turned') {
-      const rise = still || this.fling === null ? 1 : smooth((this.fling - 0.35) / 0.5);
+      const rise = still || this.fling === null ? 1 : smooth((this.fling - ARM_BACK) / 0.5);
       const knot = o.hold > 0 && o.rope && !o.tied ? o.hold : 0;
       const layer = this.armLayer(o.tied, o.infection, still ? 0 : this.pulse, knot);
       if (layer && rise > 0) {
@@ -1295,6 +1377,7 @@ export class OrchardScene implements Scene {
     if (this.clap !== null && this.clap < CLAP_SECONDS) {
       this.drawClap(ctx, this.clap);
     } else if (this.handReach > 0 && this.canopy < 1) {
+      this.drawTaken(ctx);
       const repairing = o.beat === 'mend' || this.spliced;
       const tapeHand = repairing && sprite('orchard_tape_hand');
       drawArm(ctx, tapeHand || this.reachingHand() || sprite('desk_hand_open'), this.hand.tip, {
@@ -1420,7 +1503,12 @@ export class OrchardScene implements Scene {
           break;
       }
     }
-    if (this.phase === 'card') flat('#0a0806', this.ending === 'maimed' ? 0.62 : 0.4);
+    if (this.phase === 'card') {
+      const laid = cardLaid(this.phaseTime), fainted = this.ending === 'maimed';
+      // He had passed out: the branches come back from the dark.
+      if (fainted) flat('#000', 1 - laid);
+      flat('#0a0806', (fainted ? 0.62 : 0.4) * laid * this.shade());
+    }
   }
 
   render(ctx: CanvasRenderingContext2D): void {

@@ -74,6 +74,21 @@ export function lyingThing(label: string, open: () => void): HTMLElement {
   return thing;
 }
 
+/**
+ * What someone standing in the yard says, at their feet, for as long as they are heard. A press on it is having heard
+ * them. It says all there is to say of itself: the bottom line does not name it (`watched`).
+ */
+export function spokenThere(name: string, words: string, face: string | undefined, heard: () => void): HTMLElement {
+  const spoken = el('div', { class: 'yard-thing yard-words', data: { watched: 'true' } }, [
+    el('button', { class: 'yard-mark', onClick: heard }, [
+      face && el('i', { style: { backgroundImage: `url("${face}")` } }),
+      el('span', {}, [el('strong', { text: name }), el('span', { text: words })]),
+    ]),
+  ]);
+  spoken.addEventListener('animationend', () => spoken.classList.add('said'), { once: true });
+  return spoken;
+}
+
 /** The part of the yard's window that nothing of the desk covers, relative to it: the marks keep inside it, whatever their size. */
 export interface Clear { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 

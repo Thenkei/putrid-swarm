@@ -1,0 +1,50 @@
+/* The front door from the kitchen, close enough to push its two bolts. The door and the brass are painted pieces
+   (tools/kitchen-bolts.mjs), laid in percent of the door's picture. What is screwed to the door gives with it under the
+   blows (`--bolt-recoil`); its frame, and the keepers on it, do not. */
+.kitchen-door-detail {
+  --give: calc(var(--bolt-recoil, 0px) * -.5);
+  position: absolute; inset: 0; overflow: hidden;
+  background: url('../assets/bolts-door.webp') 0 0 / 100% 100%;
+}
+/* The door itself, up to the gap along its frame. */
+.kitchen-door-detail::before {
+  content: ''; position: absolute; inset: 0; background: inherit;
+  clip-path: inset(0 20.7% 0 0); transform: translateX(var(--give));
+}
+.kitchen-bolt { position: absolute; left: 40.93%; top: 9.64%; width: 50.7%; height: 20.39%; }
+.kitchen-bolt + .kitchen-bolt { top: 39.39%; }
+.kitchen-bolt i, .bolt-mount::after { position: absolute; background: 0 0 / 100% 100% no-repeat; }
+.kitchen-bolt .bolt-mount { inset: 0; transform: translateX(var(--give)); }
+.bolt-rail { left: 0; top: 9.46%; width: 72.48%; height: 81.08%; }
+.bolt-shaft {
+  left: 5.96%; top: 9.46%; width: 60.09%; height: 81.08%;
+  transform: translateX(calc(var(--slide, 0%) * .45 - var(--rail-play, 0px)));
+  filter: drop-shadow(0 3px 2px #0a0604b8);
+}
+/* The loop the bar slides under, on the door's side. */
+.bolt-mount::after { content: ''; left: 57.8%; top: 9.46%; width: 7.8%; height: 81.08%; }
+.bolt-catch { left: 78.9%; top: 0; width: 21.1%; height: 100%; }
+.bolt-rail, .bolt-catch { filter: drop-shadow(0 3px 4px #0a0604b0); }
+.bolt-keep { left: 83.26%; top: 18.92%; width: 12.39%; height: 62.16%; }
+.kitchen-bolt .bolt-rail { background-image: url('../assets/bolts-rail.webp'); }
+.kitchen-bolt .bolt-shaft { background-image: url('../assets/bolts-bar.webp'); }
+.kitchen-bolt .bolt-mount::after { background-image: url('../assets/bolts-strap.webp'); }
+.kitchen-bolt .bolt-catch { background-image: url('../assets/bolts-keeper.webp'); }
+.kitchen-bolt .bolt-keep { background-image: url('../assets/bolts-keep.webp'); }
+.kitchen-bolt[data-active=true] { --rail-play: var(--bolt-recoil, 0px); }
+/* The bolt to push answers to the hand as well as its line does. */
+.epic-field .kitchen-bolt[data-active=true] { cursor: pointer; }
+.epic-field .kitchen-bolt[data-active=true]:hover .bolt-shaft { filter: brightness(1.16) drop-shadow(0 3px 2px #0a0604b8); }
+/* It is on its way: nothing is left to point at, but the same place lets it go. */
+.lived:has(.kitchen-bolt):has(.lived-choices [aria-pressed=true]) .lived-chevron-mark { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The bar comes home: the keeper takes it. */
+  .kitchen-bolt[data-seated=true] :is(.bolt-catch, .bolt-keep) { animation: bolt-seat .3s ease-out; }
+}
+@keyframes bolt-seat {
+  0% { translate: 3px 0; }
+  32% { translate: -1px 0; }
+  100% { translate: 0 0; }
+}
+/* In the morning, on the paper that tells of them. */
+.bolts-after { position: relative; aspect-ratio: 860 / 363; }

@@ -57,7 +57,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 const TURN = 'Retourner l’avis';
 const SIGN = 'Signer l’avis et le remettre dans la boîte · 15 min';
 // The small print is on the paper; that it is the back, in small print, is told at the foot of the screen.
-const BACK = /il ne se signe pas\..*frappe deux fois et attend\..*coche la case prévue et dépose le pli\..*vaut refus ; un pli refusé n’est pas représenté\..*Au dos, en petits caractères/s;
+const BACK = /il ne se signe pas\..*frappe deux fois et attend\..*coche la case prévue et dépose le pli\..*vaut refus\u00a0; un pli refusé n’est pas représenté\..*Au dos, en petits caractères/s;
 const THOUGHT = '“Vaut refus.” Faudra le dire au rondin.';
 
 /** The open slip lies whole inside the screen, every button of it within reach. */
@@ -106,12 +106,21 @@ try {
       assert.ok(!(await slip.innerText()).includes(THOUGHT));
       await button(page, TURN).click();
 
+      // The lines at the foot are the same two gestures, for the pointer: the keys and a screen reader have the paper's own.
+      const acts = slip.locator('.paper-acts button');
+      assert.deepEqual(await acts.allInnerTexts(), [TURN, SIGN]);
+      assert.deepEqual(await acts.evaluateAll(lines => lines.map(line => [line.tabIndex, !!line.closest('[aria-hidden=true]')])), [[-1, true], [-1, true]]);
+      await acts.nth(0).click();
+      assert.match(await slip.innerText(), BACK);
+      assert.deepEqual(await acts.allInnerTexts(), [TURN]);
+      await acts.nth(0).click();
+
       // The wrong turn: a quarter of an hour, the slip turns itself over and says why.
-      await button(page, SIGN).click();
+      await acts.nth(1).click();
       save = await saved(page);
       assert.equal(save.hoursLeft, 11.75);
       assert.equal(save.flags['epic.slipSigned'], 1);
-      assert.match(await slip.innerText(), /Tu signes, tu dates, tu remets l’avis dans la boîte\. Du travail propre\. C’était écrit au dos : il ne se signe pas\..*avec son stylo à elle\./s);
+      assert.match(await slip.innerText(), /Tu signes, tu dates, tu remets l’avis dans la boîte\. Du travail propre\. C’était écrit au dos\u00a0: il ne se signe pas\..*avec son stylo à elle\./s);
       assert.match(await slip.innerText(), BACK);
       assert.match(await page.locator('.topbar').innerText(), /11 h 45/i);
       await shot(page, 'jour-5-signe-' + side(phone));
@@ -211,7 +220,7 @@ try {
         for (let turned = 0; turned < 4 && !(await beat.innerText()).includes('Un recommandé à votre nom'); turned++) await page.keyboard.press('Enter');
         // Page 2: her account, what she said at the counter on day 4, and the small print read by day.
         const account = await beat.innerText();
-        assert.match(account, /Un recommandé à votre nom\. En main propre, contre signature\..*Pas au guichet\. Au portail\..*Au dos de l’avis : “Le préposé frappe deux fois et attend\. Tout geste contre le préposé vaut refus\.”/s);
+        assert.match(account, /Un recommandé à votre nom\. En main propre, contre signature\..*Pas au guichet\. Au portail\..*Au dos de l’avis\u00a0: “Le préposé frappe deux fois et attend\. Tout geste contre le préposé vaut refus\.”/s);
         if (gesture === 'log') await shot(page, 'nuit-5-arrivee-' + side(phone));
         for (let turned = 0; turned < 6 && await beat.isVisible(); turned++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
         // The night goes on; it is held still while she waits, on the gate camera, once the stakes that went off
@@ -304,7 +313,7 @@ try {
       assert.equal(await sheets(refused).getAttribute('data-place'), 'door');
       await marksClear(refused);
       await shot(refused, 'aube-refus-ferme-' + side(phone));
-      assert.match(await (await pickUp(refused, sheets(refused))).innerText(), /Ce qui reste d’une enveloppe.*accusé de réception a tenu\. Dessus, une croix bien nette dans une case : “Refusé\.”/s);
+      assert.match(await (await pickUp(refused, sheets(refused))).innerText(), /Ce qui reste d’une enveloppe.*accusé de réception a tenu\. Dessus, une croix bien nette dans une case\u00a0: “Refusé\.”/s);
       await refused.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.refusedLetter'] === 1);
       await shot(refused, 'aube-refus-' + side(phone));
       await putBack(refused);

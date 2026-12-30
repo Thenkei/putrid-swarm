@@ -62,6 +62,27 @@ const houseShotgun = [
   '[boom][floor][crack][slide][latch]amix=inputs=5:duration=first:dropout_transition=0,aformat=channel_layouts=mono,volume=8,alimiter=limit=0.86:attack=2:release=35',
 ].join(';');
 
+// The desk lets the smoke out two seconds into the recording, once its quiet start is trimmed: he holds it until then.
+const dragThenBreath = [
+  'volume=12dB,highpass=f=110,asplit[drag][breath]',
+  '[drag]atrim=end=1.66,afade=t=out:st=1.5:d=0.16[in]',
+  '[breath]atrim=start=1.66,asetpts=PTS-STARTPTS,afade=t=in:d=0.02,adelay=2340:all=1[out]',
+  '[in][out]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0',
+].join(';');
+
+// The heifer no gate has stopped: she moos and she is already running. Her voice and her hooves are two takes, since one
+// alone gave a dog's bark or lost the gallop under the moo. Each of the two sounds is made of both.
+const heiferBolts = [
+  'aformat=channel_layouts=mono,aresample=44100,volume=-3dB[hooves]',
+  'amovie=art/audio/raw/cow_bolt_2.mp3,atrim=start=0.5:end=1.4,asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,asetrate=41200,aresample=44100,afade=t=out:st=0.5:d=0.4,volume=-3dB[voice]',
+  '[voice][hooves]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0',
+].join(';');
+const heiferBoltsAgain = [
+  'atrim=start=0.56:end=1.4,asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=44100,afade=t=out:st=0.4:d=0.44[voice]',
+  'amovie=art/audio/raw/cow_bolt.mp3,atrim=start=0.5,asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,asetrate=41000,aresample=44100,volume=-6dB[hooves]',
+  '[voice][hooves]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0',
+].join(';');
+
 // Bring the play key and the capstan run-up together on the first arcade frame.
 const vhsTransport = [
   'asplit[key][motor]',
@@ -125,6 +146,7 @@ export const AUDIO = [
   sfx("hedge_twig", 0.65, "A single little dry twig snaps delicately under a small unseen animal in the grass. Fine woody tick, then the soft end of the twig taps a leaf. Small-scale, intimate, quiet, compact, finished in half a second. No falling tree, heavy footstep, gunshot, music, voice or ambience.", { gain: 0.69, peak: -6, maxSeconds: 0.52, tail: .06, edit: 'aformat=channel_layouts=mono,highpass=f=140,lowpass=f=5600,volume=8dB,acompressor=threshold=0.085:ratio=3:attack=1:release=38' }),
   sfx('bolt_slide', 0.55, "One short gritty scrape of an old iron barrel bolt pushed a few centimetres along a wooden farmhouse door. Starts moving immediately, intimate low rasp of steel against its guides, fades out cleanly. No closing impact, knocking, room tone, voices or music.", { gain: 0.55, peak: -6, maxSeconds: 0.55, tail: .045 }),
   sfx('bolt_seat', 0.55, "Single thick iron barrel bolt seating in its keeper on an old oak door. Immediate compact, weighty metal-on-metal ka-chunk with a tiny wooden resonance. Less than half a second. Isolated dry foley, no jingling keys or door slam.", { gain: 0.8, peak: -4, maxSeconds: 0.55, tail: .045 }),
+  sfx('window_knock', 0.6, "Two quick firm knuckle taps on the side window of an old estate car, heard from the driver's seat. Tap-tap, a quarter of a second apart, bright thin glass with a small dull rattle of the pane in its door. Starts immediately, over within half a second. Isolated dry close foley. No engine, road, wood door, voice, music or echo.", { gain: 0.72, peak: -5, maxSeconds: 0.6, tail: .05 }),
   sfx('photo_dip', 0.65, "Close quiet darkroom foley. One small sheet of stiff photographic paper touches a shallow enamel tray of water and slides under the surface. Delicate paper-edge skiff and low soft slosh in one gesture, stops in half a second. No running water, pouring, large splash, music or voice.", { edit: 'atrim=start=0.48:end=1.2,asetpts=PTS-STARTPTS,atempo=1.12', gain: 0.7, peak: -6, maxSeconds: 0.65, tail: .045 }),
   sfx('photo_lift', 0.78, "One wet photographic print lifted from a shallow darkroom tray. A soft sticky peel from the water and two small clear droplets falling back into the tray. Start immediately, delicate quiet close dry Foley. Complete in three quarters of a second, no running water or background.", { gain: 0.72, peak: -6, maxSeconds: 0.78, tail: .045 }),
   sfx('vhs_play', 0.85, "Close mechanical one-shot of a 1980s domestic VHS deck engaging PLAY. A solid plastic key clack, followed by a low short motor whirr spinning up as the tape threads. Tactile worn mechanism, finished in under one second. No beep, television static, music or speech.", { edit: vhsTransport, gain: 0.73, peak: -5, maxSeconds: 0.85, tail: .045 }),
@@ -278,7 +300,7 @@ export const AUDIO = [
   sfx('loot_2', 0.8, 'A few small objects scooped off a table into a canvas bag: soft clatter and a rustle of cloth. Short, dry.', { gain: 0.7 }),
   sfx('loot_3', 0.7, 'One useful find dropped into a bag already half full: a single muffled clunk and a short jingle. Short, dry.', { gain: 0.7 }),
   // What was found is heard: one pair of recordings per resource.
-  sfx('loot_wood_1', 0.9, 'Two short wooden planks picked up and stacked against each other: dry woody clacks. Short, close.', { gain: 0.75 }),
+  sfx('loot_wood_1', 1, 'Wooden boards stacked by hand, two dry woody knocks. No voice, music or ambience.', { edit: 'atrim=start=0.04,asetpts=PTS-STARTPTS', gain: 0.75 }),
   sfx('loot_wood_2', 0.9, 'An armful of wooden boards dropped onto a pile: a tumbling woody clatter. Short, dry.', { gain: 0.75 }),
   sfx('loot_scrap_1', 0.9, 'A sheet of scrap metal and a few steel offcuts picked up: scraping, a rattling clank. Short, dry.', { gain: 0.7 }),
   sfx('loot_scrap_2', 0.8, 'Heavy bits of scrap iron tossed into a metal bucket: two solid clangs. Short, dry.', { gain: 0.7 }),
@@ -287,7 +309,7 @@ export const AUDIO = [
   sfx('loot_wire_1', 0.9, 'A coil of thin steel wire lifted off a hook: springy metallic rustle and a soft zing. Short, dry.', { gain: 0.75 }),
   sfx('loot_wire_2', 0.9, 'Unspooling a length of wire from a reel and snipping it with cutters: whirr, then a sharp snip. Short, dry.', { gain: 0.75 }),
   sfx('loot_battery_1', 0.9, 'A heavy car battery lifted by its handle and set down on a wooden bench: a strained creak and a dense thud. Short, dry.', { gain: 0.8 }),
-  sfx('loot_battery_2', 0.9, 'Battery clamps unclipped with two metallic snaps, then a heavy block dragged across concrete. Short, dry.', { gain: 0.8 }),
+  sfx('loot_battery_2', 1.1, 'Heavy object set down on concrete with a metallic clunk. No voice, music or ambience.', { gain: 0.8, maxSeconds: .9, tail: .2 }),
   // Starting the break never sounds quite the same twice. `tail` is the fade-out, in seconds.
   sfx('engine', 3.6, 'An old diesel station wagon struggling to start: the starter cranks three laboured times, then the engine catches and settles into a rough idle.', { tail: 0.9 }),
   sfx('engine_2', 3.2, 'An old diesel car starting on the first turn of the key: one short starter whirr, the engine catches at once, a brief rev, then a steady rattling idle.', { tail: 0.9 }),
@@ -380,11 +402,11 @@ export const AUDIO = [
   sfx('snarl_2', 1.3, 'A man possessed snaps his jaws twice and lets out a hoarse guttural growl, like a dog on a chain. Very close, dry. No words.', { gain: 0.8, tail: 0.3 }),
   sfx('snarl_3', 1.5, 'A deep raw zombie-like snarl from a man in his fifties, breath rasping in and out between growls. Very close, dry. No words.', { gain: 0.8, tail: 0.3 }),
   sfx('chain_snap', 1.0, 'A heavy man lunges and a thick iron chain snaps taut with a violent metallic jerk, the wooden post it is locked to creaking under the strain, a short snarl. Very close, dry.', { gain: 0.9, tail: 0.3 }),
-  sfx('zap_1', 3.0, 'A car battery shorted through jump leads clipped to an iron chain: sharp crackling sparks and an angry steady electrical buzz with sizzling. No voice.', { gain: 0.7, tail: 0.4 }),
+  sfx('zap_1', 3, 'High voltage electricity sizzling and sparking without a break, angry hum. No voice, music or ambience.', { gain: 0.7, tail: 0.4 }),
   sfx('zap_2', 3.0, 'Electric arcing from a car battery through a metal chain: a buzzing hum with spitting crackles and snapping sparks, steady. No voice.', { gain: 0.7, tail: 0.4 }),
   sfx('cry_1', 2.2, 'A man behind the listener cries out in pain through clenched teeth, a strangled muffled shout that turns into a long shaking groan. Inside a small wooden shed. No words.', { gain: 0.75, tail: 0.4 }),
   sfx('cry_2', 2.0, 'A heavy-set man moaning in pain, half a sob and half a growl, his breath catching. Muffled, a few steps away, inside a small wooden shed. No words.', { gain: 0.75, tail: 0.4 }),
-  sfx('pour', 1.4, 'Water running from the little plastic tap of a jerrycan into a metal enamel bowl, filling it. Close, dry.', { gain: 0.75, tail: 0.3 }),
+  sfx('pour', 1.8, 'Pouring water from a jerrycan into a metal bowl, steady stream, splashing. No voice, music or ambience.', { edit: 'atrim=start=0.03,asetpts=PTS-STARTPTS', gain: 0.95, maxSeconds: 1.4, tail: 0.35 }),
   sfx('gulp_1', 1.6, 'A man drinking water greedily from a bowl held to his lips: slurps and gulps, a little splashing, a gasp for breath. Very close, dry.', { gain: 0.8, tail: 0.3 }),
   sfx('gulp_2', 1.5, 'Someone drinking thirstily, three long swallows and a wet sigh. Very close, dry.', { gain: 0.8, tail: 0.3 }),
   sfx('flour', 1.1, 'A tin scoop dug into a paper sack of flour and a handful patted between two palms: a soft dry rustle and a small powdery puff. Close, dry.', { gain: 0.75, tail: 0.2 }),
@@ -400,9 +422,9 @@ export const AUDIO = [
   sfx('radio_ptt_1', 0.5, 'Pressing the push-to-talk bar on a CB hand microphone: one solid plastic click and a faint electrical pop from a loudspeaker. Very close, dry.', { gain: 0.6 }),
   sfx('radio_ptt_2', 0.7, 'A CB hand microphone keyed: a stiff plastic switch clacks loudly under a thumb, then a short soft hiss of an open channel. Very close, dry.', { gain: 0.6 }),
   sfx('radio_ptt_3', 0.5, 'A hand microphone lifted off a metal hook, the curly cord rattling, then the side switch clicked. Very close, dry.', { gain: 0.6 }),
-  sfx('radio_squelch_1', 0.8, 'The squelch tail of a CB radio after someone stops talking: a short harsh burst of static, "kssshh", ending on a click. Close, dry.', { gain: 0.6 }),
+  sfx('radio_squelch_1', 0.9, 'Two-way radio static burst, short, ending abruptly with a click. No voice, music or ambience.', { edit: 'atrim=start=0.02,asetpts=PTS-STARTPTS', gain: 0.42 }),
   sfx('radio_squelch_2', 0.8, 'A CB transmission ending: a crackle, a quick rising chirp of static, a click, silence. Close, dry.', { gain: 0.6 }),
-  sfx('radio_squelch_3', 0.9, 'An old radio receiver closing its squelch: a rush of white noise cut short by a relay click. Close, dry.', { gain: 0.6 }),
+  sfx('radio_squelch_3', 0.9, 'CB radio squelch tail: a short burst of white noise static cut by a click. No voice, music or ambience.', { influence: .7, edit: 'atrim=start=0.4,asetpts=PTS-STARTPTS', gain: 0.6 }),
   sfx('radio_off', 1.6, 'An old valve radio set switched off: a heavy toggle switch clack, the static hiss collapsing into a falling electronic whine, then a faint tick of cooling metal and silence.', { gain: 0.75, tail: 0.5 }),
   // The end: a door giving way at the desk, or the mower from the shed and a guitar.
   sfx('devour', 3.4, 'Several zombies falling on a man in a small room: a wooden chair knocked over, snarls and wet tearing, a short scream cut off, then only chewing. Close, dry.', { gain: 0.9, tail: 0.5 }),
@@ -422,7 +444,7 @@ export const AUDIO = [
   sfx('bulb', 0.6, 'An old incandescent light bulb flickering: two tiny electrical ticks and a faint buzz. Very quiet, dry.', { gain: 0.5 }),
   sfx('knob', 0.5, 'One click of a small plastic volume knob on an old computer speaker. Very short, dry, quiet.', { gain: 0.7 }),
   sfx('news', 2.6, 'A regional TV news channel breaking-news jingle: short urgent synth brass and timpani sting, 1990s broadcast sound.', { gain: 0.8 }),
-  sfx('exhale', 3.2, 'A man takes one long slow drag on a hand-rolled cigarette, paper crackling, then exhales slowly. Very close microphone.'),
+  sfx('exhale', 3.6, 'Cigarette drag, loud and very close: tobacco crackling while he inhales, then a heavy sigh of smoke.', { edit: dragThenBreath, gain: .9, peak: -4, tail: .5 }),
   sfx('dawn', 4.5, 'Dawn in a French village: a rooster crows once, a distant church bell rings twice, first birds waking. Calm, relieved.', { gain: 0.9 }),
   sfx('dawn_swallows', 3, 'One natural close barn swallow makes two liquid, cheerful twittering calls in the morning, answered by one softer more distant swallow a moment later. A two-second field recording in a rural French garden with clean silence at both ends. Only the small birds, no continuous ambience, no other animals, music or voices.', { gain: .74, peak: -5, tail: .18 }),
   sfx('lost', 3.2, 'A dark defeat sting: a deep impact, then a low drone sinking in pitch into silence. Horror, no melody.'),
@@ -541,7 +563,7 @@ export const AUDIO = [
   voice('vo_house_shotgun_3', 'hero', '[exasperated] C’est chez moi, ici ! Essuyez-vous les pieds, au moins !'),
   // The shotgun's shells (core/shells.ts): the trigger on an empty chamber, and Hugo back at the desk with few or none left.
   sfx('shotgun_dry_1', 1.2, 'A pump-action shotgun dry-fired on an empty chamber inside a wooden house: one sharp metallic trigger click, then the slide racked back and forward on nothing, a hollow empty clack. Close and dry. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
-  sfx('shotgun_dry_2', 1.2, 'The trigger of an empty shotgun pulled in a narrow wooden hallway: a single dry metallic click, a short silence, then a second click. Close and dry. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
+  sfx('shotgun_dry_2', 1.2, 'A break-action shotgun trigger pulled with no shell inside: hollow metal click, then a second one. No voice, music or ambience.', { influence: .7, edit: 'atrim=start=0.37,asetpts=PTS-STARTPTS', gain: 1, peak: -3 }),
   sfx('shotgun_dry_3', 1.2, 'An empty pump shotgun: the slide yanked back hard and slammed home on nothing with a light hollow clack, then the trigger clicks dry. Close and dry in a small wooden room. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
   voice('vo_shells_low_1', 'hero', '[worried] Ça baisse, les cartouches.'),
   voice('vo_shells_low_2', 'hero', '[tense] Il m’en reste plus des masses.'),
@@ -870,6 +892,68 @@ export const AUDIO = [
   voice('vo_crossbow_refused_cub', 'hero', '[quietly, firm] Pas ce soir. Pas tant que le petit court.', { peak: -4 }),
   voice('vo_crossbow_case_bolts', 'hero', '[satisfied, quietly] Trois carreaux. Juste ce qu’il manquait à l’arbalète.', { peak: -4 }),
   voice('vo_crossbow_case_idea', 'hero', '[puzzled] Trois carreaux, et pas d’arbalète. Un reçu du Chef… [thoughtful] Si elle dort encore au poste, ça me donne une idée.', { peak: -4 }),
+
+  // ───────────── Hands, wood and tyres ─────────────
+  // Everything Hugo leans on, climbs over or drives across. Each follows a gesture on the screen: it starts at once,
+  // says one thing, and is over with the gesture. What comes back every day has several takes.
+  // The wagon takes its weight up on the drive.
+  sfx('wagon_gravel', 1.1, 'One short close foley gesture, under one second. The tyres of an old small estate car take up the weight of the car and roll half a turn on a dry gravel driveway: small stones crackle and shift under the rubber, a few grains spit out, then it settles. Starts immediately, dry, close to the ground. No engine, horn, skid or footsteps. No voice, music or ambience.', { gain: .84, peak: -5, maxSeconds: .95, tail: .22 }),
+  sfx('wagon_gravel_2', 1.4, 'Car tyres rolling slowly on a gravel driveway, close, stones crunching under rubber. No voice, music or ambience.', { edit: 'atrim=start=0.19,asetpts=PTS-STARTPTS', gain: .74, peak: -5, maxSeconds: .95, tail: .24 }),
+  sfx('wagon_gravel_3', 1.1, 'Close dry foley under one second. One heavy rubber tyre bites into fine dry gravel and pulls away: a tight grainy crunch that spreads into a short patter of small stones, then stops. Starts immediately. No engine, skid, squeal or footsteps. No voice, music or ambience.', { gain: .62, peak: -5, maxSeconds: .95, tail: .22 }),
+  // An old fence rail under a man's weight, and any board that gives before it breaks.
+  sfx('rail_creak', 0.7, "One short dry creak of an old wooden fence rail taking a man's weight: a single woody groan of the grain under strain, close microphone, under half a second, ends by itself. Starts immediately. No crack, snap, door, hinge or footsteps. No voice, music or ambience.", { gain: .92, peak: -5, maxSeconds: .52, tail: .1 }),
+  sfx('rail_creak_2', 1, 'Wooden floorboard creaking once, long dry squeak of old timber. No voice, music or ambience.', { influence: .7, edit: 'atrim=start=0.09,asetpts=PTS-STARTPTS', gain: .64, peak: -2, maxSeconds: .52, tail: .13 }),
+  sfx('rail_creak_3', 0.7, 'One brief creak of dry old timber giving slightly under load, tight and rough, falling in pitch at the end. Close dry foley, under half a second. Starts immediately. No break, door, hinge or footsteps. No voice, music or ambience.', { edit: 'atrim=start=0.15,asetpts=PTS-STARTPTS', gain: .52, peak: -5, maxSeconds: .45, tail: .1 }),
+  // Its springs, when he sits down, turns round or runs over something.
+  sfx('wagon_spring', 0.7, "One short foley sound under half a second: the worn springs of an old small estate car bounce once as someone drops into the driver's seat. A low soft padded thump, then one short rusty metal squeak. Close, dry, starts immediately. No engine, door or keys. No voice, music or ambience.", { gain: .6, peak: -5, maxSeconds: .5, tail: .1 }),
+  sfx('wagon_spring_2', 1, 'Car suspension squeaks once as somebody gets in and the car rocks. No voice, music or ambience.', { edit: 'lowpass=f=5200', gain: .6, peak: -5, maxSeconds: .54, tail: .13 }),
+  // Hugo's effort, wordless: over a fence, hauling, or running short of air.
+  sfx('effort_breath', 0.8, 'One quick puff of air blown out by a man who has just climbed over something, as if he were blowing dust off a table: pure breath noise, whispered, with no tone of the voice at all. Half a second, close and dry, starts immediately. No word, grunt, groan, cough or second breath. No music or ambience.', { gain: .66, peak: -6, maxSeconds: .62, tail: .14 }),
+  sfx('effort_breath_2', 0.8, 'A man pushes air out hard through half-closed lips as he lifts a heavy box: one short rush of breath, only air, whispered, with no tone of the voice at all. Half a second, close and dry, starts immediately. No word, grunt, groan, cough or second breath. No music or ambience.', { gain: .48, peak: -6, maxSeconds: .62, tail: .14 }),
+  sfx('effort_breath_3', 0.8, 'One quick tired puff of breath from a man who has just climbed: an unvoiced exhale that falls away, half a second, close and dry, starts immediately. No word, grunt, groan, cough or panting. No voice, music or ambience.', { gain: .52, peak: -6, maxSeconds: .62, tail: .14 }),
+  // Hugo at his window, once the neighbour is through the wicket (src/scenes/garden-escort.ts).
+  sfx('relief_breath', 2, 'A man who has been holding his breath lets it all go through his mouth in relief: one long soft exhale, only air, whispered, with no tone of the voice. A second and a half, loud and very close, dry, it starts immediately. No word, cough or second breath. No music or ambience.', { influence: .7, gain: .9, peak: -6, maxSeconds: 1.7, tail: .45 }),
+  sfx('relief_breath_2', 2, 'Relieved sigh of a man, breath only: air rushing out slowly between the lips and fading away. Very close microphone, loud, dry, it starts at once. No spoken word, no voiced tone, no music.', { gain: .75, peak: -6, maxSeconds: 1.7, tail: .45 }),
+  // Home again: he opens the boot on what he brings back.
+  sfx('boot_open', 1.1, 'The boot lid of an old French estate car being opened, close dry foley, under one second. First the push button and latch: one compact metallic clunk. Then the lid swings up on tired struts with a short soft creak. Starts immediately with the clunk. No slam, engine, keys or footsteps. No voice, music or ambience.', { edit: 'atrim=start=0.43,asetpts=PTS-STARTPTS', gain: .66, peak: -4, maxSeconds: .6, tail: .18 }),
+  sfx('boot_open_2', 1.1, 'Close dry foley under one second: a car tailgate is unlatched with a hollow metal pop, then rises on worn hinges with a brief squeak and a small rattle as it stops at the top. Starts immediately. No slam, engine, keys or footsteps. No voice, music or ambience.', { gain: .9, peak: -4, maxSeconds: .95, tail: .18 }),
+  // One drumstick on wood: the code of the fourth knock. Three takes, so a run of them never sounds stuck.
+  sfx('stick_tap', 0.5, 'One single tap of a wooden drumstick on a solid wooden table edge. One bright dry tok, immediate attack, very short natural decay, close microphone. Exactly one hit. No roll, rhythm, drum or room echo. No voice, music or ambience.', { gain: .84, peak: -3, maxSeconds: .3, tail: .08 }),
+  sfx('stick_tap_2', 0.5, 'Exactly one knock of a drumstick on an old wooden plank: a clear dry woody tock, immediate attack, gone in a tenth of a second. Close microphone. No second hit, drum, roll or echo. No voice, music or ambience.', { gain: .52, peak: -3, maxSeconds: .15, tail: .06 }),
+  sfx('stick_tap_3', 0.5, 'A single firm tap of a hickory stick on a wooden beam: one round dry click of wood on wood, immediate attack, very short. Close microphone. Exactly one hit. No drum, roll or echo. No voice, music or ambience.', { gain: .6, peak: -3, maxSeconds: .22, tail: .08 }),
+  // The Saturday of the convoy: Marcel in the cold, the hand pump, the ferry and the ford.
+  sfx('marcel_cough', 1.2, 'A man in his sixties coughs twice into the sleeve of a heavy coat, outdoors in the cold: two short dry muffled coughs, the second one weaker, then he holds his breath. Close, dry, one second in all, starts immediately. No speech, throat clearing or breathing afterwards. No voice, music or ambience.', { gain: .75, peak: -4, maxSeconds: 1.1, tail: .16 }),
+  sfx('fuel_stroke', 0.8, 'One single stroke of an old hand fuel pump: the plunger is drawn against its rubber seal with a short wet suck, then meets its metal stop with a dull clunk. Half a second, close dry mechanical foley, starts immediately. One stroke only. No engine, pouring or hiss. No voice, music or ambience.', { edit: 'atrim=start=0.14,asetpts=PTS-STARTPTS', gain: .58, peak: -4, maxSeconds: .5, tail: .09 }),
+  sfx('fuel_valve', 0.7, 'A small brass bleed valve is opened for an instant: one short hiss of air and vapour under pressure that dies at once as the valve is shut with a tiny tick. Half a second, close dry foley, starts immediately. No explosion, spray can rattle or engine. No voice, music or ambience.', { gain: .6, peak: -6, maxSeconds: .5, tail: .12 }),
+  sfx('fuel_prime', 0.7, 'The needle of an old glass-covered brass pressure gauge reaches its mark: one small bright metallic tick, then the short clean ring of the brass. Under half a second, close, delicate, starts immediately. No beep, melody, electronic sound or engine. No voice, music or ambience.', { gain: .62, peak: -5, maxSeconds: .29, tail: .1 }),
+  sfx('river_ramp', 0.9, 'The wheels of a small old car bump over the edge of a wooden ferry ramp: one heavy hollow wooden thump, then a short rattle of loose planks. Half a second, close, dry, starts immediately. No engine, water or crash. No voice, music or ambience.', { gain: .7, peak: -4, maxSeconds: .7, tail: .16 }),
+  sfx('river_ramp_2', 0.9, 'A car axle drops onto thick wooden planks: one deep hollow knock of timber and a brief clatter of boards settling. Half a second, close, dry, starts immediately. No engine, water, crash or footsteps. No voice, music or ambience.', { gain: .7, peak: -4, maxSeconds: .7, tail: .16 }),
+  sfx('river_splash', 1.2, 'A small car drives into the shallow water of a ford: the front wheels push up one heavy splash, the water sheets away from the tyres and falls back. One second, close, starts immediately. No engine, waves, stream or birds. No voice, music or ambience.', { gain: .66, peak: -4, maxSeconds: 1.15, tail: .3 }),
+  sfx('river_splash_2', 1.5, 'Big water splash as a car wheel hits a shallow river, spray falling back. No voice, music or ambience.', { gain: .42, peak: -4, maxSeconds: 1.3, tail: .4 }),
+  // After the crash, on dry glass: one stroke at a time (src/scenes/escape-screening.ts).
+  sfx('wiper', 0.8, 'Close-up foley: a worn rubber wiper blade juddering once across a dry car windshield, a low stuttering squeak that lasts half a second. One pass only. No rain, no engine, no voice, music or ambience.', { influence: .7, gain: .5, peak: -6, maxSeconds: .56, tail: .16 }),
+  sfx('wiper_2', 0.8, 'Close-up foley: a worn rubber wiper blade juddering once across a dry car windshield, a low stuttering squeak that lasts half a second. One pass only. No rain, no engine, no voice, music or ambience.', { influence: .7, gain: .5, peak: -6, maxSeconds: .56, tail: .16 }),
+  sfx('wiper_3', 0.8, 'Close-up foley: a worn rubber wiper blade juddering once across a dry car windshield, a low stuttering squeak that lasts half a second. One pass only. No rain, no engine, no voice, music or ambience.', { influence: .7, gain: .5, peak: -6, maxSeconds: .56, tail: .16 }),
+  // What Hugo hung in the hedge: the wire that stops a runner, the tubes that stop a dog. The tubes are the snack's door bell too.
+  sfx('spring_snap', 0.7, 'A stretched metal coil spring is let go and slaps back: a hard click, then a fast bright metallic twang that dies within a quarter of a second. Close, dry, loud, starts immediately. No gun, explosion or cartoon boing. No voice, music or ambience.', { gain: .7, peak: -3, maxSeconds: .55, tail: .14 }),
+  sfx('spring_snap_2', 0.7, 'One strained steel wire snaps free of its hook: a hard metallic tick, a short nervous vibration of the wire, and a slap on a wooden post. Under half a second, dry, close, outdoors. Starts immediately. No gun, explosion or cartoon boing. No voice, music or ambience.', { gain: .9, peak: -3, maxSeconds: .55, tail: .14 }),
+  sfx('hedge_chimes', 3.5, 'Hollow aluminium wind chimes in a light breeze, soft melodic ringing tones, long decay.', { edit: 'atrim=start=0.31,asetpts=PTS-STARTPTS', gain: .95, peak: -4, maxSeconds: 2.4, tail: 1 }),
+  sfx('hedge_chimes_2', 3.5, 'Hollow aluminium wind chimes in a light breeze, soft melodic ringing tones, long decay.', { influence: .7, gain: .6, peak: -4, maxSeconds: 2.4, tail: 1 }),
+  // Set down on the other side of a wall, it draws them off a search.
+  sfx('alarm_clock', 3, 'Alarm clock ringing.', { influence: .7, gain: .5, peak: -4, maxSeconds: 1.9, tail: .45 }),
+  // A rubber stamp: the office press that wants a finger, and the ending struck in the album.
+  sfx('stamp', 0.6, 'An office rubber stamp struck hard on a sheet of paper on a wooden desk: one firm wooden thunk with a short papery smack. A single hit under a third of a second, dry, close, starts immediately. No ink pad, second hit or echo. No voice, music or ambience.', { edit: 'atrim=start=0.075,asetpts=PTS-STARTPTS', gain: .9, peak: -3, maxSeconds: .2, tail: .05 }),
+  sfx('stamp_2', 0.6, 'One heavy blow of a date stamp on a stack of forms: a compact dull knock with the click of its wooden handle. A single hit under a third of a second, dry, close, starts immediately. No ink pad, second hit or echo. No voice, music or ambience.', { gain: .5, peak: -3, maxSeconds: .38, tail: .08 }),
+  sfx('shed_latch', 0.5, 'One small iron thumb latch drops into its keeper on a wooden shed door: a single light metallic click with a very short iron ring. A quarter of a second, dry, close, starts immediately. No door, hinge, knock or chain. No voice, music or ambience.', { gain: .9, peak: -6, maxSeconds: .4, tail: .12 }),
+  // A lost search game: the tool board off its nail, the stack of chairs, the heifer no gate has stopped, a blown fuse.
+  sfx('board_falls', 1.1, 'A wooden tool board slips off its nail and drops behind a workbench: one hollow knock of wood on a concrete floor, then two or three steel hand tools clatter down after it and stop. One second, close, dry, starts immediately. No nail being hammered, no voice, music or ambience.', { gain: .8, peak: -3, maxSeconds: 1.1, tail: .3 }),
+  sfx('board_falls_2', 1.6, 'A wooden board loaded with metal tools falls on a concrete floor, clattering. No voice, music or ambience.', { edit: 'atrim=start=0.4,asetpts=PTS-STARTPTS', gain: .68, peak: -3, maxSeconds: 1.1, tail: .3 }),
+  sfx('chairs_fall', 1.4, 'Metal folding chairs crash down in a heap on a wooden floor: bang, clang, clatter, bang. Four fast overlapping impacts of steel tubes and seats within one second, loud from the very first instant, then a last rattle that settles. Close, dry. No silence before it. No voice, music or ambience.', { gain: .8, peak: -3, maxSeconds: 1.35, tail: .4 }),
+  sfx('chairs_fall_2', 1.6, 'Metal chairs crash and clatter as the pile collapses, loud, close. No voice, music or ambience.', { gain: .78, peak: -3, maxSeconds: 1.5, tail: .4 }),
+  sfx('cow_bolt', 2, 'Galloping hooves of one heavy animal on packed earth, loud and close, then going away. No voice, music or ambience.', { edit: heiferBolts, gain: .7, peak: -4, maxSeconds: 1.6, tail: .7 }),
+  sfx('cow_bolt_2', 1.8, 'One brief loud moo of a frightened cow, deep and nasal, followed at once by heavy galloping hooves on packed dirt. No voice, music or ambience.', { edit: heiferBoltsAgain, gain: .7, peak: -4, maxSeconds: 1.5, tail: .6 }),
+  sfx('fuse_pop', 0.6, 'A small electric short circuit on an old instrument panel: one sharp snapping spark, then a very brief fizz that dies. A third of a second, close, dry, starts immediately. No explosion, hum, alarm or beep. No voice, music or ambience.', { gain: .7, peak: -4, maxSeconds: .5, tail: .16 }),
+  sfx('fuse_pop_2', 0.8, 'Electrical short circuit, one sharp arc and sizzle. No voice, music or ambience.', { edit: 'lowpass=f=9000', gain: .46, peak: -4, maxSeconds: .55, tail: .2 }),
 
   // ───────────── The end ─────────────
   voice('vo_finale_desk', 'hero', '[resigned, quietly] Bon. Ils ont trouvé le bureau.'),

@@ -34,6 +34,12 @@ async function tour(phone) {
     await shot(name);
   };
   const skip = async () => { if (!phone) await click('.escape-skip'); };
+  // The pale plate of the guitar, over the blankets rolled up in the boot.
+  const packed = () => page.waitForFunction(() => {
+    const canvas = document.querySelector('#game'), k = canvas.width / 1280;
+    const [red,, blue] = canvas.getContext('2d').getImageData(490 * k, 330 * k, 1, 1).data;
+    return red > 140 && blue > 90;
+  });
   async function move(action, drive=false) {
     await click('[data-move='+action+']');
     if (drive) await click('.travel-skip');
@@ -54,9 +60,17 @@ async function tour(phone) {
     await click('.escape-start');
     await move('goodbye');
     await stop('farewell');
+    if (!phone) {
+      // His knocks are written while he is at the window: they go with him, before the guitar is laid in the boot.
+      await page.locator('.escape-strip:not([hidden]) .is-over').waitFor();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.escape-strip span')).opacity === '0');
+      assert.ok(await page.locator('.escape-strip').isVisible(),'the words last as long as the film');
+    }
     await skip();
+    await packed();
     await move('load');
     await stop('seat');
+    await packed();
     await move(phone ? 'marcel' : 'leonie');
     await move('cutters');
     await page.locator('.on-road .fm-deck').waitFor();
@@ -69,7 +83,12 @@ async function tour(phone) {
     await move(phone ? 'siding' : 'rescue',true);
     await stop('station');
     assert.ok(await page.locator('.escape').evaluate(e => getComputedStyle(e).backgroundImage.includes('url(')));
-    await click('.fuel-handle');
+    // What the stage holds shows through this page as it thins out, on the way to the black.
+    assert.ok(await page.evaluate(() => {
+      const canvas = document.querySelector('#game');
+      return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.every((v, i) => i % 4 === 3 || v === 0);
+    }), 'another place lies under the painted page');
+    await click('.escape-hand[data-thing=pump]');
     await move('receipt');
     const before = await page.locator('.escape-page header span').textContent();
     await resume();
@@ -204,6 +223,19 @@ async function callbacks() {
     await capture('mirror',1230);
     await capture('hand',2230);
     await page.locator('[data-restart]').waitFor();
+    // Nobody is left to stop the wipers: they go on across the glass once the card is up.
+    const swept = await page.evaluate(async () => {
+      const canvas = document.querySelector('canvas'), ink = canvas.getContext('2d'), k = canvas.width / 1280;
+      const band = () => ink.getImageData(400 * k, 330 * k, 260 * k, 10 * k).data;
+      const first = band();
+      let most = 0;
+      for (const from = performance.now(); performance.now() - from < 1500;) {
+        await new Promise(requestAnimationFrame);
+        most = Math.max(most, band().reduce((n, v, i) => n + (Math.abs(v - first[i]) > 8 ? 1 : 0), 0));
+      }
+      return most;
+    });
+    assert.ok(swept > 60, `the wipers stand still under the card: ${swept}`);
     await click('.escape-replay');
     await click('.escape-skip');
     await click('[data-restart]');
@@ -213,7 +245,32 @@ async function callbacks() {
   } finally { await page.close(); }
 }
 
+// A narrow window slides the stage aside, by its own measure at each stop. The place that is left goes from where it was.
+async function narrow() {
+  const page = await browser.newPage({ viewport: { width:1024, height:640 }, locale:'fr-FR', reducedMotion:'no-preference' });
+  try {
+    await page.addInitScript(s => {
+      for (const [k,v] of Object.entries({warned:'1',coach:'1',lang:'fr',sound:'off','save.v1':JSON.stringify(s)}))
+        localStorage.setItem('putrid-swarm.'+k,v);
+    }, { ...newGame(3), day:7, hoursLeft:11, phase:'escape', escape:['goodbye','load'], flags:{'epic.neighbor':1,'epic.moonPact':1} });
+    await page.goto(url);
+    await page.locator('[data-menu-item=continue]').click();
+    await page.locator('.escape[data-stop=seat]').waitFor();
+    await page.waitForTimeout(700);
+    const left = await page.evaluate(() => {
+      const x = node => Math.round(node.getBoundingClientRect().x);
+      const before = x(document.querySelector('#game'));
+      document.querySelector('[data-move=leonie]').click();
+      return { before, leaving: x(document.querySelector('.escape-left > canvas')) };
+    });
+    assert.ok(left.before < 0, 'the stage is slid aside');
+    assert.equal(left.leaving, left.before, 'the place that is left does not jump as it goes');
+    console.log('passed the page turned in a narrow window');
+  } finally { await page.close(); }
+}
+
 try {
+  await narrow();
   await callbacks();
   await tour(false);
   await tour(true);

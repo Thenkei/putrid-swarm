@@ -31,6 +31,8 @@ export const THRESHOLDS = { portail: doorway('portail'), grange: doorway('grange
 export const DOOR_OUTWARD = { portail: [0, 1], grange: [1, 0], arriere: [0, -1], verger: [-1, 0] } as const;
 
 export const DOOR_REACH = 1.3;
+/** Shoved by the others, someone at work on a door can stand this much further out for a frame. He has not left it. */
+const JOSTLE = 0.15;
 
 /** Distance from the soles to the door in grid cells. For the common
  * attackers the leading palm is 44–46 ink pixels ahead of the feet on
@@ -46,7 +48,7 @@ export function stanceReach(e: Pick<EnemyImpact, 'type' | 'def'>): number {
 
 /** The simulation resolves a bite within a radius around the entry cell. Carry the last step
  * to the painted boards, leaving pathfinding, collision and trap targeting in simulation space. */
-export function doorStance<T extends EnemyImpact & { boss?: { sector: SectorId } | null }>(e: T): T & { threshold?: SectorId } {
+export function doorStance<T extends EnemyImpact & { boss?: { sector: SectorId } | null; unbarred?: boolean }>(e: T): T & { threshold?: SectorId } {
   const mower = e.type === 'mower', sector = mower && e.boss ? e.boss.sector : e.target;
   const foot = approachDoor(e, sector, mower ? 0.12 : DOOR_REACH);
   const exit = e.mailExit;
@@ -59,12 +61,13 @@ export function doorStance<T extends EnemyImpact & { boss?: { sector: SectorId }
     fx: knocking ? -nx : foot.fx, fy: knocking ? -ny : foot.fy, threshold: foot.threshold ?? exit.sector };
 }
 
-function approachDoor<T extends EnemyImpact>(e: T, sector: SectorId, contactDistance: number): T & { threshold?: SectorId } {
+function approachDoor<T extends EnemyImpact & { unbarred?: boolean }>(e: T, sector: SectorId, contactDistance: number): T & { threshold?: SectorId } {
   const entry = ENTRIES[sector];
   const distance = Math.hypot(e.x - entry.x - 0.5, e.y - entry.y - 0.5);
   const approach = 0.92;
+  const held = contactDistance + (e.type === 'mower' ? 0 : JOSTLE);
   if (distance >= contactDistance + approach || e.lureDevice !== null || e.crawlDepth > 0 ||
-    (distance > contactDistance && e.action !== 'walk' && e.action !== 'charge')) return e;
+    (distance > held && e.action !== 'walk' && e.action !== 'charge')) return e;
   const door = THRESHOLDS[sector], [nx, ny] = DOOR_OUTWARD[sector];
   const p = project(door.view, e.x, e.y);
   // The isometric projection sends a whole column walking up a lane toward
@@ -81,7 +84,8 @@ function approachDoor<T extends EnemyImpact>(e: T, sector: SectorId, contactDist
   // Brutes plant wide on the other side of the steps, reaching across
   // the plank. Keep that stance through the whole blow, even if a
   // neighbour joins or falls. Their palm still meets the same point.
-  const brace = e.type === 'brute' ? (nx + ny) * .28 : 0;
+  // With no plank left to lean on, they come straight up the steps like the others.
+  const brace = e.type === 'brute' && !e.unbarred ? (nx + ny) * .28 : 0;
   const ox = brace ? ny + brace : nx, oy = brace ? nx + brace : ny;
   return { ...e, x: e.x + (at.gx + ox * reach - e.x) * t, y: e.y + (at.gy + oy * reach - e.y) * t,
     fx: e.fx + (-ox - e.fx) * t, fy: e.fy + (-oy - e.fy) * t, threshold: sector };

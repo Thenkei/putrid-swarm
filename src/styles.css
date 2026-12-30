@@ -15,6 +15,14 @@
   --paper-ink: #3a2714;
   --hud-font: 'DIN Condensed', 'Bahnschrift Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
   --slab-font: 'Rockwell', 'Rockwell Nova', 'Roboto Slab', 'Georgia', serif;
+  /* What is laid out in the pixels of the screen, and not in those of the stage, keeps them in a window smaller than
+     the stage, where the words would shrink with it, and grows with the window in a larger one: this is by how much
+     (engine/app.ts). `--vw`, `--vh` and `--vmin` are a hundredth of the window counted in those larger pixels. The
+     browser multiplies its own units by `zoom` like any other length: 92vw of a window twice the stage would be 184. */
+  --magnify: 1;
+  --vw: calc(1vw / var(--magnify));
+  --vh: calc(1dvh / var(--magnify));
+  --vmin: calc(1vmin / var(--magnify));
   /* A neighbour on the day of his night: the same drawing, the blood gone from the skin, a little colder and darker. */
   --pallor: invert(1) sepia(0.3) invert(1) saturate(0.85) brightness(0.95);
 }
@@ -22,6 +30,14 @@
 * {
   box-sizing: border-box;
 }
+
+/* Where the keyboard is, when nothing below says it better: in the colour of the words, which are made to be read where
+   they stand, and not in the browser's own blue. A panel that is only handed the focus (tabindex -1) shows nothing. */
+:where(:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+:where(.btn:focus-visible) { outline-offset: -5px; }
+:where([tabindex="-1"]:not(button, a, input, select, summary, textarea):focus-visible) { outline: none; }
+/* One hand, one light (engine/pointing.ts): in a place or a painted room, the ring of what has the focus waits for the next key while the mouse is on something else. */
+:root:not([data-keys-lead]) :is(.place-art, .room-painting) :focus-visible:not(:hover) { outline-color: transparent; }
 
 html,
 body {
@@ -33,12 +49,24 @@ body {
   font-family: var(--hud-font);
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  /* No last word left alone on its line. It never takes a line more: the boxes keep their height. */
+  text-wrap: pretty;
 }
+/* A modal window does not take that rule from the page: a double click there left the words of a button lit in blue. */
+dialog { user-select: none; }
+dialog :is(input, textarea) { user-select: text; }
+/* Under a hand that writes, the words already there stay where they are. */
+textarea { text-wrap: wrap; }
 
 #viewport {
   position: fixed;
   inset: 0;
 }
+
+/* A window is laid over the page, out of the stage and of its scale: it grows with a large screen on its own. What is in
+   it counts in larger pixels then, and in hundredths of the window with --vw and --vh. */
+dialog:is(:modal, .window-trace) { zoom: var(--magnify); }
+dialog:modal dialog:is(:modal, .window-trace) { zoom: 1; }
 
 #stage {
   position: absolute;
@@ -49,6 +77,8 @@ body {
   transform-origin: center center;
   background: #000;
   overflow: hidden;
+  /* A magnified pixel (`--magnify`) counted in those of the stage: the scale of what is laid in it but sized by the window. */
+  --overlay: calc(var(--magnify) / var(--stage-scale, 1));
 }
 
 #game {
@@ -226,6 +256,7 @@ button:disabled {
   z-index: -1;
   background: linear-gradient(transparent, #100b07bb 25%, #100b07ce 70%, transparent);
   mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+  transition: opacity .24s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -240,12 +271,26 @@ button:disabled {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 262px;
+  bottom: var(--note-foot, 262px);
   display: flex;
   justify-content: center;
   pointer-events: none;
+  transition: opacity .24s ease-out;
   z-index: 50;
 }
+
+/* On a PC the two never share a place. A note comes at the head of the picture, clear of what hangs from the bar. What
+   Hugo says is at its foot or, where the foot is taken, under the room of the note. */
+#stage { --line-head: 88px; }
+@media (min-width: 1025px), (min-width: 900px) and (hover: hover) {
+  #stage { --line-head: 120px; }
+  #toast { inset: 78px 140px auto; align-items: flex-start; text-align: center; z-index: 61; }
+  /* The longest note holds on one line: a second one would reach what Hugo says. */
+  #toast .toast { max-width: none; }
+}
+
+/* The room for one of them has changed while it is up (engine/steady-message.ts). */
+#toast.moves, #subtitle.moves { opacity: 0; }
 
 .save-status:not(:empty) {
   position: absolute;
@@ -269,7 +314,7 @@ button:disabled {
   border: 2px solid var(--edge);
   border-radius: 8px;
   animation: toast-in 0.16s ease-out;
-  transition: opacity 0.45s;
+  transition: opacity 0.45s, translate 0.18s ease-out;
 }
 
 .toast-error {
@@ -938,6 +983,7 @@ button:disabled {
   margin: 0;
   max-width: 760px;
   font-size: 26px;
+  text-wrap: balance;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1005,6 +1051,34 @@ button:disabled {
   background: rgba(6, 4, 2, 0.62);
   pointer-events: auto;
   z-index: 20;
+}
+
+/* A window over the game comes with its shade, quickly but never in one frame. Those with an entrance of their own keep
+   it. What the shade leaves behind as the window closes is lifted by engine/shade.ts. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-reduced-motion]) :is(dialog[open], .modal:is(.pause, .yard-guide-overlay, .orchard-modal))) { animation: window-opens .18s ease-out; }
+  :where(:root:not([data-reduced-motion]) dialog[open])::backdrop { animation: window-opens .18s ease-out; }
+}
+@keyframes window-opens { from { opacity: 0; } }
+/* A panel put away dissolves with its shade (engine/dom.ts, putAway). */
+@keyframes window-goes { to { opacity: 0; } }
+/* What is left of a window that was closed before its answer was heard (engine/shade.ts, closeThenAnswer). */
+dialog.window-trace.window-trace {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-width: none; max-height: none;
+  pointer-events: none; animation: window-goes .16s ease-out forwards;
+}
+dialog.window-trace.window-trace::backdrop { background: none; }
+.lifted-shade {
+  position: fixed;
+  inset: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  z-index: 1000;
 }
 
 .dialogue {
@@ -1211,7 +1285,17 @@ button:disabled {
   position: absolute;
   inset: 0;
   z-index: 5;
-  pointer-events: auto;
+}
+#ui .build-wheel-layer { pointer-events: auto; }
+/* It spreads from the pointer. A mask hides without taking the press away: a piece can be chosen before it is seen. */
+.build-wheel-layer.from-pointer { animation: wheel-opens .18s ease-in-out; }
+#ui .build-wheel-layer.put-away { pointer-events: none; animation: wheel-opens .18s ease-in-out, window-goes .15s ease-in forwards; }
+@keyframes wheel-opens {
+  from { mask: radial-gradient(closest-side, #000 70%, transparent) var(--from-x) var(--from-y) / 0 0 no-repeat; }
+  to {
+    mask: radial-gradient(closest-side, #000 70%, transparent) no-repeat
+      calc(var(--from-x) - 1.5 * var(--reach)) calc(var(--from-y) - 1.5 * var(--reach)) / calc(3 * var(--reach)) calc(3 * var(--reach));
+  }
 }
 .build-wheel {
   position: absolute;
@@ -1273,6 +1357,7 @@ button:disabled {
   font-size: 16px;
   line-height: 1.2;
   pointer-events: none;
+  animation: window-opens .12s ease-out;
 }
 .wheel-price { display: flex; align-items: center; gap: 8px; color: var(--cream); }
 .wheel-price strong { margin-right: auto; }
@@ -1374,6 +1459,8 @@ button:disabled {
 
 .info-card .cost {
   margin-top: 4px;
+  /* Its figures stand on the line of the words round them: left alone, a price hangs from the foot of its first icon. */
+  vertical-align: -6px;
 }
 
 .info-card .bad {
@@ -1674,10 +1761,10 @@ button:disabled {
   background: #161a12; filter: saturate(.6) contrast(1.13);
 }
 .rattle-plan > .held-sheet {
-  width: min(560px, 92vw); padding: clamp(14px, 2.6vw, 22px); border: 0; border-radius: 16px; rotate: none;
+  width: min(560px, 92 * var(--vw)); padding: clamp(14px, 2.6 * var(--vw), 22px); border: 0; border-radius: 16px; rotate: none;
   background: #26221c; color: #e9e0c8; box-shadow: 0 0 0 2px #121009, 0 24px 80px #000c;
 }
-.rattle-plan > .held-sheet > h3 { margin-bottom: 10px; border: 0; padding: 0; color: #cfc5a8; font-size: clamp(16px, 2.2vh, 19px); letter-spacing: .1em; text-transform: uppercase; }
+.rattle-plan > .held-sheet > h3 { margin-bottom: 10px; border: 0; padding: 0; color: #cfc5a8; font-size: clamp(16px, 2.2 * var(--vh), 19px); letter-spacing: .1em; text-transform: uppercase; }
 /* The screen itself: the orchard as the camera still gives it, the picture rolling. */
 .yard-monitor {
   position: relative; overflow: hidden; border-radius: 12px / 14px; margin-bottom: 12px;
@@ -1685,7 +1772,7 @@ button:disabled {
 }
 .yard-monitor::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 26px #000; }
 .held-sheet .yard-monitor canvas {
-  display:block; width:100%; max-height:31dvh; object-fit:cover;
+  display:block; width:100%; max-height:calc(31 * var(--vh)); object-fit:cover;
   filter: saturate(.42) hue-rotate(26deg) contrast(1.08);
 }
 .yard-monitor span {
@@ -1694,10 +1781,10 @@ button:disabled {
 }
 .rattle-plan .held-sheet p { margin: 8px 0; }
 @media (min-width: 640px) and (max-height: 500px) {
-  .rattle-plan > .held-sheet { width: min(94vw, 880px); max-height: 96dvh; padding: 10px 16px; font-size: 16px; line-height: 1.28; }
+  .rattle-plan > .held-sheet { width: min(94 * var(--vw), 880px); max-height: calc(96 * var(--vh)); padding: 10px 16px; font-size: 16px; line-height: 1.28; }
   .rattle-plan .held-body { display: grid; grid-template-columns: 42% 1fr; column-gap: 16px; }
   .rattle-plan .yard-monitor { grid-row: 1 / span 3; align-self: center; margin: 0; }
-  .rattle-plan .yard-monitor canvas { max-height: 52dvh; }
+  .rattle-plan .yard-monitor canvas { max-height: calc(52 * var(--vh)); }
   .rattle-plan .held-sheet p { margin: 3px 0; }
   .rattle-plan .held-sheet .held-back { margin-top: 2px; }
 }
@@ -1772,6 +1859,7 @@ button:disabled {
 }
 .guide-toggle:hover, .guide-toggle:focus-visible { border-color: var(--amber); }
 #ui > .yard-guide-overlay { pointer-events: auto; }
+#ui > .yard-guide-overlay.put-away { pointer-events: none; animation: window-goes .15s ease-in forwards; }
 .yard-guide-sheet {
   display: flex;
   flex-direction: column;
@@ -2826,7 +2914,11 @@ button:disabled {
   color: #dac6a1;
   font-variant-numeric: tabular-nums;
 }
-.desk-away[hidden] { display: none; }
+/* He gets up, he sits down again: the note comes over the trap keys, which stay under it until it is there. */
+.desk-away { transition: opacity .18s ease-out, display .18s allow-discrete; }
+.desk-away[hidden] { display: none; opacity: 0; }
+@starting-style { .desk-away:not([hidden]) { opacity: 0; } }
+.night-desk .trap-bar { transition: visibility .18s; }
 .desk-away strong { color: #ffc17c; letter-spacing: .1em; }
 .desk-away small { color: #b9a47f; font-size: 15px; }
 
@@ -3310,6 +3402,8 @@ button:disabled {
   width: 684px;
   bottom: 170px;
   display: none;
+  /* Two even lines rather than a last word alone. */
+  text-wrap: balance;
   padding: 12px 20px 9px;
   font-size: 24px;
   line-height: 1.25;
@@ -3436,13 +3530,30 @@ button:disabled {
 }
 
 /* Keep the remaining reading time when the desk is behind the pause dialog or a held moment. */
-[inert] .banner div {
+[inert]:not(.night-over) .banner div {
   animation-play-state: paused;
 }
 
-/* One banner at a time: the one stepping down for the next fades where it stood, under it. */
+/* The last word of the night, read on the monitor under the way out. */
+.night-over .banner {
+  top: 128px;
+}
+
+.night-over .banner div {
+  padding: 9px 30px 5px;
+  font-size: 40px;
+}
+
+/* One banner at a time: the one stepping down for the next fades where it stood, and the next only comes once it is
+   gone, never written over it. The wait is taken from its own time (BANNER.life in night-pacing.ts). */
 .banner div {
   position: relative;
+}
+
+.banner div.following {
+  animation-delay: 0.18s;
+  animation-duration: 3.02s;
+  animation-fill-mode: both;
 }
 
 .banner div.leaving {
@@ -3486,6 +3597,7 @@ button:disabled {
   color: var(--cream);
   font-size: 22px;
   text-align: center;
+  text-wrap: balance;
 }
 
 .pause button:focus-visible {
@@ -3833,6 +3945,7 @@ button:disabled {
 }
 
 .street-noise .noise-warning {
+  text-wrap: balance;
   font-size: 16px;
   letter-spacing: normal;
   text-transform: none;
@@ -3938,7 +4051,7 @@ button:disabled {
 
 @media (prefers-reduced-motion: no-preference) {
   .dialogue[data-motion="enter"] .portrait { animation: encounter-enter .26s ease-out; }
-  .encounter[data-motion="hit"] .portrait { animation: encounter-impact .32s ease-out; }
+  .encounter[data-motion="hit"] .portrait { animation: encounter-impact .26s ease-out var(--blows, 1); }
   .encounter[data-motion="opening"] .portrait { animation: encounter-opening .34s ease-out; }
   .encounter[data-motion="brace"] .portrait { animation: encounter-brace .35s ease-out; }
   .encounter[data-motion="offer"] .portrait { animation: encounter-offer .44s ease-out; }
@@ -3956,8 +4069,9 @@ button:disabled {
 }
 
 @keyframes encounter-impact {
-  23% { transform: translate(4px, -2px) rotate(1deg); }
-  55% { transform: translateX(-2px); }
+  20% { transform: translate(24px, -4px) scale(1.05) rotate(2.2deg); }
+  52% { transform: translate(-6px, 1px) rotate(-.7deg); }
+  78% { transform: translateX(2px); }
 }
 
 @keyframes encounter-opening {
@@ -4927,6 +5041,9 @@ button:disabled {
   }
 }
 
+/* It was there before the last change of what can be done (prompt-pointer.ts). */
+.qte.stays { animation: none; }
+
 .qte.ask kbd {
   min-width: 40px;
   height: 40px;
@@ -5181,6 +5298,8 @@ button:disabled {
   cursor: pointer;
 }
 .finale-next:disabled { visibility: hidden; }
+/* The picture of a lost night goes to black in the same time (scenes/finale.ts). */
+.finale-skip.gone-dark { opacity: 0; transition: opacity 1.3s ease-in; }
 .finale-next:hover, .finale-next:focus-visible { color: #fff6e0; }
 @media (pointer: coarse) {
   .finale-next {
@@ -5293,6 +5412,11 @@ button:disabled {
   text-shadow: 0 2px 6px #000;
   white-space: nowrap;
 }
+/* A question asked over the song stands alone: the tally and what the keys do wait behind it. */
+.finale[inert] :is(.jam-meter, .jam-actions, .jam-hint) { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .finale :is(.jam-meter, .jam-actions) { transition: opacity .18s ease-out; }
+}
 .jam-score, .jam-count, .jam-combo { display: flex; align-items: baseline; gap: .35em; }
 .jam-score { color: #ffd48d; }
 .jam-score b { font-size: 1.85em; line-height: 1; color: #fff6e0; }
@@ -5362,33 +5486,35 @@ button:disabled {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
-  width: min(740px, 92vw);
-  max-height: 96dvh;
+  transform: translate(-50%, -50%) scale(var(--overlay));
+  width: min(740px, 92 * var(--vw));
+  max-height: calc(96 * var(--vh));
   overflow: auto;
   pointer-events: auto;
   display: grid;
   justify-items: center;
-  gap: clamp(6px, 1.8dvh, 18px);
-  padding: clamp(10px, 2.5dvh, 26px);
-  font-size: clamp(16px, 2.8dvh, 23px);
+  gap: clamp(6px, 1.8 * var(--vh), 18px);
+  padding: clamp(10px, 2.5 * var(--vh), 26px);
+  font-size: clamp(16px, 2.8 * var(--vh), 23px);
   text-align: center;
   background: #171610f5;
   color: var(--cream);
   border: 1px solid #a48c68;
 }
+.jam-practice.comes { animation: window-opens .28s ease-out .06s backwards; }
+.finale > .put-away { pointer-events: none; animation: window-goes .15s ease-in forwards; }
 .jam-practice h2 { margin: 0; font: bold 1.45em var(--slab-font); }
 .jam-practice p { margin: 0; }
 .jam-practice .jam-keys { position: static; }
 .jam-practice .jam-keys button {
   min-width: 56px;
   min-height: 46px;
-  width: clamp(56px, 10dvh, 88px);
-  height: clamp(46px, 9dvh, 72px);
+  width: clamp(56px, 10 * var(--vh), 88px);
+  height: clamp(46px, 9 * var(--vh), 72px);
   border-color: var(--amber);
   font-size: 30px;
 }
-.jam-practice .jam-keys kbd { height: auto; min-width: min(156px, 44vw); }
+.jam-practice .jam-keys kbd { height: auto; min-width: min(156px, 44 * var(--vw)); }
 .jam-practice .btn { font-size: max(.8em, 15px); min-height: 44px; }
 .jam-rules { display: grid; gap: .25em; font-size: max(.88em, 15px); }
 .jam-rules b { color: #ffcb71; letter-spacing: .08em; }
@@ -5472,7 +5598,8 @@ button:disabled {
   text-transform: uppercase;
   text-align: left;
   color: #fff6e0;
-  text-shadow: 0 2px 8px #000;
+  /* Said over the leaves and the fires of the yard: held by its own shadow, not by a card. */
+  text-shadow: 0 1px 2px #000, 0 0 5px #000, 0 2px 10px #000;
   background: none;
   border: 0;
   cursor: pointer;
@@ -5493,10 +5620,12 @@ button:disabled {
 
 .jam-out small {
   margin-top: 3px;
-  font-size: 14px;
-  letter-spacing: 0.18em;
-  color: var(--amber);
+  font-size: 16px;
+  letter-spacing: 0.1em;
 }
+
+/* The two small lines pass over pale walls and yellow leaves: their shadow closes round each letter. */
+.jam-out small, .jam-swap { text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 10px #000; }
 
 /* Choosing how the last song is played. */
 .jam-start {
@@ -5524,12 +5653,13 @@ button:disabled {
 
 .jam-modes .pick {
   align-self: center;
-  margin-right: 6px;
+  padding: 6px 12px;
   font-size: 17px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(255, 246, 224, 0.7);
-  text-shadow: 0 2px 6px #000;
+  color: var(--cream);
+  background: rgba(24, 18, 12, 0.88);
+  border-radius: 5px;
 }
 
 .jam-mode {
@@ -5596,8 +5726,7 @@ button:disabled {
   font-size: 18px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(255, 246, 224, 0.75);
-  text-shadow: 0 2px 8px #000;
+  color: #fff6e0;
   background: none;
   border: 0;
   cursor: pointer;
@@ -5739,6 +5868,7 @@ button:disabled {
 
 .center-col.end p {
   font-size: 22px;
+  text-wrap: balance;
 }
 
 .end-new {
@@ -5752,6 +5882,8 @@ button:disabled {
   padding: 7px 15px 5px;
   background: #472010b8;
   text-shadow: 1px 1px #461905;
+  /* Tilted, its low corner comes down on the title: clear of the accent on a capital. */
+  margin-bottom: 6px;
   transform: rotate(-4deg);
   pointer-events: none;
 }
@@ -5812,6 +5944,8 @@ button:disabled {
   max-width: 220px;
   font-size: 18px;
   line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
   color: var(--cream-dim);
 }
 
@@ -5937,20 +6071,20 @@ button:disabled {
   bottom: 31px;
 }
 
-/* Before the game, keep the page at native size, even before the canvas exists. */
+/* Before the game, keep the page at native size, even before the canvas exists; larger only in a window larger than the stage. */
 #stage:has(.notice, .loading) { overflow: visible; }
 #ui > :is(.notice, .loading) {
   position: absolute;
   inset: 50% auto auto 50%;
   transform-origin: top left;
-  transform: scale(calc(1 / var(--stage-scale))) translate(-50%, -50%);
-  width: 100vw;
-  height: 100dvh;
+  transform: scale(var(--overlay)) translate(-50%, -50%);
+  width: calc(100 * var(--vw));
+  height: calc(100 * var(--vh));
   pointer-events: auto;
   background: radial-gradient(ellipse at 50% 40%, #2a2118 0%, #0d0b09 75%);
 }
 
-.loading .meter { max-width: 76vw; }
+.loading .meter { max-width: calc(76 * var(--vw)); }
 .gate {
   position: fixed;
   inset: 0;
@@ -5961,7 +6095,7 @@ button:disabled {
 
 .gate, .notice {
   display: flex;
-  padding: clamp(8px, 3vmin, 24px);
+  padding: clamp(8px, 3 * var(--vmin), 24px);
   overflow: auto;
 }
 
@@ -5969,13 +6103,13 @@ button:disabled {
   width: min(100%, 760px);
   flex-shrink: 0;
   margin: auto;
-  padding: clamp(14px, 4vmin, 32px) clamp(18px, 5vmin, 40px);
+  padding: clamp(14px, 4 * var(--vmin), 32px) clamp(18px, 5 * var(--vmin), 40px);
 }
 
 .gate .notice-card { max-width: 580px; }
-.notice-card h2 { font-size: clamp(20px, 5vmin, 32px); }
-.notice-card p { font-size: clamp(16px, 3.8vmin, 21px); }
-.notice-actions { margin-top: clamp(12px, 3vmin, 22px); text-align: right; }
+.notice-card h2 { font-size: clamp(20px, 5 * var(--vmin), 32px); }
+.notice-card p { font-size: clamp(16px, 3.8 * var(--vmin), 21px); }
+.notice-actions { margin-top: clamp(12px, 3 * var(--vmin), 22px); text-align: right; }
 .notice-actions .btn { min-height: 48px; font-size: 18px; }
 
 @media (max-width: 620px), (max-height: 440px) {
@@ -5993,7 +6127,7 @@ button:disabled {
 }
 
 #stage:has(.coach.on) #toast {
-  bottom: 344px;
+  --note-foot: 344px;
 }
 
 /* ───────── Credits ───────── */
@@ -6153,10 +6287,11 @@ button:disabled {
 .credits-roll small {
   display: block;
   margin-bottom: 6px;
-  font-size: 14px;
-  letter-spacing: 0.16em;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(216, 242, 232, 0.62);
+  color: #a9cbbf;
 }
 
 .credits-roll b {
@@ -6168,10 +6303,11 @@ button:disabled {
 
 .credits-roll p {
   margin: 30px 0 0;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 700;
   font-style: italic;
   line-height: 1.4;
-  color: rgba(216, 242, 232, 0.62);
+  color: #a9cbbf;
 }
 
 .credits-roll.still {
@@ -6227,10 +6363,11 @@ button:disabled {
 .credits-thanks small {
   margin-top: -6px;
   font-family: 'Courier New', 'Menlo', monospace;
-  font-size: 13px;
-  letter-spacing: 0.16em;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(216, 242, 232, 0.62);
+  color: #a9cbbf;
   opacity: 0;
 }
 
@@ -6293,7 +6430,7 @@ button:disabled {
 }
 
 /* Keep arrival subtitles clear of looted spots and puzzle controls. */
-#stage:has(.spot.looted, .scavenge) #subtitle { bottom: 16px; }
+#stage:has(.spot.looted, .scavenge:not(.put-away)) #subtitle { bottom: 16px; }
 .equipment-chip {
   padding: 4px 10px;
   border: 1px solid #806338;
@@ -6735,8 +6872,7 @@ button:disabled {
 }
 @media (prefers-reduced-motion: no-preference) {
   .wire-rotor.turned { animation: wire-quarter-turn .16s ease-out; }
-  .wire-grid[data-impact=miss] .wire-end,
-  .wire-grid[data-impact=miss]:not(:has(.wire-end))::before { animation: wire-contact-fails .26s ease-out; }
+  .wire-blown:not(:has(.wire-end))::before { animation: wire-contact-fails .26s ease-out; }
 }
 @keyframes wire-quarter-turn {
   0% { transform: rotate(-90deg); }
@@ -6757,6 +6893,7 @@ button:disabled {
 .salvage-reveal p { margin: 0; font: 20px/1.34 var(--slab-font); }
 .salvage-reveal p + p { color: #ffd58c; }
 .salvage-instruction[hidden] { display: none; }
+.salvage-instruction.told > :not(.salvage-tick) { visibility: hidden; }
 /* The overwrite tab is still in this Sunday tape. */
 .tape-launch, .vcr-key {
   font: inherit;
@@ -6793,7 +6930,15 @@ button:disabled {
   border-radius: 10px;
   box-shadow: inset 1px 2px 0 #a5aa9555, inset -2px -4px 0 #101412, 0 12px 30px #100e0bc4;
 }
-.vcr-deck[hidden] { display: none; }
+#ui .vcr-deck[hidden] { display: none; opacity: 0; pointer-events: none; }
+/* It comes over the painting and goes as a window does. The buttons it takes the place of go with it; the rest waits until it is covered. */
+@media (prefers-reduced-motion: no-preference) {
+  .vcr-deck { transition: opacity .18s ease-out, display .18s allow-discrete; }
+  @starting-style { .vcr-deck:not([hidden]) { opacity: 0; } }
+  .morning-headline button { transition: opacity .18s ease-out, transform .06s, filter .12s; }
+  #ui:has(.vcr-deck:not([hidden])) .morning-headline button { transition: opacity .18s ease-out, visibility .18s; }
+  #ui:has(.vcr-deck:not([hidden])) :is(.dawn-call, .morning-mail) { transition: visibility .18s; }
+}
 .tape-case { height: 62px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .tape-paper {
   display: flex; flex-direction: column; align-items: flex-start;
@@ -6852,7 +6997,7 @@ button:disabled {
 .vcr-deck input[type=range]::-moz-range-track { height: 4px; background: #0d1210; border-bottom: 1px solid #63685c; }
 .vcr-deck input[type=range]::-webkit-slider-thumb { appearance: none; height: 16px; width: 12px; margin-top: -6px; border: 1px solid #252824; border-radius: 2px; background: linear-gradient(90deg,#cca264,#f1d598 45%,#c0955b); }
 .vcr-deck input[type=range]::-moz-range-thumb { height: 16px; width: 12px; border: 1px solid #252824; border-radius: 2px; background: #dbb678; }
-#ui:has(.vcr-deck:not([hidden])) .morning-headline button { visibility: hidden; }
+#ui:has(.vcr-deck:not([hidden])) .morning-headline button { visibility: hidden; opacity: 0; }
 @media (max-width: 1100px), (max-height: 610px) {
   #stage:has(.vcr-deck:not([hidden])) { overflow: visible; }
   #ui:has(.vcr-deck:not([hidden])) .morning-layout { visibility: hidden; }

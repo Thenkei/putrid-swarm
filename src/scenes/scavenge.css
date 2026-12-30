@@ -2,15 +2,32 @@
 .salvage-main, .salvage-brief, .salvage-play { display: contents; }
 .salvage-story { display: none; }
 #ui > .modal.scavenge { pointer-events: auto; }
-/* Day events can fire on the first paid gesture. Use the margins of the open book. */
+/* A search is a sheet laid on the room, then taken off it (engine/dom.ts `putAway`). It only slides: the boards
+   measure themselves, and none of them may be found smaller than it is. */
+@media (prefers-reduced-motion: no-preference) {
+  .modal.scavenge { animation: search-in .16s ease-out; }
+  .modal.scavenge .salvage-case { animation: search-laid .2s cubic-bezier(.2,.8,.3,1); }
+  .modal.scavenge.again, .modal.scavenge.again :is(.salvage-case,.salvage-photo) { animation: none; }
+  /* Another try after the report of the last one: the room is in the shade already, and the sheet is there at once. */
+  .modal.scavenge.turned, .modal.scavenge.turned .salvage-photo { animation: none; }
+  .modal.scavenge.turned .salvage-case { animation: search-turned .2s cubic-bezier(.2,.8,.3,1); }
+  .modal.scavenge.put-away { animation: search-out .15s ease-in forwards; }
+  .modal.scavenge.put-away > * { animation: search-taken .15s ease-in forwards; }
+}
+@keyframes search-in { from { opacity: 0; } }
+@keyframes search-out { to { opacity: 0; } }
+@keyframes search-laid { from { translate: 0 16px; } }
+@keyframes search-taken { to { translate: 0 10px; } }
+@keyframes search-turned { from { opacity: .5; translate: 0 16px; } }
+/* Day events can fire on the first paid gesture. Use the margins of the open book: a note beside it, and what Hugo says
+   under it, where the shade is dark enough to read him by. */
 @media (min-width: 1101px) and (min-height: 621px) and (orientation: landscape) {
-  #stage:has(.modal.scavenge) #subtitle {
-    inset: auto auto 36px 8px; width: 158px; padding: 10px 6px;
-    transform: none; font-size: 19px;
-  }
-  #stage:has(.modal.scavenge) #subtitle::before { inset: -10px -8px; mask-image: none; }
-  #stage:has(.modal.scavenge) #toast { inset: 52px 8px auto auto; width: 158px; }
-  #stage:has(.modal.scavenge) .toast { padding: 8px; font-size: 18px; text-align: center; }
+  #stage:has(.modal.scavenge:not(.put-away)) #subtitle { bottom: -4px; max-width: 570px; font-size: 20px; line-height: 1.2; }
+  #stage:has(.modal.scavenge:not(.put-away)) #subtitle::before { opacity: 0; }
+  #stage:has(.modal.scavenge:not(.put-away)) #toast { inset: 52px 8px auto auto; width: 158px; }
+  /* On its way to or from that margin, it goes in the size in which it was read. */
+  #stage:has(.modal.scavenge:not(.put-away)) #toast:not(.moves) .toast,
+  #stage:has(.place-desktop:not([inert])) #toast.moves .toast { padding: 8px; font-size: 18px; text-align: center; }
 }
 .vachette-rail {
   position: absolute; bottom: 30px; width: 20%; aspect-ratio: 3.3;
@@ -97,10 +114,13 @@
   .vachette-controls :is(.vachette-brake,.vachette-resume) { width: 340px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .vachette-arena[data-impact=miss] .vachette-rail:not(.closed) { animation: gate-clank .26s ease-out; }
+  .vachette-arena[data-impact=miss] .vachette-rail.missed { animation: gate-clank .8s ease-in-out; }
+  /* Slammed on nothing, it swings back on its hinges, a little less each time. */
   @keyframes gate-clank {
-    30% { transform: perspective(320px) rotateY(44deg); }
-    70% { transform: perspective(320px) rotateY(86deg); }
+    16% { transform: perspective(320px) rotateY(12deg); animation-timing-function: ease-out; }
+    38% { transform: perspective(320px) rotateY(88deg); }
+    60% { transform: perspective(320px) rotateY(66deg); }
+    80% { transform: perspective(320px) rotateY(82deg); }
   }
   .vachette-rail.closed { transition: transform .32s cubic-bezier(.26,.65,.49,1.35); }
 }
@@ -127,13 +147,14 @@
   .scavenge .salvage-photo :is(.street-noise,.salvage-caption) { flex-shrink: 0; }
   .scavenge .salvage-caption { padding: 60px 20px 24px; background: linear-gradient(transparent, #180d07ea 51%, #120a04); }
   .scavenge .salvage-caption strong { font-size: 23px; text-wrap: balance; }
-  .scavenge .salvage-caption small { font-size: 19px; line-height: 1.12; color: #ffce75; }
+  .scavenge .salvage-caption small { font-size: 19px; line-height: 1.12; color: #ffce75; text-wrap: balance; }
   .scavenge .salvage-caption .search-return { color: #ffebc9; }
   /* The longer story is available with the hint, leaving the working surface free.
      The fairground has no photograph, so its clue stays on the page. */
   .salvage-case:not(.vachette-case) .salvage-context { display: none; }
   .salvage-case[data-hint] .salvage-story {
     display: block;
+    text-wrap: pretty;
     margin: auto 10px 0;
     min-height: 0;
     overflow: auto;
@@ -144,7 +165,7 @@
     font: 17px/1.16 var(--hud-font);
     color: #f3dfb2;
   }
-  .salvage-story strong { display: block; margin-bottom: 6px; color: #ffd58c; }
+  .salvage-story strong { display: block; margin-bottom: 6px; color: #ffd58c; text-wrap: balance; }
   .salvage-case[data-hint] .salvage-caption { padding-top: 20px; }
   .salvage-instruction:has(.salvage-tick) .salvage-hint { visibility: hidden; }
   .salvage-tick {
@@ -175,6 +196,7 @@
   .salvage-instruction:not([hidden]) { display: contents; }
   .salvage-context { grid-area: words; }
   .salvage-stakes {
+    text-wrap: balance;
     grid-area: stakes;
     font: 500 19px/1.2 var(--hud-font);
     color: #5e4026;
@@ -187,7 +209,7 @@
     border-left: 2px solid #97521e;
     color: #593213;
     font: 18px/1.23 var(--hud-font);
-    text-wrap: pretty;
+    text-wrap: balance;
     background: linear-gradient(90deg, #ba773418, transparent 90%);
   }
   .salvage-case:not([data-hint]) .salvage-note,
@@ -259,16 +281,16 @@
 @media (max-width: 1100px), (max-height: 620px), (orientation: portrait) {
   #stage:has(.scavenge) { overflow: visible; }
   /* The compact book has no margins. Keep spoken lines on the photograph. */
-  #stage:has(.modal.scavenge) #subtitle {
+  #stage:has(.modal.scavenge:not(.put-away)) #subtitle {
     inset: calc(50% - (50dvh - 5px) / var(--stage-scale)) auto auto 50%;
     width: max-content; max-width: min(94vw, 560px); padding: 5px 8px;
     transform-origin: top center;
     transform: translateX(-50%) scale(calc(1 / var(--stage-scale)));
     font-size: 15px; line-height: 1.15; background: #100b07eb;
   }
-  #stage:has(.modal.scavenge) #subtitle::before { content: none; }
+  #stage:has(.modal.scavenge:not(.put-away)) #subtitle::before { content: none; }
   @media (orientation: landscape) and (min-width: 450px) {
-    #stage:has(.modal.scavenge) #subtitle {
+    #stage:has(.modal.scavenge:not(.put-away)) #subtitle {
       left: calc(50% - min(50vw - 9px, 467px) / var(--stage-scale));
       max-width: min(100vw - 294px, clamp(186px, 36vw, 342px));
       transform-origin: top left; transform: scale(calc(1 / var(--stage-scale)));

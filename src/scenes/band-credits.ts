@@ -6,7 +6,9 @@ import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
+import { calmMotion } from '../engine/motion';
 import { hush } from '../engine/voice';
+import { closeSoftly } from '../engine/shade';
 import { bandButton, print, printImage, speakIn } from './band-memories';
 import { CreditsScene } from './credits';
 
@@ -39,7 +41,7 @@ function openAlbum(app: App, state: GameState, credits?: () => void) {
   const page = el('div', { class: 'band-page' });
   page.setAttribute('aria-live', 'polite');
   const count = el('span', { class: 'band-position' });
-  const exit = bandButton(credits ? S().credits.menu : L('‹ Bilan', '‹ Recap'), () => dialog.close());
+  const exit = bandButton(credits ? S().credits.menu : L('‹ Bilan', '‹ Recap'), () => closeSoftly(dialog));
   const previous = bandButton('‹', () => select(index - 1));
   const next = bandButton('›', () => select(index + 1));
   previous.setAttribute('aria-label', L('Photo précédente', 'Previous photo'));
@@ -75,7 +77,14 @@ function openAlbum(app: App, state: GameState, credits?: () => void) {
     count.textContent = (i + 1) + ' / ' + photos.length;
     const id = photos[i]!;
     hush();
-    page.replaceChildren(print(id, captions[id]!));
+    // Each print is laid on the ones before it, taken away once they are covered.
+    const covered = [...page.querySelectorAll('.band-print')];
+    const clear = () => covered.forEach(node => node.remove());
+    const photo = print(id, captions[id]!);
+    page.querySelector('blockquote')?.remove();
+    page.append(photo);
+    if (calmMotion()) clear();
+    else photo.addEventListener('animationend', clear, { once: true });
     if (id === 8) {
       const words = el('blockquote', { text: S().voice.vo_band_again });
       page.append(words);
@@ -129,11 +138,12 @@ function openAlbum(app: App, state: GameState, credits?: () => void) {
   return {
     pause,
     update(dt: number) {
-      if (paused || !dialog.open) return;
+      // Once it is on its way out it is left alone: a window asked twice to close does so there and then.
+      if (paused || !dialog.open || dialog.inert) return;
       elapsed += dt;
       const duration = next.disabled ? 5.5 : 3.2;
       if (elapsed < duration) progress.style.transform = 'scaleX(' + elapsed / duration + ')';
-      else if (next.disabled) dialog.close();
+      else if (next.disabled) closeSoftly(dialog);
       else show(index + 1);
     },
   };

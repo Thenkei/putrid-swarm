@@ -1,7 +1,7 @@
 // What the painted search scenes are put together from (haul-board.ts, reach-board.ts, ring-board.ts, pin-board.ts): they
 // share one frame, and everything in them is placed in its units.
 
-import { svg } from '../engine/svg';
+import { svg, type SvgAttrs } from '../engine/svg';
 import { prop, type PropName } from './search-props';
 import { roomFrame, type Room } from './search-rooms';
 
@@ -47,3 +47,34 @@ export function setting(room: Room | null, ground: PropName): readonly SVGElemen
   ];
 }
 export const shade = (rx: number, ry: number): SVGElement => svg('ellipse', { class: 'scene-shade', rx, ry });
+
+let sticks = 0;
+/**
+ * A thing drawn in chalk where it will be put down. The ink lines of its own painting are gone over with the stick,
+ * its rim as well, and some dust lies between them; the grain of the wood shows through all of it. As a mere pale
+ * silhouette it read as a piece of the picture that was missing.
+ */
+export function inChalk(thing: SVGElement, transform: string): SVGElement {
+  const id = `chalk-${++sticks}`;
+  const part = (tag: string, attrs: SvgAttrs, children: readonly SVGElement[] = []): SVGElement => svg(tag, attrs, children);
+  return svg('g', { class: 'scene-wanted', transform }, [
+    svg('filter', { id, x: '-10%', y: '-10%', width: '120%', height: '120%', 'color-interpolation-filters': 'sRGB' }, [
+      // Black ink is worth a full stroke, anything lighter than a dark brown none.
+      part('feColorMatrix', { in: 'SourceGraphic', type: 'matrix', values: '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -1.5 -2.4 -.8 1.5 0', result: 'ink' }),
+      part('feMorphology', { in: 'SourceAlpha', operator: 'erode', radius: '.8', result: 'inner' }),
+      part('feComposite', { in: 'SourceAlpha', in2: 'inner', operator: 'out', result: 'rim' }),
+      part('feMerge', { result: 'lines' }, [part('feMergeNode', { in: 'ink' }), part('feMergeNode', { in: 'rim' })]),
+      part('feTurbulence', { type: 'fractalNoise', baseFrequency: '.42 .5', numOctaves: '2', seed: '7', result: 'noise' }),
+      part('feDisplacementMap', { in: 'lines', in2: 'noise', scale: '1.6', xChannelSelector: 'R', yChannelSelector: 'G', result: 'drawn' }),
+      part('feColorMatrix', { in: 'noise', type: 'matrix', values: '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 5 0 -1.55', result: 'grain' }),
+      part('feComposite', { in: 'drawn', in2: 'grain', operator: 'in', result: 'strokes' }),
+      part('feColorMatrix', { in: 'noise', type: 'matrix', values: '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 2.4 0 0 -1', result: 'smear' }),
+      part('feComposite', { in: 'smear', in2: 'SourceAlpha', operator: 'in', result: 'dust' }),
+      part('feFlood', { 'flood-color': '#f4ead0', result: 'stick' }),
+      part('feComposite', { in: 'stick', in2: 'strokes', operator: 'in', result: 'white' }),
+      part('feComposite', { in: 'stick', in2: 'dust', operator: 'arithmetic', k1: '.32', result: 'haze' }),
+      part('feMerge', {}, [part('feMergeNode', { in: 'haze' }), part('feMergeNode', { in: 'white' })]),
+    ]),
+    svg('g', { filter: `url(#${id})` }, [thing]),
+  ]);
+}

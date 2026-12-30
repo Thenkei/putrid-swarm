@@ -1,16 +1,22 @@
 import { bookRead, canStrayGauge, gaugeMinutes, hullPocketed } from '../core/shell-trail';
 import { shellsOf } from '../core/shells';
 import type { App } from '../engine/app';
+import { warmPictures } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import type { Reveal } from './scavenge';
 import { openCashBook } from './shell-trail';
+import greenUrl from '../assets/till-box-12.webp';
+import emptiedUrl from '../assets/till-box-12-empty.webp';
+import redUrl from '../assets/till-box-16.webp';
+import roundUrl from '../assets/till-round.webp';
 import print from './till-carton.svg?raw';
 import './till-drawer.css';
 
-function carton(gauge: 12 | 16) {
+function carton(gauge: 12 | 16, painted: string) {
   const box = el('span', { class: 'till-carton', data: { gauge: String(gauge) }, html: print });
+  box.querySelector('image')!.setAttribute('href', painted);
   box.querySelector('.carton-number')!.textContent = String(gauge);
   box.setAttribute('aria-hidden', 'true');
   return box;
@@ -19,7 +25,8 @@ function carton(gauge: 12 | 16) {
 /** The till is already caught. The book can still be read without paying for
  * another attempt. The shells stay in the drawer until the player takes them. */
 export function gaugeReveal(app: App, stray: () => void, found: () => number): Reveal {
-  return ({ board, brief, status, button, restored, markFound, lost }) => {
+  void warmPictures([redUrl, greenUrl, emptiedUrl, roundUrl]);
+  return ({ board, brief, status, button, turn, restored, markFound, lost }) => {
     const s = S().shellTrail.gauge;
     const title = el('h3', { text: s.title });
     title.tabIndex = -1;
@@ -61,7 +68,7 @@ export function gaugeReveal(app: App, stray: () => void, found: () => number): R
       const rounds = el('span', { class: 'till-rounds' }, Array.from({ length: shells }, () => el('i')));
       rounds.setAttribute('aria-hidden', 'true');
       const take = button(s.take);
-      board.replaceChildren(el('div', { class: 'till-found' }, [carton(12), rounds]), take);
+      board.replaceChildren(el('div', { class: 'till-found' }, [carton(12, emptiedUrl), rounds]), take);
       take.focus();
     };
 
@@ -75,17 +82,17 @@ export function gaugeReveal(app: App, stray: () => void, found: () => number): R
       status.textContent = minutes ? fmt(both ? s.risk : s.lost, { n: minutes }) : s.spare;
       const green = button(s.green, () => {
         markFound();
-        showFind();
+        turn(showFind);
       });
-      green.prepend(carton(12));
+      green.prepend(carton(12, greenUrl));
       green.setAttribute('aria-description', L('Calibre 12', '12 gauge'));
       const red = both ? button(s.red, () => {
         const price = gaugeMinutes(app.state!);
         stray();
         audio.play('deny');
-        showDrawer(price);
+        turn(() => showDrawer(price));
       }) : el('span', { class: 'till-rejected' });
-      red.prepend(carton(16));
+      red.prepend(carton(16, redUrl));
       if (both) red.setAttribute('aria-description', L('Calibre 16', '16 gauge'));
       else red.setAttribute('aria-hidden', 'true');
       const drawer = el('div', { class: 'salvage-choice' }, [red, green]);

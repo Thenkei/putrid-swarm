@@ -21,13 +21,14 @@ const DRAG_TRAVEL = 26;
 
 export interface RelaySwitch {
   readonly root: HTMLButtonElement;
-  /** The control the hand is wanted on: the switch pulses when it is its turn. */
+  /** The control the hand is wanted on: the lever lights up when it is its turn. */
   want(wanted: boolean): void;
   /** Thrown too early: up most of the way, and back down on its spring. */
   spring(): void;
   /** Thrown and held on OK: the lever seats and the lamp takes. */
   hold(): void;
-  tick(dt: number): void;
+  /** `guide` is the pulse, 0 to 1, that the control wanted next follows. */
+  tick(dt: number, guide: number): void;
 }
 
 /** `thrown` selects whether the lever springs back or holds. */
@@ -52,6 +53,7 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
   const ctx = canvas.getContext('2d');
   /** 0 down, 1 up on OK. */
   let lift = 0, lamp = 0, held = false, time = 0;
+  let wanted = false, lit = 0;
   let spring: { at: number; from: number; peak: number } | null = null;
   let seat: { at: number; from: number } | null = null;
   let drag: { pointerId: number; y: number } | null = null;
@@ -112,6 +114,19 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
     const tip = leverTip(lift);
     ctx.save();
     ctx.lineCap = 'round';
+    if (lit > 0) {
+      // Its turn: a light in the shape of the lever, and nothing else on the panel.
+      ctx.save();
+      ctx.shadowColor = `rgba(255,226,163,${lit})`;
+      ctx.strokeStyle = `rgba(255,226,163,${.6 * lit})`;
+      // One pass of shadow is too thin to be seen on the painted metal.
+      for (const [width, blur] of [[9, 26], [9, 26], [9, 16], [9, 16], [9, 8]] as const) {
+        ctx.lineWidth = width;
+        ctx.shadowBlur = blur * SCALE;
+        ctx.beginPath(); ctx.moveTo(PIVOT.x, PIVOT.y); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // A soft shadow down and to the right, the way the lamp on the bench throws the painted one.
     ctx.strokeStyle = 'rgba(10,12,8,.45)';
     ctx.lineWidth = 7.5;
@@ -174,21 +189,27 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
 
   return {
     root,
-    want(wanted) { root.dataset.want = String(wanted && !held); },
+    want(now) {
+      wanted = now && !held;
+      root.dataset.want = String(wanted);
+    },
     spring() {
       if (still) { lift = 0; paint(); return; }
       spring = { at: time, from: lift, peak: Math.max(lift, .66) };
     },
     hold() {
       held = true;
+      wanted = false;
       if (!still) seat = { at: time, from: lift };
       root.dataset.want = 'false';
       root.setAttribute('aria-checked', 'true');
       root.setAttribute('aria-disabled', 'true');
       if (still) { lift = 1; lamp = 1; paint(); }
     },
-    tick(dt) {
+    tick(dt, guide) {
       time += dt;
+      const light = wanted ? guide : 0, relit = light !== lit;
+      lit = light;
       if (spring) {
         const age = time - spring.at;
         const peak = spring.peak;
@@ -203,7 +224,7 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
         lamp = .28 * smoothstep(.11, .26, age) + .72 * smoothstep(.32, .67, age);
         if (age >= .67) seat = null;
         paint();
-      }
+      } else if (relit) paint();
     },
   };
 }

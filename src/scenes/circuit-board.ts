@@ -7,10 +7,20 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { pressed } from './hold';
-import type { SearchDesk } from './search-desk';
+import type { MissEnding, SearchDesk } from './search-desk';
 import { roomBackground } from './search-rooms';
 
 const ARROWS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 8 };
+
+/** The current of a test runs along the line at so many tiles a second, then jumps for a while where the line stops (seconds, tiles). */
+const TEST = { pace: 15, slowest: .34, jumps: .42, flicker: .045, reach: [.2, .46] } as const;
+/** Seven broken rays round a contact, never twice the same. */
+const jump = (): string => Array.from({ length: 7 }, (_, i) => {
+  const angle = (i + Math.random() * .8) / 7 * 2 * Math.PI, bend = angle + (Math.random() - .5) * .7;
+  const [near, far] = TEST.reach, long = near + (far - near) * Math.random();
+  const at = (a: number, r: number): string => `${(r * Math.cos(a)).toFixed(3)} ${(r * Math.sin(a)).toFixed(3)}`;
+  return `M${at(angle, .09)}L${at(bend, long * .55)}L${at(angle, long)}`;
+}).join('');
 
 /** Turn pieces one at a time or chalk a route from either end. Clockwise turns cost the same daylight. */
 export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, key: string): void {
@@ -67,6 +77,50 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     svg('circle', { r: .13 }), svg('path', { d: 'M-.05,-.05 L.05,.05 M.05,-.05 L-.05,.05' }),
   ]);
   const signal = layer('wire-signal', [pulse, fault]);
+  /** The current goes as far as the line does, `route`, and jumps at the bad contact, `at`: that is where it blows. */
+  const blows = (at: string, route = ''): MissEnding => {
+    const run = svg('polyline', { class: 'wire-run', points: route, pathLength: 1 });
+    const flash = svg('circle', { fill: 'url(#wire-flash)' }), rays = svg('path', { class: 'wire-rays' });
+    const spark = svg('g', { transform: `translate(${at})`, display: 'none' }, [
+      svg('radialGradient', { id: 'wire-flash' }, [['0', '#fffdf0', '1'], ['.3', '#ffe39a', '.85'], ['1', '#ff8a2a', '0']].map(([offset, color, opacity]) =>
+        svg('stop', { offset: offset!, 'stop-color': color!, 'stop-opacity': opacity! }))),
+      flash, rays,
+    ]);
+    const arrives = route ? Math.min(TEST.slowest, route.split(' ').length / TEST.pace) : 0;
+    signal.append(run, spark);
+    let since = 0, flicker = 0;
+    return {
+      after: dt => {
+        const was = since;
+        since += dt;
+        setSvg(run, { 'stroke-dashoffset': (.18 - 1.18 * Math.min(1, since / (arrives || 1))).toFixed(3), display: since < arrives ? 'inline' : 'none' });
+        const jumping = (since - arrives) / TEST.jumps;
+        if (jumping < 0) return;
+        if (was < arrives || !was) {
+          audio.play('fuse_pop', .75);
+          grid.classList.add('wire-blown');
+        }
+        const left = Math.max(0, 1 - jumping);
+        setSvg(spark, { display: left ? 'inline' : 'none' });
+        setSvg(flash, { r: (.3 + .5 * left).toFixed(3), opacity: (left * left).toFixed(3) });
+        if (since < flicker) return;
+        flicker = since + TEST.flicker;
+        setSvg(rays, { d: jump(), opacity: (.35 + .65 * left).toFixed(3) });
+      },
+      before: () => {
+        run.remove();
+        spark.remove();
+        grid.classList.remove('wire-blown');
+      },
+    };
+  };
+  /** How far the current gets: its route as points, and where it stops. */
+  const line = () => {
+    const contact = liveContact(board), { cells, end, port } = contact;
+    const x = end % side + (port === 8 ? 0 : port === 2 ? 1 : .5);
+    const y = Math.floor(end / side) + (port === 1 ? 0 : port === 4 ? 1 : .5);
+    return { ...contact, stops: `${x},${y}`, route: [`-.12,${board.inlet + .5}`, ...cells.map(center), `${x},${y}`].join(' ') };
+  };
   // The line is complete. These contacts are fixed to the actual path,
   // including when a player found a different way round the board.
   const checks = s.circuitCheck;
@@ -126,12 +180,9 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     selection(part);
   };
   const draw = (changes?: readonly number[]): void => {
-    const { cells, complete, end, port, blocked } = liveContact(board);
-    const x = end % side + (port === 8 ? 0 : port === 2 ? 1 : .5);
-    const y = Math.floor(end / side) + (port === 1 ? 0 : port === 4 ? 1 : .5);
-    const points = [`-.12,${board.inlet + .5}`, ...cells.map(center), `${x},${y}`];
-    setSvg(pulse, { points: points.join(' ') });
-    setSvg(fault, { transform: `translate(${x},${y})` });
+    const { cells, complete, end, blocked, stops, route } = line();
+    setSvg(pulse, { points: route });
+    setSvg(fault, { transform: `translate(${stops})` });
     grid.classList.toggle('complete', complete);
     grid.classList.toggle('grounded', !complete && blocked === null);
     const diagnostic = complete ? p.lit : blocked === null ? fmt(p.frame, { n: end + 1 })
@@ -197,13 +248,13 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
       const wrong = contacts.find((cell, i) => cell !== answer[i]);
       if (wrong === undefined) return desk.succeed();
       buttons[wrong]!.classList.add('missed-choice');
-      return desk.miss(fmt(checks[check.kind].miss, { n: check.steps ?? 0 }), grid, checks[check.kind].hint);
+      return desk.miss(fmt(checks[check.kind].miss, { n: check.steps ?? 0 }), grid, { ...blows(center(wrong)), advice: checks[check.kind].hint });
     }
-    const { blocked, end, complete, cells } = liveContact(board);
+    const { blocked, end, complete, cells, stops, route } = line();
     if (complete) return desk.succeed();
     const index = blocked ?? end;
     buttons[index]!.classList.add('missed-choice');
-    desk.miss(cells.length ? test.title : s.inletBlocked, grid);
+    desk.miss(cells.length ? test.title : s.inletBlocked, grid, blows(stops, route));
   });
   const clear = el('button', { class: 'salvage-piece', text: p.clear, onClick: () => cancelDraft() });
   const apply = el('button', { class: 'salvage-piece wire-fit', text: p.fit, onClick: () => {

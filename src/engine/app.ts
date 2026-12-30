@@ -8,7 +8,12 @@ import { shedInYard } from '../core/shed-time';
 import { audio, type Sfx } from './audio';
 import { el } from './dom';
 import { hearKey } from './keys';
+import { calmMotion } from './motion';
 import { Pace } from './pace';
+import { followHand } from './pointing';
+import { closeLeaving, closeSoftly, softenDialogs } from './shade';
+import { SteadyMessage } from './steady-message';
+import { dropCurtain, raiseCurtain } from './voice';
 
 export const STAGE_W = 1280;
 export const STAGE_H = 720;
@@ -17,6 +22,10 @@ const MAX_FRAME = 0.1;
 const PREPARE_LIMIT = 2.5;
 /** Frames a new scene draws in the dark: its first ones send their pictures to the graphics card. */
 const DARK_FRAMES = 2;
+/** The most of a fade one picture can stand for, in seconds: past that it would be a jump, not a fade. */
+const FADE_FRAME = 1 / 30;
+/** Seconds a picture takes to leave over the next one, inside one scene. */
+export const DISSOLVE = 0.38;
 
 export interface Pointer {
   x: number;
@@ -70,11 +79,14 @@ export class App {
   private campaign: GameState | null = null;
   get state(): GameState | null { return this.campaign; }
   set state(next: GameState | null) { this.campaign = next && this.recordDiscoveries(next); }
+  /** The campaign the picture on screen was drawn from. */
+  private pictured: GameState | null = null;
   time = 0;
 
   private scene: Scene | null = null;
   private readonly stage: HTMLElement;
   private readonly toastHost: HTMLElement;
+  private readonly messages: readonly SteadyMessage[];
   private readonly saves = new CampaignStorage();
   private readonly saveStatus = el('div', { class: 'save-status' });
   private scale = 1;
@@ -83,6 +95,8 @@ export class App {
   private last = 0;
   private fade = 0;
   private fadeTarget = 0;
+  /** What the stage showed before the last change of picture, and how much of its way out is left (0 to 1). */
+  private leaving: { readonly picture: HTMLCanvasElement; left: number } | null = null;
   private pendingScene: (() => Scene) | null = null;
   private cutPending = false;
   /** The next scene, built and being made ready while the screen is black. */
@@ -101,11 +115,17 @@ export class App {
     this.ui = document.getElementById('ui') as HTMLElement;
     this.stage = document.getElementById('stage') as HTMLElement;
     this.toastHost = document.getElementById('toast') as HTMLElement;
+    const subtitle = document.getElementById('subtitle') as HTMLElement;
+    this.messages = [
+      new SteadyMessage(this.toastHost, () => this.toastHost.hasChildNodes()),
+      new SteadyMessage(subtitle, () => subtitle.classList.contains('on')),
+    ];
     this.saveStatus.setAttribute('role', 'status');
     this.stage.append(this.saveStatus);
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
+    softenDialogs(() => this.pendingScene !== null && !this.cutPending);
 
     const toStage = (event: PointerEvent | WheelEvent): void => {
       // A mouse cursor stays on screen when the viewport changes. A touch ends with its gesture.
@@ -144,6 +164,7 @@ export class App {
         if (!this.pendingScene) this.scene?.onPointerMove?.(this.pointer);
       }
     };
+    followHand(event => this.restsAt(event));
     window.addEventListener('pointermove', (event) => {
       if (this.help) return;
       if (this.pinch) {
@@ -193,7 +214,18 @@ export class App {
       if (!this.pendingScene) this.scene?.onWheel?.(event.deltaY * unit, this.pointer);
       event.preventDefault();
     }, { passive: false });
-    this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    // The right button is the game's, over its windows as over the yard: the browser's menu only where words are written.
+    document.addEventListener('contextmenu', event => {
+      if (!(event.target instanceof Element && event.target.closest('input, textarea'))) event.preventDefault();
+    });
+    // Nor does a painting lift off the page, as a ghost under the hand that drags across it.
+    document.addEventListener('dragstart', event => event.preventDefault());
+    // A key held down presses a button once. The browser presses again at each repeat, and by then the focus may be on the
+    // first button of the next page: Enter held a little long answered it unread, or opened and shut the pause in turn.
+    window.addEventListener('keydown', event => {
+      if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      if (event.target instanceof Element && event.target.matches('button, summary, a')) event.preventDefault();
+    }, true);
     window.addEventListener('keydown', (event) => {
       if (this.pendingScene) return;
       audio.unlock();
@@ -205,6 +237,7 @@ export class App {
     window.addEventListener('keyup', (event) => this.scene?.onKeyUp?.(event.code, event));
     const blur = () => {
       this.closeHelp();
+      closeLeaving();
       this.clientPointer = null;
       this.cancelPointer();
       this.scene?.onBlur?.();
@@ -245,12 +278,15 @@ export class App {
   }
 
   private closeHelp(): void {
-    if (!this.help) return;
-    this.help.close();
-    this.help.remove();
+    const sheet = this.help;
+    if (!sheet) return;
     this.help = null;
     this.scene?.onHelpClose?.();
-    this.refreshPointer();
+    // While the sheet is still there, nothing lies under the cursor.
+    closeSoftly(sheet, () => {
+      sheet.remove();
+      this.refreshPointer();
+    });
   }
 
   private cancelPointer(): void {
@@ -279,8 +315,14 @@ export class App {
     this.cancelPointer();
     this.scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
     this.stage.style.setProperty('--stage-scale', String(this.scale));
+    // On the page itself: most windows are laid beside the stage, not in it (styles.css, `--magnify`). An older browser
+    // that cannot tell how much a node is zoomed (`magnified`, dom.ts) keeps them at their size: drags in them would stray.
+    const page = document.documentElement;
+    page.style.setProperty('--magnify', String('currentCSSZoom' in page ? Math.max(1, this.scale) : 1));
     this.stage.style.transform = `translate(-50%, -50%) scale(${this.scale})`;
     this.setDensity();
+    // No frame is drawn while the help is open: what was just emptied would stay black behind it.
+    if (this.help) this.paint(0);
     this.refreshPointer();
   }
 
@@ -299,6 +341,11 @@ export class App {
     return this.pace.quality.side;
   }
 
+  /** Whether the mouse has not moved since it was last heard: what it enters or leaves then has slid under it. */
+  restsAt({ clientX, clientY }: PointerEvent): boolean {
+    return this.clientPointer?.x === clientX && this.clientPointer.y === clientY;
+  }
+
   /** Re-evaluate the stationary cursor after a stage resize or a covering panel closes. */
   refreshPointer(): void {
     if (!this.clientPointer) return;
@@ -312,6 +359,27 @@ export class App {
     return this.dpr;
   }
 
+  /** A copy of what the stage shows inside `area` at this instant, as sharp as it is drawn there. */
+  picture({ x, y, w, h }: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): HTMLCanvasElement | null {
+    const copy = document.createElement('canvas');
+    copy.width = Math.round(w * this.dpr);
+    copy.height = Math.round(h * this.dpr);
+    const ctx = copy.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(this.canvas, x * this.dpr, y * this.dpr, w * this.dpr, h * this.dpr, 0, 0, copy.width, copy.height);
+    return copy;
+  }
+
+  /**
+   * For a scene about to show another place: what is on the stage now leaves over it, instead of giving way to it in one
+   * frame. Between two scenes the black does that (`go`).
+   */
+  dissolve(): void {
+    if (calmMotion()) return;
+    const picture = this.picture({ x: 0, y: 0, w: STAGE_W, h: STAGE_H });
+    this.leaving = picture && { picture, left: 1 };
+  }
+
   start(scene: Scene): void {
     this.swap(scene);
     this.last = performance.now();
@@ -322,7 +390,6 @@ export class App {
       this.tick(Math.max(0, Math.min(MAX_FRAME, gap / 1000)));
       if (this.help || this.arriving) return void requestAnimationFrame(frame);
       this.pace.frame(gap, performance.now() - started);
-      this.setDensity();
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -346,6 +413,7 @@ export class App {
     if (this.replayOrigin) this.replayOrigin.exit.hidden = true;
     this.cutPending = transition === 'cut';
     this.fadeTarget = this.cutPending ? 0 : 1;
+    if (!this.cutPending) dropCurtain();
   }
 
   private swap(scene: Scene): void {
@@ -355,12 +423,16 @@ export class App {
     this.ui.replaceChildren();
     this.ui.inert = false;
     this.pointer.down = false;
+    this.leaving = null;
     this.clearToast();
     this.scene = scene;
     this.pace.enter(scene.constructor);
     this.setDensity();
     if (this.replayOrigin) this.replayOrigin.exit.hidden = false;
     scene.enter?.();
+    this.pictured = this.campaign;
+    // A scene that asks for the next one as it enters is never seen: the words go on waiting.
+    if (!this.pendingScene) raiseCurtain();
   }
 
   /** Builds the scene that was asked for, once the screen is black. */
@@ -378,6 +450,7 @@ export class App {
       this.pendingScene = null;
       this.cutPending = false;
       this.fadeTarget = 0;
+      raiseCurtain();
       throw error;
     }
   }
@@ -389,7 +462,8 @@ export class App {
     try {
       if (this.darkFrames > 0) this.darkFrames--;
       else if (this.fade !== this.fadeTarget) {
-        const step = dt / 0.22;
+        // Opening something heavy can make for one long picture. The fade is seen through all the same.
+        const step = Math.min(dt, FADE_FRAME) / 0.22;
         this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + step) : Math.max(this.fadeTarget, this.fade - step);
       }
       // A scene may request its successor during enter(), while the screen is already black.
@@ -407,24 +481,64 @@ export class App {
         this.last = performance.now();
       }
       this.scene?.update(dt);
-      const ctx = this.ctx;
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.clearRect(0, 0, STAGE_W, STAGE_H);
-      this.scene?.render(ctx);
-      if (this.fade > 0) {
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.globalAlpha = this.fade;
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-        ctx.globalAlpha = 1;
-      }
+      // The quality settled after the last frame. Here only: emptied after the drawing the canvas would be shown black,
+      // and before the update it would be copied so by a scene that dissolves.
+      this.setDensity();
+      this.paint(dt);
       this.ui.style.opacity = String(1 - this.fade);
+      for (const message of this.messages) message.keep(this.time);
     } catch (error) {
       // A scene bug must be loud in the console but must not freeze the loop silently.
       console.error('[app] frame failed', error);
     }
+  }
+
+  /** The stage as it stands: its scene, the picture still leaving over it, and how dark it is. */
+  private paint(dt: number): void {
+    const { ctx } = this;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+    if (this.scene) this.draw(this.scene);
+    if (this.leaving) this.drawLeaving(this.leaving, dt);
+    if (this.fade > 0) {
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.globalAlpha = this.fade;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /**
+   * A scene writes the next moment of the run, then leaves. What goes dark is still the picture that was on screen:
+   * the light of that hour, the things that lay there. (Nothing writes the run while it draws.)
+   */
+  private draw(scene: Scene): void {
+    const campaign = this.campaign;
+    if (this.pendingScene && this.fadeTarget === 1) this.campaign = this.pictured;
+    else this.pictured = campaign;
+    try {
+      scene.render(this.ctx);
+    } finally {
+      this.campaign = campaign;
+    }
+  }
+
+  private drawLeaving(leaving: { readonly picture: HTMLCanvasElement; left: number }, dt: number): void {
+    leaving.left -= Math.min(dt, FADE_FRAME) / DISSOLVE;
+    if (leaving.left <= 0) {
+      this.leaving = null;
+      return;
+    }
+    const { ctx } = this;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    // Slow to go at first, slow to be gone: a straight line reads as a flicker of the light.
+    ctx.globalAlpha = leaving.left ** 2 * (3 - 2 * leaving.left);
+    ctx.drawImage(leaving.picture, 0, 0, STAGE_W, STAGE_H);
+    ctx.globalAlpha = 1;
   }
 
   private blackout(): void {
@@ -440,6 +554,11 @@ export class App {
 
   clearToast(): void {
     this.toastHost.replaceChildren();
+  }
+
+  /** Whether a note is up. */
+  get noted(): boolean {
+    return this.toastHost.hasChildNodes();
   }
 
   toast(message: string, kind: 'info' | 'error' | 'good' = 'info'): void {

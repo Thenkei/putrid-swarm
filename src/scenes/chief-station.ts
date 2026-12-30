@@ -7,7 +7,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
-import { ambient } from './lived-scene';
+import { ambient, leaveScene } from './lived-scene';
 import './chief-station.css';
 
 type Pose = 'welcome' | 'reflection' | 'glare' | 'watch' | 'snap' | 'door';
@@ -219,5 +219,11 @@ export class ChiefStation {
     if (this.pose === 'door') audio.fadeOut('whistle', .04);
   }
 
-  close(): void { this.pause(); this.root.remove(); }
+  close(then?: () => void): void {
+    this.pause();
+    leaveScene(this.root, () => {
+      this.root.remove();
+      then?.();
+    });
+  }
 }

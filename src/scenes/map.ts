@@ -23,12 +23,13 @@ import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { outingNotes, reachableNotes, villageLine } from './outing-notes';
 import { openingDate, villageAccess } from './village-access';
+import { warmSigns } from '../render/village-signs';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
 import { singleSearchPlan } from './stash';
 import { visitPlanner } from './visit-planner';
-import { arrangeMap, mapCover, routePreview, villageFrame } from './map-desktop';
+import { arrangeMap, mapCover, routePreview, tagInHand, villageFrame } from './map-desktop';
 import { firstHudCue } from './hud-cues';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
@@ -78,8 +79,8 @@ export class MapScene implements Scene {
     return this.app.state;
   }
 
-  prepare(): Promise<void> {
-    return warmArt([MAP_PLATE]);
+  async prepare(): Promise<void> {
+    await Promise.all([warmArt([MAP_PLATE, 'map_fronts']), warmSigns()]);
   }
 
   enter(): void {
@@ -190,6 +191,7 @@ export class MapScene implements Scene {
     const doors = el('div', { class: 'map-pins' }, [...pins, home]);
     this.root.replaceChildren(doors, this.plan);
     this.stopFitting = arrangeMap(this.root, state, doors);
+    this.fitLeads();
   }
 
   private select(id: LocationId | null): void {
@@ -198,6 +200,7 @@ export class MapScene implements Scene {
     else audio.play('click');
     this.selected = id;
     this.pickedAt = this.time;
+    const settle = id && this.pins.get(id) ? tagInHand(this.pins.get(id)!) : null;
     for (const [place, pin] of this.pins) {
       pin.classList.toggle('sel', place === id);
       pin.setAttribute('aria-pressed', String(place === id));
@@ -205,6 +208,20 @@ export class MapScene implements Scene {
     const card = this.card();
     this.plan.replaceWith(card);
     this.plan = card;
+    this.fitLeads();
+    settle?.();
+  }
+
+  /** Leads too many for the card close up. What is still under its foot fades there, as on the report at dawn. */
+  private fitLeads(): void {
+    const details = this.plan.querySelector<HTMLElement>('.map-details');
+    if (!details) return;
+    if (details.scrollHeight > details.clientHeight + 1) this.plan.classList.add('tight');
+    const fadeUnread = () => { details.classList.toggle('scrolls', details.scrollTop + details.clientHeight < details.scrollHeight - 2); };
+    details.addEventListener('scroll', fadeUnread, { passive: true });
+    // One search more or less makes the card longer or shorter under the hand.
+    details.addEventListener('click', fadeUnread);
+    fadeUnread();
   }
 
   private card(): HTMLElement {
@@ -313,7 +330,7 @@ export class MapScene implements Scene {
       // with the same damage as the departure shown from the original yard.
       this.app.state = pending;
       this.app.save();
-      this.travel(id, departure, (windscreen, seamless) => goOutbound(this.app, windscreen, seamless),
+      this.travel(id, departure, seamless => goOutbound(this.app, seamless),
         undefined, pending.outbound.stop);
       return;
     }
@@ -329,7 +346,7 @@ export class MapScene implements Scene {
     this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting), departure.hoursLeft - LOCATIONS[id].travelHours);
   }
 
-  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void, arrival?: number, approach?: Approach): void {
+  private travel(id: LocationId, departure: GameState, next: (seamless?: boolean) => void, arrival?: number, approach?: Approach): void {
     const s = S();
     goTravel(this.app, {
       // The village illustration in the rotation depends on the destination.

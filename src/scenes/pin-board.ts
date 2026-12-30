@@ -31,6 +31,11 @@ const OUTSIDE: Point = { x: 494, y: 112 };
 const MOUTH: Point = { x: 346, y: 151 };
 /** Tape wound round the long arm of the pick travels twice as far as the hidden tip. */
 const WRAP = { x: 416, travel: TRAVEL * 2 } as const;
+/**
+ * The wire breaks under the pin: how long the pin stays up before its spring drives it down (seconds), what the end left
+ * in the lock measures, and where the arm comes to rest once it has done quivering.
+ */
+const BREAK = { holds: .1, drops: .09, hook: 30, rest: { wrap: 126, x: MOUTH.x - 12, y: MOUTH.y - 8 } } as const;
 /** The barrel shuts on a pin again and again: how often it shivers, and for how long. Whoever watches knows which one. */
 const SHIVER = { every: 2.2, seconds: 0.45 } as const;
 
@@ -177,18 +182,22 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   let last = shape.pins - 1;
   let open = 0;
   let opened = false;
-  let snapped = false;
+  /** Seconds since the wire broke, or null while it holds. */
+  let broke: number | null = null;
+  /** How high the tape stood on the last frame drawn before that. */
+  let wrapped: number = OUTSIDE.y;
   /** The hook can rock a loose pin through a short stroke without lifting its neighbour. */
   const give = (pin: number) => pin === probe && lock.contact(pin) === 'loose' ? Math.min(9, (1 - ups[pin]!) * TRAVEL) : 0;
   let tip: Point = { x: columns[last]!.x, y: TIP + 5 };
   const strand = (lines: readonly SVGElement[], d: string): void => { for (const line of lines) setSvg(line, { d }); };
   const draw = (): void => {
+    const sunk = broke === null ? 0 : Math.min(1, Math.max(0, broke - BREAK.holds) / BREAK.drops);
     columns.forEach((column, pin) => {
-      const height = lock.heights[pin]!;
+      const height = lock.heights[pin]! * (pin === last ? 1 - sunk : 1);
       const into = sinceShut % SHIVER.every;
       const shivers = probe === null && pin === lock.pinched && lock.pushing !== pin && into < SHIVER.seconds;
       const lift = give(pin);
-      column.draw(ups[pin]! + lift / TRAVEL, EDGE + (lock.cuts[pin]! - height) * TRAVEL - lift, shivers && !still ? 1.6 * (1 - into / SHIVER.seconds) * Math.sin(time * 85) : 0);
+      column.draw((broke !== null && pin === last ? height : ups[pin]!) + lift / TRAVEL, EDGE + (lock.cuts[pin]! - height) * TRAVEL - lift, shivers && !still ? 1.6 * (1 - into / SHIVER.seconds) * Math.sin(time * 85) : 0);
       column.root.classList.toggle('pin-feeling', pin === probe);
       column.root.classList.toggle('pin-caught', pin === probe && pin === lock.pinched);
       column.root.classList.toggle('pin-shivers', shivers);
@@ -196,21 +205,28 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
       column.root.classList.toggle('pin-pressed', pin === lock.pushing);
       column.root.classList.toggle('pin-level', height >= lock.cuts[pin]! && (pin === lock.pinched || lock.holds(pin)));
     });
-    const { x, y } = tip;
+    const { x } = tip, y = tip.y + sunk * ups[last]! * TRAVEL;
     const hook = `L${(x + 13).toFixed(1)} ${(y + 5).toFixed(1)}Q${(x + 2).toFixed(1)} ${(y + 7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
     // The chalk on the bench and the wrap stay visible even when a thumb covers the cut.
     const binding = lock.pushing === lock.pinched;
     const gap = lock.cuts[last]! - lock.heights[last]!;
-    const wrap = binding ? EDGE + gap * WRAP.travel : OUTSIDE.y;
+    const recoil = broke === null ? 0 : 1 - Math.exp(-15 * broke), quiver = broke === null ? 0 : 12 * Math.exp(-5 * broke) * Math.sin(44 * broke);
+    const wrap = broke !== null ? wrapped + (BREAK.rest.wrap - wrapped) * recoil + quiver * .4 : binding ? EDGE + gap * WRAP.travel : OUTSIDE.y;
     setSvg(witness, { display: binding ? 'inline' : 'none' });
     tape.classList.toggle('pin-aligned', binding && gap <= 0);
     tape.classList.toggle('pin-braced', braced);
-    tape.classList.toggle('pin-idle', !sweep && probe === null && lock.pushing === null && !opened);
-    setSvg(tape, { display: snapped ? 'none' : 'inline', transform: move({ x: WRAP.x, y: wrap }) });
-    if (snapped) {
-      strand(broken, `M${(x + 30).toFixed(1)} ${(y + 9).toFixed(1)}${hook}`);
-      strand(wire, `M${OUTSIDE.x} ${OUTSIDE.y}Q${MOUTH.x + 40} ${MOUTH.y - 6} ${MOUTH.x - 12} ${MOUTH.y - 8}`);
-    } else strand(wire, `M${OUTSIDE.x} ${wrap - 7}L${WRAP.x} ${wrap}C${WRAP.x - 32} ${wrap} ${MOUTH.x + 36} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
+    tape.classList.toggle('pin-idle', !sweep && probe === null && lock.pushing === null && !opened && broke === null);
+    setSvg(tape, { transform: move({ x: WRAP.x, y: wrap }) });
+    const mouth = MOUTH.y + (BREAK.rest.y - MOUTH.y) * recoil + quiver * .6;
+    const arm = `M${OUTSIDE.x} ${(wrap - 7).toFixed(1)}L${WRAP.x} ${wrap.toFixed(1)}C${WRAP.x - 32} ${wrap.toFixed(1)} ${MOUTH.x + 36} ${mouth.toFixed(1)} ${MOUTH.x} ${mouth.toFixed(1)}`;
+    if (broke === null) {
+      wrapped = wrap;
+      strand(wire, arm + hook);
+    } else {
+      const from = { x: x + BREAK.hook + 10, y: y + 10 };
+      strand(broken, `M${(x + BREAK.hook).toFixed(1)} ${(y + 9).toFixed(1)}${hook}`);
+      strand(wire, `${arm}L${(from.x + (BREAK.rest.x - from.x) * recoil).toFixed(1)} ${(from.y + (BREAK.rest.y - from.y) * recoil + quiver).toFixed(1)}`);
+    }
     // The lock lies on its side: open, the shackle springs out to the left.
     setSvg(shackle, { transform: move({ x: -15 * Math.min(1, open * 1.6), y: 0 }) });
   };
@@ -294,7 +310,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     if (lock.pushing !== null) return;
     const { x } = pointIn(picture, event);
     if (x >= MOUTH.x) {
-      if (opened || snapped) return;
+      if (opened || broke !== null) return;
       sweep = { id: event.pointerId, y: event.clientY };
       probe = null;
       tell();
@@ -343,7 +359,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     sinceShut += dt;
     if (opened) open = Math.min(1, open + dt / 0.3);
     lock.heights.forEach((height, pin) => { ups[pin] = lock.holds(pin) ? Math.max(0, ups[pin]! - dt * 5) : height; });
-    const target = { x: columns[last]!.x, y: TIP - ups[last]! * TRAVEL - give(last) + (probe !== null || lock.pushing === last || snapped ? 1 : 6) };
+    const target = { x: columns[last]!.x, y: TIP - ups[last]! * TRAVEL - give(last) + (probe !== null || lock.pushing === last || broke !== null ? 1 : 6) };
     const near = still || dt === 0 ? 1 : 1 - Math.exp(-dt * 26);
     tip = { x: tip.x + (target.x - tip.x) * near, y: tip.y + (target.y - tip.y) * near };
     for (const event of events) {
@@ -352,11 +368,21 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
         tell();
       } else if (event === 'top') audio.play('relay_spring', 0.35, 1.2);
       else if (event === 'snapped') {
-        snapped = true;
+        // Turned down, the arm is already where it comes to rest.
+        broke = still ? 9 : 0;
         showHeld(buttons[last]!, false);
+        // « Lâchez ! » has nothing left to say.
+        tell();
         draw();
         audio.play('chain_snap', 0.6, 1.3);
-        return desk.miss(fmt(s.snapped, { n: last + 1 }), bench);
+        return desk.miss(fmt(s.snapped, { n: last + 1 }), bench, {
+          after: dt => {
+            if (broke! < BREAK.holds && broke! + dt >= BREAK.holds) audio.play('relay_spring', 0.4, 1.1);
+            broke! += dt;
+            draw();
+          },
+          before: () => { broke = 0; draw(); },
+        });
       }
     }
     draw();

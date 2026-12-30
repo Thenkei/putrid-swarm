@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { ART } from './art-manifest.mjs';
+import { committeeBoard } from './committee-board.mjs';
 import { buildMowerGait } from './mower-gait.mjs';
 import { buildMobGaits } from './mob-gaits.mjs';
 
@@ -33,6 +34,8 @@ const only = onlyIndex >= 0 ? args[onlyIndex + 1].split(',') : null;
 for (const dir of ['plates', 'sprites', 'textures']) mkdirSync(join(OUT_DIR, dir), { recursive: true });
 
 const manifest = existsSync(MANIFEST_PATH) ? JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) : {};
+// Paintings mended before they are cut. What is under art/raw stays as it was painted.
+const MENDED = { por_group: committeeBoard };
 // Keep the source paintings available to the artists and wagon baker.
 const wagonSources = new Set([
   'obj_car_front', 'obj_car_back', 'car_driver', 'car_turn_road', 'car_boarding', 'car_boarding_one_arm',
@@ -43,9 +46,10 @@ const wagonSources = new Set([
 const KEY_LOW = 46; // below: fully opaque
 const KEY_HIGH = 120; // above: fully transparent
 const ALPHA_SOLID = 40; // alpha considered "something is here" for cutting/trimming
+const RIM = 3; // how far from the background a violet cast is looked for (entries with `rim`)
 
 /** Returns { data: RGBA Buffer, width, height } with magenta removed and spill suppressed. */
-async function keyed(file) {
+async function keyed(file, rim = false) {
   const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const out = Buffer.from(data);
   for (let i = 0; i < out.length; i += 4) {
@@ -62,7 +66,32 @@ async function keyed(file) {
     out[i] = Math.max(0, Math.round(r - spill));
     out[i + 2] = Math.max(0, Math.round(b - spill));
   }
+  if (rim) holdRim(out, info.width, info.height);
   return { data: out, width: info.width, height: info.height };
+}
+
+/**
+ * The last pixels before the background, and hair as thin as they are, keep a violet cast the key leaves alone (and here
+ * and there the green the painter answered it with): on that rim they go back to a warm grey as light as they were, so
+ * that no edge glows on a dark wall.
+ */
+function holdRim(rgba, width, height) {
+  const open = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (rgba[(y * width + x) * 4 + 3] > 249) continue;
+    for (let v = Math.max(0, y - RIM); v <= Math.min(height - 1, y + RIM); v++) {
+      open.fill(1, v * width + Math.max(0, x - RIM), v * width + Math.min(width - 1, x + RIM) + 1);
+    }
+  }
+  for (let i = 0; i < rgba.length; i += 4) {
+    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+    if (!open[i / 4]) continue;
+    if (g > Math.max(r, b)) rgba[i + 1] = Math.max(r, b);
+    if (Math.min(r, b) <= g) continue;
+    const warm = Math.max(0, r - b) / 2;
+    rgba[i] = Math.round(g + warm);
+    rgba[i + 2] = Math.round(Math.max(0, g - warm));
+  }
 }
 
 function occupancy(img, axis, x0 = 0, y0 = 0, x1 = img.width, y1 = img.height) {
@@ -335,7 +364,7 @@ async function processSprite(entry, source) {
 }
 
 async function processSplit(entry, source) {
-  const img = await keyed(source);
+  const img = await keyed(await MENDED[entry.id]?.(source) ?? source, entry.rim);
   const { cols, rows, names } = entry;
   // State sheets must keep their relative position between states, so they share one crop box.
   const aligned = entry.id.startsWith('dev_');

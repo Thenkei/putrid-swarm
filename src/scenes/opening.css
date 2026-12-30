@@ -176,10 +176,10 @@
   height: fit-content;
   max-height: calc(100% - 110px);
   overflow-y: auto;
-  padding: clamp(12px, 3vmin, 24px);
+  padding: clamp(12px, 3 * var(--vmin), 24px);
   color: #fae9c9;
   border-block: 2px solid #b18349;
-  font: clamp(17px, 4.5vmin, 25px)/1.44 var(--slab-font);
+  font: clamp(17px, 4.5 * var(--vmin), 25px)/1.44 var(--slab-font);
   user-select: text;
 }
 [data-opening] .intro-page { inset: 0 auto auto 0; }

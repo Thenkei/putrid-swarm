@@ -4,13 +4,23 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { SEARCH_HOURS } from '../src/core/data/locations.ts';
 import { streetNoise } from '../src/core/street-noise.ts';
-import { recordAisle, recordThrow } from '../src/core/record-throw.ts';
+import { recordAisle, recordThrow, TILES } from '../src/core/record-throw.ts';
 import { launch } from './browser.mjs';
 import { aimRecord } from './route-hands.mjs';
 import { minutes, searchTour } from './search-tour.mjs';
 
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
 if (shots) await mkdir(shots, { recursive: true });
+
+/** What a miss leaves in the aisle: how much of it is painted, what is still in the air, and how high the glass lies. */
+const remains = page => page.locator('.record-aisle').evaluate(aisle => ({
+  flying: !!aisle.querySelector('.record-burst image[href*="flour"]'),
+  drawn: aisle.querySelectorAll(':is(.record-burst, .record-spill, .record-crack) :is(circle, ellipse, path, polygon)').length,
+  spill: Number(aisle.querySelector('.record-spill')?.getAttribute('opacity') ?? 0),
+  panes: aisle.querySelectorAll('.record-crack image').length,
+  glass: [...aisle.querySelectorAll('.record-burst > g')].map(piece => Math.round(piece.transform.baseVal[0].matrix.f)),
+}));
+const FLOUR_LEFT = { flying: false, drawn: 0, spill: 1, panes: 0, glass: [] };
 
 async function desktop({ page, open, resume, read, status, collected, shot }) {
   const visit = await open('grocery', 'records', { day: 6 });
@@ -134,7 +144,27 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   assert.equal(await pane.getAttribute('data-step'), '3');
   assert.equal(await page.locator('.search-window.knock').count(), 0);
   assert.deepEqual(await read(), atRelease.save);
+  const { panes, glass, drawn } = await remains(page);
+  assert.ok(panes > 1 && !drawn, 'the door is split pane by pane, with nothing drawn over the painting');
+  assert.ok(glass.length && glass.every(y => y > TILES), 'every piece has come down on the tiles: ' + glass);
+  await shot('window-inspect');
   console.log('Glass is paid on release, heard on impact and quiet on inspection.');
+
+  // The puff of flour rolls up out of the sacks, and is on the tiles by the time the gesture is looked at again.
+  await open('grocery', 'records', { day: 2 });
+  await page.locator('[data-cover="0"]').click();
+  await aimRecord(page, 'flour');
+  await page.locator('.record-release').click();
+  // Read in the frame that shows it: it is gone in less than a second.
+  const burst = await page.waitForFunction(() => {
+    const cloud = document.querySelector('.record-aisle[data-hit=flour] .record-burst');
+    return cloud && { painted: cloud.querySelectorAll('image').length, drawn: cloud.querySelectorAll('circle, ellipse, path, polygon').length };
+  });
+  assert.deepEqual(await burst.jsonValue(), { painted: 1, drawn: 0 });
+  await page.locator('.review-inspect').click();
+  assert.deepEqual(await remains(page), FLOUR_LEFT);
+  await shot('flour-inspect');
+  console.log('The flour bursts out of its sack and comes down on the tiles.');
 }
 
 async function phone({ page, open, resume, read, collected, shot }) {
@@ -171,6 +201,14 @@ async function phone({ page, open, resume, read, collected, shot }) {
   assert.equal(await scene.getAttribute('data-landing'), 'rim');
   await page.locator('.record-take').tap();
   assert.equal(await collected(visit, 'grocery', 'records'), minutes(SEARCH_HOURS));
+  // With no animations, only what the flour leaves is seen.
+  await open('grocery', 'records', { day: 2 });
+  await page.locator('[data-cover="0"]').tap();
+  await aimRecord(page, 'flour', true);
+  await page.locator('.record-release').tap();
+  await page.locator('.review-inspect').tap();
+  await page.locator('.record-aisle[data-hit=flour]').waitFor();
+  assert.deepEqual(await remains(page), FLOUR_LEFT);
   console.log('Records: on a small phone the early guide is complete and a noisy rim strike survives reload.');
 }
 

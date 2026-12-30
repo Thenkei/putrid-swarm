@@ -162,6 +162,16 @@
 @media (orientation: landscape) and (max-height: 340px) {
   .board-circuit .wire-actions { margin-top: 4px; }
 }
+/* A test that fails: the current runs to where the line stops, and jumps there (`blows` in circuit-board.ts). */
+.wire-signal .wire-run {
+  stroke: #fffbe6; stroke-width: .1; stroke-dasharray: .18 2; animation: none;
+  /* Lengths are in tiles in here. */
+  filter: drop-shadow(0 0 .04px #ffb347) drop-shadow(0 0 .1px #ff8e27);
+}
+.wire-rays { fill: none; stroke: #fbfeff; stroke-width: .035; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 .03px #8fd0ff) drop-shadow(0 0 .07px #5aa9ff); }
+/* The fuse has gone: the whole panel goes dark. */
+.wire-grid.wire-blown button { filter: brightness(.6); transition: filter .35s ease-out; }
+.wire-blown .wire-signal > polyline:first-child { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .wire-stop[transform] { animation: wire-stop .15s ease-out; }
   .wire-signal polyline { animation: wire-current .85s linear infinite; }

@@ -32,13 +32,13 @@
   background:linear-gradient(175deg,#e8cc8dec,#c0a986b8); rotate:-10deg; box-shadow:0 1px 1px #35100054;
   clip-path:polygon(2% 0,100% 0,95% 35%,100% 40%,97% 85%,100% 100%,0 100%,3% 60%,0 15%);
 }
-.window-print:is(:focus-visible,:hover) { filter:drop-shadow(0 0 5px #ffe4a3) brightness(1.1); }
+:root:not([data-keys-lead]) .window-print:hover, [data-keys-lead] .window-print:focus-visible { filter:drop-shadow(0 0 5px #ffe4a3) brightness(1.1); }
 .is-close .window-print { pointer-events:none; }
 .window-progress img { height:39px; rotate:-6deg; }
 .window-lost { color:#e7ad87; }
 @media (orientation:portrait) {
-  .study-room.room-work { --work-h:min(41dvh,91.7vw); }
-  .study-room.room-work.lived-close { --work-h:min(38dvh,91.7vw); }
+  .study-room.room-work { --work-h:min(41 * var(--vh),91.7 * var(--vw)); }
+  .study-room.room-work.lived-close { --work-h:min(38 * var(--vh),91.7 * var(--vw)); }
   .study-room .lived-picture { mask-image:none; }
 }
 @media (max-width:570px) {
@@ -47,7 +47,7 @@
   .window-progress .window-lost { grid-column:2/4; font-size:14px; }
 }
 @media (orientation:portrait) and (max-height:680px) {
-  .study-room.room-work.lived-close { --work-h:32dvh; }
+  .study-room.room-work.lived-close { --work-h:calc(32 * var(--vh)); }
 }
 @media (orientation:landscape) and (max-height:520px) {
   .room-work.study-room { grid-template-columns:minmax(0,43fr) minmax(0,57fr); }
@@ -57,7 +57,7 @@
 /* The photograph and what Hugo sees today. Sill crop is entirely inside
    the study's daytime framing. Zoom stays centred on the two ashtrays. */
 .print-compare {
-  width:min(100vw,1020px); height:min(100dvh,625px); max-width:none; max-height:none;
+  width:min(100 * var(--vw),1020px); height:min(100 * var(--vh),625px); max-width:none; max-height:none;
   margin:auto; padding:0; background:#16120f; color:#f3e8ca; overflow:hidden; pointer-events:auto;
   border:1px solid #886d4d; font:18px/1.2 var(--hud-font);
 }
@@ -106,7 +106,7 @@
   .print-caption { font-size:16px; gap:10px; }
 }
 @media (orientation:portrait) {
-  .print-compare { height:min(100dvh,1060px); max-width:585px; }
+  .print-compare { height:min(100 * var(--vh),1060px); max-width:585px; }
   .print-pair { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
   .print-pair figure { width:min(100%,50cqh - 52px); }
 }

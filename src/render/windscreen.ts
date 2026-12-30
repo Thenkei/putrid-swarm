@@ -2,6 +2,8 @@ import { sprite } from '../engine/assets';
 import { drawPlate } from '../scenes/common';
 import { smoothstep } from './noise';
 
+export const WINDSCREEN_ART = ['plate_drive_cabin', 'finale_hands_a', 'finale_hands_b', 'finale_hands_c'] as const;
+
 // Reflected in the windshield, then right up against it. The scene and its recap share the last frame.
 export function drawWindscreen(ctx: CanvasRenderingContext2D, progress: number): void {
   drawPlate(ctx, 'plate_drive_cabin');

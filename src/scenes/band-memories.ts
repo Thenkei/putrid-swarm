@@ -5,6 +5,8 @@ import { audio } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
+import { calmMotion } from '../engine/motion';
+import { closeSoftly } from '../engine/shade';
 import type { PlaceThings } from './place-things';
 import { firstHudCue } from './hud-cues';
 import desk from '../assets/band-desk.webp';
@@ -23,11 +25,30 @@ export function print(index: number, caption: string) {
   return el('figure', { class: 'band-print' }, [printImage(index), el('figcaption', { text: caption })]);
 }
 
+/** Before the photograph turns over by itself: the time to see who is on it (milliseconds). */
+const LOOKED_AT = 1100;
+
+/** A photograph held in the hand: its picture, then what somebody wrote on its back. A press turns it over again. */
+function printInHand(index: number, written: string, gesture: string) {
+  const still = calmMotion();
+  const photo = el('figure', { class: 'band-print band-in-hand', data: { side: still ? 'back' : 'front' } });
+  const turnOver = () => {
+    window.clearTimeout(byItself);
+    audio.play('letter_fold', .5);
+    photo.dataset.side = photo.dataset.side === 'back' ? 'front' : 'back';
+  };
+  const turn = el('button', { class: 'band-turn', onClick: turnOver });
+  turn.setAttribute('aria-label', gesture);
+  photo.append(el('div', { class: 'band-leaf' }, [el('div', {}, [printImage(index)]), el('div', {}, [el('p', { text: written })])]), turn);
+  const byItself = still ? undefined : window.setTimeout(() => { if (photo.isConnected) turnOver(); }, LOOKED_AT);
+  return photo;
+}
+
 export function bandDialog(app: App, title: string, done: () => void) {
   const dialog = el('dialog', { class: 'band-room' });
   const body = el('div', { class: 'band-body' });
   const leave = el('button', { class: 'band-exit', text: L('‹ Retour', '‹ Back') });
-  leave.onclick = () => dialog.close();
+  leave.onclick = () => closeSoftly(dialog);
   dialog.setAttribute('aria-label', title);
   dialog.append(el('header', {}, [leave, el('h2', { text: title })]), body);
   dialog.addEventListener('keydown', e => e.stopPropagation());
@@ -177,10 +198,14 @@ function phoneDialog(app: App, title: string, done: () => void) {
 
 export function cookCall(app: App) {
   const { dialog, body } = phoneDialog(app, L('La cuisine d’en face', 'The kitchen across the street'), () => {});
-  playCall(app, body, 'thanks', () => dialog.close());
+  playCall(app, body, 'thanks', () => closeSoftly(dialog));
 }
 
 function deskScene(app: App, done: () => void) {
+  // The prints are cut out of one large sheet. Decoded only as the first message showed one, it came some pictures late.
+  const prints = new Image();
+  prints.src = album;
+  void prints.decode().catch(() => undefined);
   const { dialog, body, leave } = phoneDialog(app, L('Bureau d’Hugo', 'Hugo’s desk'), done);
   const view = illustration(desk, L('Sur le bureau, un répondeur et une photo retournée.', 'An answering machine and a face-down photo.'));
   view.classList.add('band-phone');
@@ -194,7 +219,7 @@ function deskScene(app: App, done: () => void) {
   let reading = false;
   let messages = true;
   let selected: Item | Recording | undefined;
-  const back = () => reading ? open() : dialog.close();
+  const back = () => reading ? open() : closeSoftly(dialog);
   leave.onclick = back;
   dialog.addEventListener('cancel', event => {
     if (reading) { event.preventDefault(); open(); }
@@ -310,7 +335,7 @@ function deskScene(app: App, done: () => void) {
     const words = el('blockquote', { text: id ? S().voice[id] : app.state!.day === 7 ? L('C’était aujourd’hui.', 'That was today.') : L('Il a même réservé la salle.', 'He even booked the hall.') });
     const back = bandButton(L('Reposer', 'Put it back'), open);
     const picture = key === 'bike' ? print(3, L('Au fournil', 'At the bakery'))
-      : key === 'car' ? print(0, L('Les deux qui restent', 'The two who stayed')) : illustration(desk, labels[key]);
+      : key === 'car' ? printInHand(0, L('Les deux qui restent', 'The two who stayed'), labels.car) : illustration(desk, labels[key]);
     picture.dataset.item = key;
     body.replaceChildren(picture, pane);
     pane.className = 'tape-keepsake';
@@ -373,7 +398,7 @@ export function bandPhoto(app: App, things: PlaceThings) {
       audio.play('letter_fold');
       const id = garage ? 'vo_band_bill' : 'vo_band_fair';
       const words = el('blockquote', { text: S().voice[id] });
-      const back = bandButton(L('Reposer', 'Put it back'), () => dialog.close());
+      const back = bandButton(L('Reposer', 'Put it back'), () => closeSoftly(dialog));
       body.replaceChildren(el('div', {class:'band-back', text: garage ?
         L('Vous me devez toujours une rallonge de 25 mètres.\nGérard', 'You still owe me an extension lead. 25 metres.\nGérard') :
         L('43 entrées.\n68 bières.\n1 plainte.', '43 tickets.\n68 beers.\n1 complaint.') }),

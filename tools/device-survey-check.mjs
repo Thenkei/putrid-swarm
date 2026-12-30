@@ -134,6 +134,25 @@ async function visit(width,height,lang) {
     const zoom=Math.min(rect.width/1210,rect.height/700);
     await hit({x:rect.x+rect.width/2+(x-y)*32*zoom,y:rect.y+rect.height/2+((x+y-21)*16+30)*zoom});
   };
+  // The tile under the pointer answers before it is chosen, a free one and a taken one, and nothing is decided by it.
+  const over = async (x,y) => {
+    const rect=await panel.locator('canvas').boundingBox();
+    const zoom=Math.min(rect.width/1210,rect.height/700);
+    await page.mouse.move(rect.x+rect.width/2+(x-y)*32*zoom,rect.y+rect.height/2+((x+y-21)*16+30)*zoom);
+    await page.waitForTimeout(120);
+    return panel.locator('canvas').evaluate(c => c.toDataURL());
+  };
+  const away = async () => { await page.mouse.move(2,2); await page.waitForTimeout(120); return panel.locator('canvas').evaluate(c => c.toDataURL()); };
+  await page.waitForTimeout(700);
+  const still = await away();
+  const free = await over(7,14);
+  await shot('over-free');
+  const taken = await over(10,16);
+  await shot('over-taken');
+  assert.equal(new Set([still,free,taken]).size,3,'the tile under the pointer says nothing');
+  assert.equal(await away(),still,'the pointer leaves a mark behind');
+  assert.match(await page.locator('.device-legend').innerText(),/10, 14/);
+  assert.ok(await page.locator(ok).isDisabled());
   await point(10,16);
   await shot('occupied');
   assert.ok(await page.locator(ok).isDisabled());

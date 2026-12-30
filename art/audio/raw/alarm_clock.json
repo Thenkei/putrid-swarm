@@ -1,0 +1,15 @@
+{
+  "id": "alarm_clock",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Alarm clock ringing.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 3,
+    "prompt_influence": 0.7
+  },
+  "generatedAt": "2026-12-29T13:19:36.000Z",
+  "bytes": 48944,
+  "sha256": "84ddef3c8df07d58797cefad4a45a632e4ad1b1f9a11fc52e228eac197cd1276"
+}

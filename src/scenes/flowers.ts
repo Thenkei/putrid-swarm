@@ -2,11 +2,14 @@ import { BOSS_NIGHT } from '../core/data/locations';
 import { flowerAction, FLOWERS, tendFlowers, type FlowerAction } from '../core/flowers';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, pictureFor, warmPictures } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
-import { daisies } from '../render/village-week';
+import { closeSoftly } from '../engine/shade';
+import freshUrl from '../assets/shed-daisies.webp';
+import fadedUrl from '../assets/shed-daisies-faded.webp';
+import wholeUrl from '../assets/shed-daisies-whole.webp';
 import type { PlaceThings } from './place-things';
 
 export function flowerWords(action: FlowerAction): string {
@@ -20,10 +23,21 @@ export function flowerWords(action: FlowerAction): string {
   }
 }
 
-// On the shed painting, clear of the tracks that show up on Friday.
+/** Where the row lies on the shed painting, clear of the tracks that show up on Friday: tools/shed-daisies.py paints it for that floor. */
+const ROW = { x: 610, y: 436, w: 232, h: 142 } as const;
+
+/** The row as it lies today, then as it will lie if the last daisy joins it during this visit. */
+function rowsOf({ where, day, flags }: GameState): string[] {
+  if (where !== 'shed' || day <= BOSS_NIGHT.mower) return [];
+  return flags[FLOWERS.laid] ? [wholeUrl] : day > BOSS_NIGHT.mail ? [fadedUrl] : [freshUrl, wholeUrl];
+}
+
+export const warmFlowers = (state: GameState): Promise<void> => warmPictures(rowsOf(state));
+
 export function drawFlowers(ctx: CanvasRenderingContext2D, state: GameState) {
-  if (state.where === 'shed' && state.day > BOSS_NIGHT.mower)
-    daisies(ctx, 708, 456, 1, !!state.flags[FLOWERS.laid], state.day > BOSS_NIGHT.mail && !state.flags[FLOWERS.laid]);
+  const [url] = rowsOf(state);
+  const row = url && pictureFor(url);
+  if (row && row.naturalWidth) ctx.drawImage(row, ROW.x, ROW.y, ROW.w, ROW.h);
 }
 
 /** Her satchel stays on the bicycle after the greeting, including when a visit resumes from a save. */
@@ -39,6 +53,8 @@ export function flowerSpot(app: App, things: PlaceThings, refresh: () => void): 
   const button = el('button', { class: 'spot flower-spot', disabled: short, data: { flowers: action }, onClick: () => {
     const next = tendFlowers(app.state!, action);
     if (next === app.state) return;
+    // The whole row is put straight at once.
+    if (action === 'laid') app.dissolve();
     app.state = next;
     app.save();
     audio.play(ask ? 'click' : 'letter_fold', .45);
@@ -47,7 +63,7 @@ export function flowerSpot(app: App, things: PlaceThings, refresh: () => void): 
     const url = ask ? assetUrl('por_mail_alive') : null;
     if (url) portrait.src = url;
     portrait.alt = '';
-    const close = el('button', { class: 'btn btn-primary', text: ask ? L('Prendre la marguerite', 'Take the daisy') : L('Se relever', 'Stand up'), onClick: () => dialog.close() });
+    const close = el('button', { class: 'btn btn-primary', text: ask ? L('Prendre la marguerite', 'Take the daisy') : L('Se relever', 'Stand up'), onClick: () => closeSoftly(dialog) });
     const dialog = el('dialog', { class: 'flower-scene' }, [
       el('div', { class: 'modal met' }, [
         el('div', { class: 'card dialogue met' }, [
@@ -72,6 +88,7 @@ export function flowerSpot(app: App, things: PlaceThings, refresh: () => void): 
   button.setAttribute('aria-label', name + ' · ' + (short ? S().loc.noTime : label));
   things.dress(button, 'flowers', false, ask
     ? [[215, 511], [237, 484], [315, 498], [337, 519], [312, 608], [226, 601], [205, 563]]
-    : [[606, 468], [764, 418], [799, 442], [773, 471], [621, 514]]);
+    : [[743, 447], [757, 447], [777, 462], [800, 455], [818, 464], [830, 466], [828, 470], [817, 472], [797, 490], [804, 502], [795, 509], [774, 508], [749, 531],
+      [739, 532], [723, 550], [697, 553], [690, 542], [665, 533], [651, 535], [642, 529], [646, 520], [678, 496], [692, 492], [710, 480], [714, 470], [737, 456]]);
   return button;
 }

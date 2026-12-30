@@ -12,6 +12,7 @@ import { finishRings, rollRing, setPins } from './lock-hands.mjs';
 import { bringOne } from './reach-hand.mjs';
 import { bagBoth, bagBox, boxes, loudBoxes, quietBoxes, shakeBox } from './rummage-hands.mjs';
 import { drawHaul, dropTimber, fillTimberOrder, liftTimber } from './timber.mjs';
+import { endsInFullLines } from './last-lines.mjs';
 
 const [url = 'http://127.0.0.1:5173/', dir] = process.argv.slice(2);
 if (dir) await mkdir(dir, {recursive:true});
@@ -44,6 +45,7 @@ async function tour(lang, width, height) {
       const bad = await page.locator('.search-cost,.search-return,.salvage-back,.salvage-status').evaluateAll(nodes =>
         nodes.filter(el=>el.scrollHeight>el.clientHeight+2 || el.scrollWidth>el.clientWidth+2).map(el=>el.className));
       assert.deepEqual(bad,[],before.paidSearch.move.kind+' overflow '+bad);
+      await endsInFullLines(page,'.salvage-caption small, .salvage-note');
     }
     await page.waitForFunction(()=>document.querySelector('#ui').style.opacity==='1');
   };

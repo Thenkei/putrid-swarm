@@ -2343,11 +2343,6 @@
     "w": 267,
     "h": 600
   },
-  "por_family": {
-    "file": "sprites/por_family.webp",
-    "w": 315,
-    "h": 360
-  },
   "finale_family": {
     "file": "sprites/finale_family.webp",
     "w": 217,
@@ -2626,7 +2621,7 @@
   "shed_baker_cels": {
     "file": "sprites/shed_baker_cels.webp",
     "w": 4096,
-    "h": 3140
+    "h": 3138
   },
   "radio_hands_cels": {
     "file": "sprites/radio_hands_cels.webp",
@@ -2917,5 +2912,127 @@
     "file": "sprites/wagon_sill.webp",
     "w": 1152,
     "h": 864
+  },
+  "road_mail_run": {
+    "file": "sprites/road_mail_run.webp",
+    "w": 3168,
+    "h": 247,
+    "footX": 0.5,
+    "footY": 1.0
+  },
+  "road_mail": {
+    "file": "sprites/road_mail.webp",
+    "w": 187,
+    "h": 320,
+    "footX": 0.3537,
+    "footY": 0.985
+  },
+  "road_mechanic": {
+    "file": "sprites/road_mechanic.webp",
+    "w": 155,
+    "h": 320,
+    "footX": 0.4596,
+    "footY": 0.985
+  },
+  "road_camper": {
+    "file": "sprites/road_camper.webp",
+    "w": 120,
+    "h": 256,
+    "footX": 0.5667,
+    "footY": 0.972
+  },
+  "road_camper_arm": {
+    "file": "sprites/road_camper_arm.webp",
+    "w": 88,
+    "h": 148
+  },
+  "road_bicycle": {
+    "file": "sprites/road_bicycle.webp",
+    "w": 328,
+    "h": 244,
+    "footX": 0.5,
+    "footY": 0.97
+  },
+  "road_ferryman": {
+    "file": "sprites/road_ferryman.webp",
+    "w": 184,
+    "h": 204
+  },
+  "road_ferryman_arm": {
+    "file": "sprites/road_ferryman_arm.webp",
+    "w": 184,
+    "h": 204
+  },
+  "morning_hooves": {
+    "file": "plates/morning_hooves.webp",
+    "w": 513,
+    "h": 543,
+    "x": 27,
+    "y": 306
+  },
+  "morning_barrier": {
+    "file": "plates/morning_barrier.webp",
+    "w": 138,
+    "h": 135,
+    "x": 375,
+    "y": 413
+  },
+  "morning_lamp": {
+    "file": "plates/morning_lamp.webp",
+    "w": 135,
+    "h": 230,
+    "x": 86,
+    "y": 178
+  },
+  "morning_net": {
+    "file": "plates/morning_net.webp",
+    "w": 294,
+    "h": 177,
+    "x": 441,
+    "y": 149
+  },
+  "morning_horn": {
+    "file": "plates/morning_horn.webp",
+    "w": 260,
+    "h": 143,
+    "x": 113,
+    "y": 335
+  },
+  "morning_gate": {
+    "file": "plates/morning_gate.webp",
+    "w": 429,
+    "h": 316,
+    "x": 19,
+    "y": 468
+  },
+  "yard_signs": {
+    "file": "sprites/yard_signs.webp",
+    "w": 2709,
+    "h": 432
+  },
+  "yard_flock": {
+    "file": "sprites/yard_flock.webp",
+    "w": 860,
+    "h": 97
+  },
+  "orchard_run_grass": {
+    "file": "sprites/orchard_run_grass.webp",
+    "w": 465,
+    "h": 401
+  },
+  "mob_glance_brute": {
+    "file": "sprites/mob_glance_brute.webp",
+    "w": 192,
+    "h": 152
+  },
+  "epic_fallen": {
+    "file": "sprites/epic_fallen.webp",
+    "w": 800,
+    "h": 200
+  },
+  "map_fronts": {
+    "file": "sprites/map_fronts.webp",
+    "w": 512,
+    "h": 261
   }
 }

@@ -21,7 +21,8 @@ try {
     const shot = async label=>{ if(dir) await page.screenshot({path:dir+'/'+lang+page.viewportSize().width+'-'+label+'.png'}); };
     const resize = async ([width,height])=>{
       await page.setViewportSize({width,height});
-      await page.waitForTimeout(100);
+      // The away strip comes over the trap keys: they are hidden once it is there.
+      await page.waitForTimeout(300);
     };
     const step = frames=>page.evaluate(n=>window.advanceNight(n),frames);
     await page.evaluate(async ()=>{

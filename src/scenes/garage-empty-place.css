@@ -15,4 +15,4 @@
 
 /* The stain answers in its own shape. */
 .garage-oil-stain { border-radius: 50%; }
-.garage-oil-stain:is(:hover, :focus-visible) { outline: 1.5px solid rgba(255, 240, 204, .55); outline-offset: 1px; }
+:root:not([data-keys-lead]) .garage-oil-stain:hover, [data-keys-lead] .garage-oil-stain:focus-visible { outline: 1.5px solid rgba(255, 240, 204, .55); outline-offset: 1px; }

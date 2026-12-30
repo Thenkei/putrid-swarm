@@ -1,7 +1,7 @@
 import { GardenEscort, GARDENS, GATEPOST, roundAt } from '../core/garden-escort';
 import { el } from '../engine/dom';
 import { audio } from '../engine/audio';
-import { drawGarden } from '../render/garden-feed';
+import { drawGarden, gardenReady } from '../render/garden-feed';
 import { line as L } from '../engine/i18n';
 import './garden-escort.css';
 
@@ -129,7 +129,7 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
     if (event === 'wicket') {
       audio.play('car_latch', 0.33, 1.15);
       // Hugo, at his window, lets his own breath go.
-      if (game.garden < GARDENS.length - 1) audio.play('exhale', 0.2, 1 - game.garden * .06);
+      if (game.garden < GARDENS.length - 1) audio.play('relief_breath', 0.2, 1 - game.garden * .06);
     }
     if (event === 'next') {
       audio.play('camera', 0.4);
@@ -152,7 +152,8 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
     }
   };
   return (dt: number) => {
-    if (done) return;
+    // On a slow line the camera has no picture yet, and nobody walks where he cannot be seen.
+    if (done || !gardenReady()) return;
     // A missed frame may span an entire hearing. Always integrate the walk in small steps.
     for (let remain = dt; remain > 1e-7; remain -= 1 / 60) {
       const tick = Math.min(remain, 1 / 60);

@@ -3,6 +3,7 @@
 
 import { RewindScene, rewindLabel } from './rewind';
 import { watched, markWatched } from '../engine/replays';
+import { dawnDue } from '../core/dawn-due';
 import { clockLabel, newCampaign, nightClockLabel } from '../core/game';
 import type { GameState } from '../core/types';
 import { openingFrame } from './opening';
@@ -47,7 +48,7 @@ function resumeLabel(state: GameState): string {
     case 'morning': return L('Après la nuit ', 'After night ') + state.day;
     case 'night': return L('Début de la nuit ', 'Start of night ') + state.day + ' · ' + nightClockLabel(0);
     case 'lost':
-    case 'held': return day + L(' · Bilan', ' · Results');
+    case 'held': return dawnDue(state) ? L('Après la nuit ', 'After night ') + state.day : day + L(' · Bilan', ' · Results');
     case 'escape': return day + L(' · Départ', ' · Departure');
     case 'day': {
       const place = state.where === 'road' && !state.encounter ? L('Coffre à décharger', 'Unload the boot')
@@ -266,7 +267,7 @@ export class TitleScene implements Scene {
       menu = el('div', { class: 'menu options' }, [
         setting('language', s.title.language, s.lang, () => setLang(getLang() === 'fr' ? 'en' : 'fr')),
         setting('sound', s.title.sound, audio.enabled ? s.title.on : s.title.off, () => audio.setEnabled(!audio.enabled), audio.enabled),
-        setting('music', s.title.music, audio.musicEnabled ? s.title.on : s.title.off, () => audio.setMusicEnabled(!audio.musicEnabled), audio.musicEnabled),
+        setting('music', s.title.music, audio.musicEnabled ? s.title.onFeminine : s.title.offFeminine, () => audio.setMusicEnabled(!audio.musicEnabled), audio.musicEnabled),
         el('div', { class: 'crt-volume' }, [adjust(false), level, adjust(true)]),
         item('preferences', preferencesName(), openPreferences),
         item('back', s.title.back, () => {
@@ -579,6 +580,8 @@ export class IntroScene implements Scene {
     } else if (this.phase === 'smoke') {
       this.cutAt = Math.min(this.phaseTime, SMOKE_SECONDS);
       if (smokeVeil(this.cutAt) === 1) this.puffs.length = 0;
+      // Cut short, the smoke has not filled the picture yet: the pale card would come as a flash of light.
+      else this.app.dissolve();
       const s = S();
       this.showPhase('later', el('div', { class: 'later' }, [el('h1', { text: s.intro.later }), el('p', { text: s.intro.laterSub })]));
       audio.setAmbience('none');

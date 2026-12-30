@@ -32,14 +32,16 @@ import { RESOURCE_IDS, RIVAL_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, putAway } from '../engine/dom';
 import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
+import { unasked } from '../engine/unasked';
 import { daylightMeter, costLine, inventoryBar, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
 import { goHomeStretch } from './flow';
 import { confirmConvoy } from './day-choices';
 import { WashersBoard, type Landing, type Side } from './washers';
 import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
+import { blowTimes, carryOn, comeIn, knockPlace, standing } from './meeting-flow';
 import { meetingFigure, roadGesture } from './meeting-gestures';
 import { desktopClock } from './yard-desktop';
 import './location-hud.css';
@@ -128,7 +130,7 @@ export class EncounterPanel {
     this.onBlur();
     this.choiceSize?.disconnect();
     if (this.modal) {
-      this.modal.remove();
+      putAway(this.modal);
       this.background.inert = this.backgroundWasInert;
       if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
       this.previousFocus = null;
@@ -220,13 +222,15 @@ export class EncounterPanel {
     this.sound(choice, step);
     const brace = choice.id === 'threaten' || choice.id === 'fight' || choice.id === 'defend';
     this.render(choice.id === 'showReceipt' ? 'receipt' : brace ? 'brace' : '');
+    // The last exchange of a fight: whoever strikes blow after blow is about to strike again.
+    if (step.exchange && step.resolution && this.modal) unasked(this.modal);
     if (choice.id === 'showReceipt') this.modal?.querySelector<HTMLElement>('.receipt-answer')?.focus();
   }
 
   private sound(choice: Choice, step: Step): void {
     const { exchange, resolution } = step;
     if (exchange) {
-      if (exchange.blows > 0) audio.play('hit');
+      for (const at of blowTimes(exchange.blows)) this.app.playSceneCue('hit', at);
       if (exchange.move !== 'wait' && exchange.move !== 'yield') audio.play('scuffle');
     } else if (choice.id === 'showReceipt') audio.play('letter_fold', .62);
     else if (choice.id === 'threaten' && !resolution) audio.play('deny');
@@ -308,10 +312,11 @@ export class EncounterPanel {
     const card = el('div', { class: `card dialogue encounter met ${layout}`, data: {
       motion: opening ? 'enter' : reaction, speaker: who, outcome: this.resolution?.outcome ?? '',
     } }, [
-      this.arrival?.kind === 'ambush' ? roadGesture(this.arrival.group) : null,
+      this.arrival?.kind === 'ambush' ? roadGesture(this.arrival.group, ROAD_PLATE[this.arrival.group]) : null,
       layout === 'side' ? illustration : null,
       summary, el('div', { class: 'body' }, content),
     ]);
+    if (reaction === 'hit') card.style.setProperty('--blows', String(this.exchange?.blows ?? 1));
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
@@ -334,9 +339,17 @@ export class EncounterPanel {
       this.backgroundWasInert = this.background.inert;
       this.background.inert = true;
     }
-    this.modal?.remove();
+    const former = this.modal, last = former?.querySelector<HTMLElement>('.card') ?? null;
+    // Its game takes the whole place, and gives it back: they do not stand anywhere meanwhile.
+    const stays = !!last && last.classList.contains(layout);
+    const from = last && stays ? standing(last) : null;
+    if (former && !stays) putAway(former);
+    else former?.remove();
     this.modal = modal;
     this.parent.append(modal);
+    if (from) carryOn(from, card);
+    else if (former) comeIn(modal);
+    if (reaction === 'hit') knockPlace(this.app.canvas, this.exchange?.blows ?? 1);
     this.markOffer();
     this.linkChoices(card);
     (this.resolution ? card.querySelector('button') ?? card : card).focus({ preventScroll: true });
@@ -384,7 +397,9 @@ export class EncounterPanel {
       class: 'meeting-jump',
       text: choices.childElementCount + line(' choix ↓', ' choices ↓'),
       onClick: () => {
-        story.scrollTop += choices.getBoundingClientRect().top - story.getBoundingClientRect().top - 4;
+        // The sheet is drawn at the scale of the stage, and scrolls in pixels counted before it.
+        const { top, height } = story.getBoundingClientRect();
+        story.scrollTop += (choices.getBoundingClientRect().top - top) * story.offsetHeight / height - 4;
         choices.querySelector('button')?.focus({ preventScroll: true });
       },
     });
@@ -759,6 +774,7 @@ export class EncounterPanel {
             if (found) audio.play(found);
           }
           this.render();
+          if (this.modal) unasked(this.modal);
         },
       },
       this.app.pixelRatio,

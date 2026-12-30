@@ -173,7 +173,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .scale-bench[data-impact=miss] .scale-scene { animation: scale-drops .26s ease-out; }
+  /* The floor shakes as the tray reaches it (FALL in scale-board.ts). */
+  .scale-bench[data-impact=miss] .scale-scene { animation: scale-drops .26s .19s ease-out; }
 }
 @keyframes scale-drops {
   20% { transform: translateY(6px); }

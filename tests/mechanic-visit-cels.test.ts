@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { BOSS } from '../src/core/data/enemies';
-import { MECHANIC_MOVES, mechanicMoveCel, type MechanicMoveName } from '../src/scenes/mechanic-visit';
+import { readingSeconds } from '../src/engine/voice';
+import { MECHANIC_MOVES, mechanicMoveCel, mechanicPace, type MechanicMoveName } from '../src/scenes/mechanic-visit';
 
 // The Mechanic's visit card plays painted moves between its six paintings (tools/mechanic-visit-cels.py) where it
 // used to warp strips of them. What the card relies on when it picks a cel.
@@ -84,5 +85,37 @@ describe('the painted moves of the Mechanic\'s visit', () => {
     }
     // The first chain cel follows the dragged painting closely.
     expect(difference(sheet, 0, moves.chain.row, painting, dx, dy)).toBeLessThan(16);
+  });
+});
+
+describe('the pace of the Mechanic\'s visit', () => {
+  const words = {
+    stop: 'Une paume noire de cambouis vous barre le passage. « Bougez pas. »', drag: 'La chaîne du palan racle le fer.',
+    taut: 'Les maillons se tendent. Silence.', gift: 'Du bout des doigts, il fait rouler un ressort vers vous.', invoice: 'Un trait de crayon sur le carbone.',
+  };
+
+  it('leaves every caption up for as long as it takes to read', () => {
+    const { chainStart, silence, handover, invoice } = mechanicPace(words, new Set());
+    expect(chainStart).toBeCloseTo(readingSeconds(words.stop), 5);
+    expect(silence - chainStart).toBeCloseTo(readingSeconds(words.drag), 5);
+    expect(handover - silence).toBeCloseTo(readingSeconds(words.taut), 5);
+    expect(invoice - handover).toBeCloseTo(readingSeconds(words.gift), 5);
+  });
+
+  it('never holds the chain back for its words', () => {
+    for (const known of [new Set<string>(), new Set(Object.values(words))]) {
+      const { chainStart, chainStill } = mechanicPace(words, known);
+      expect(chainStill - chainStart).toBeCloseTo(BOSS.mechanic.chainSeconds, 5);
+    }
+  });
+
+  it('holds what has been read before for no longer than its picture', () => {
+    const first = mechanicPace(words, new Set()), again = mechanicPace(words, new Set(Object.values(words)));
+    expect(again.silence).toBe(again.chainStill);
+    expect(again.invoice).toBeCloseTo(1.35 + BOSS.mechanic.chainSeconds + 1.15 + 1.5, 5);
+    // Another gift than last time is new, and is held.
+    const other = mechanicPace({ ...words, gift: words.gift + ' Encore.' }, new Set(Object.values(words)));
+    expect(other.handover).toBe(again.handover);
+    expect(other.invoice - other.handover).toBeGreaterThan(first.invoice - first.handover);
   });
 });

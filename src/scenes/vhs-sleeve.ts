@@ -3,6 +3,7 @@ import { drawVhsRoadProp } from '../render/vhs-road-props';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { drawVhsStreet, streetName, VHS_DURATION, VHS_STREET_SECONDS, vhsStreet } from '../render/vhs-street';
 import { papers } from './find-notes';
 import { enlargeable } from './notebook-print';
@@ -53,7 +54,7 @@ function sleeve(host: HTMLDialogElement, origin: HTMLButtonElement) {
     el('p', { text: L('« Pour ma première cascade, vous me comptez double. »',
       '“For my first stunt, you count me double.”') }),
   ]);
-  const leave = el('button', { class: 'lived-leave', text: L('Ranger la jaquette', 'Put the sleeve away'), onClick: () => dialog.close() });
+  const leave = el('button', { class: 'lived-leave', text: L('Ranger la jaquette', 'Put the sleeve away'), onClick: () => closeSoftly(dialog) });
   const dialog = el('dialog', { class: 'sleeve-view' }, [
     el('header', {}, [leave, el('span', { text: L('Vidéoclub · location 24 h', 'Video shop · 24 h rental') })]),
     el('div', { class: 'sleeve-desk' }, [

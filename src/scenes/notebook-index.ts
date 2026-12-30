@@ -68,9 +68,14 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
   const results = el('div', { class: 'notebook-results' });
   const kinds: [Kind,string][] = [['all', L('Tout','All')], ['ink', L('Mes notes','My notes')], ['pictures', L('Images','Pictures')]];
   const filters = kinds.map(([id,text]) => el('button', { text, data: { kind: id }, onClick: () => {
+    // The line that had the keys goes when the list is made again: they return to the words typed, or they would leave the notebook.
+    const listed = results.contains(document.activeElement);
     kind = id;
     render();
+    if (listed) input.focus({ preventScroll: true });
   } }));
+  // Pressed with the mouse, a filter leaves the keys to what is being typed.
+  for (const filter of filters) filter.addEventListener('mousedown', event => event.preventDefault());
   const root = el('section', { class: 'notebook-catalog' }, [
     el('div', { class: 'notebook-search' }, [input, count]),
     el('div', { class: 'notebook-filters' }, filters),
@@ -119,7 +124,8 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
     if (event.key === 'Enter' && event.target === input) {
       event.preventDefault();
-      results.querySelector('button')?.click();
+      // The one that opened the index may still be held down.
+      if (!event.repeat) results.querySelector('button')?.click();
       return;
     }
     if (!event.key.startsWith('Arrow')) return;
@@ -131,7 +137,8 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
       : i >= 0 && event.key === 'ArrowLeft' ? -1 : i >= 0 && event.key === 'ArrowRight' ? 1 : 0;
     if (!step || (i < 0 && step < 0)) return;
     event.preventDefault();
-    const next = i < 0 ? 0 : i + step;
+    // From the field, back to the line that was being read.
+    const next = i < 0 ? Math.max(0, buttons.findIndex(button => button.hasAttribute('aria-current'))) : i + step;
     if (next < 0) input.focus();
     else buttons[Math.min(next, buttons.length - 1)]?.focus();
   });
@@ -139,6 +146,7 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
     rows = read();
     root.hidden = false;
     render(focusSearch ? undefined : last);
-    if (focusSearch) { input.focus(); input.select(); }
+    // Whoever opens it can type at once. A finger touches the field first: its keyboard covers half the page.
+    if (focusSearch || !matchMedia('(pointer: coarse)').matches) { input.focus({ preventScroll: true }); input.select(); }
   } };
 }

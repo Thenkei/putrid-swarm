@@ -8,6 +8,8 @@
 @media (pointer:coarse) { .place-shape { --rest:.3; } }
 /* A lot somebody holds answers in another colour, under the pointer like the rest: the foot already says who is there. */
 .place-shape.is-held { stroke:#ff9d8a; }
+/* The keyboard leads (engine/pointing.ts): the mouse that rests beside a thing warms nothing. */
+[data-keys-lead] .place-shape { --heat:0 !important; }
 .place-shape.is-on { --lit:1; }
 .place-shape.is-focus { stroke:#f2a531; stroke-opacity:.9; stroke-width:2px; }
 @media (prefers-reduced-motion:no-preference) { .place-shape { transition:stroke-opacity .25s ease-out; } }
@@ -170,7 +172,7 @@
   }
   .place-list .garage-load p, .place-list .garage-load p b { font-size:15px; }
   .place-list .garage-load-button { min-height:44px; font-size:17px; }
-  .place-window .garage-moped-memory:not([hidden]) {
+  .place-window .garage-moped-memory {
     left:4px;
     bottom:4px;
     right:4px;

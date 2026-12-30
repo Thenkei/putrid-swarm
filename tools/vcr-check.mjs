@@ -81,6 +81,14 @@ async function run(lang, touch) {
     await resume(start);
     await open();
     await act('.tv-objects button:first-child');
+    if(!touch)for(const [width,height] of [[1920,1080],[1536,730],size]){
+      // The card lies at the foot of the painting: leaning in on it brings it whole above the words.
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(700);
+      const [card,words]=await d.evaluate(room=>[room.querySelector('.room-shape').getBoundingClientRect().bottom,
+        room.querySelector('.lived-note').getBoundingClientRect().top]);
+      assert.ok(card>200&&card<=words+1,'the words cut the card '+JSON.stringify({width,height,card,words}));
+    }
     await act(close);
     await act('.take-car');
     await act('[data-pin=post]');

@@ -1,0 +1,9 @@
+/*
+ * Whoever waits for the herd has the picture to himself (scenes/crossing.ts, `watch`): the story, its roads and the way
+ * back leave it, and what Hugo is saying stands on the dashboard, clear of the animals.
+ */
+.crossing-card.put-away, #ui .crossing-back.put-away, .crossing-chevrons.put-away { pointer-events: none; animation: window-goes .15s ease-in forwards; }
+.crossing-watch { position: absolute; inset: 0; pointer-events: none; }
+@media (min-width: 681px), (orientation: landscape) {
+  #stage:has(.crossing-watch) #subtitle { bottom: 34px; }
+}

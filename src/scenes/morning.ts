@@ -26,7 +26,7 @@ import { gardenDawn } from '../core/garden-escort';
 import { BARRICADE, HOUSE_MAX_HP } from '../core/data/devices';
 import { weekdayOf } from '../core/calendar';
 import { chapterWaiting } from '../core/chapters';
-import { morningPicture, type Picture } from '../core/pictures';
+import { morningPicture, yardThings, type Picture } from '../core/pictures';
 import { mechanicOwed, pinnedInvoice } from '../core/mechanic-invoice';
 import { whistleInGrass } from '../core/chief-whistle';
 import { prepareWhistlePaintings } from './chief-whistle';
@@ -43,21 +43,26 @@ import { assetUrl, warmArt } from '../engine/assets';
 import { yardArt } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import { closeOnAnswer } from '../engine/shade';
 import { svg } from '../engine/svg';
 import { S, durationLabel, fmt, line } from '../engine/i18n';
+import { ledByKeys, onPointed, pointedAt } from '../engine/pointing';
 import { THRESHOLDS } from '../house-layout';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { MorningGarden } from '../render/morning-garden';
 import { smoothstep } from '../render/noise';
+import { reframed } from '../render/projection';
 import { SUNRISE_LIT_AT, SUNRISE_SECONDS } from '../render/sunrise';
+import { SideChange, ViewGlide } from '../render/view-glide';
 import { cameraView, drawWorld, prepareWorld, type View, type WorldFrame } from '../render/world';
-import { drawPlate, oneArmed } from './common';
+import { drawPlate, oneArmed, plateArt } from './common';
 import { CassettePlayer } from './cassette';
 import { invoiceDetail } from './mechanic-invoice';
 import { chiefReport } from '../core/chief-report';
 import { chiefReportDetail } from './seal-rack';
 import { goChapter, goDay } from './flow';
 import { hullSheet } from './shell-trail';
+import { SETTLES, toldSheet, turnSheet } from './sheet-turn';
 import { pickUpAll } from './held-thing';
 import { DAWN_FOCUS, DAWN_PLACES, dawnFrame, layMarks, onStage, type Box, type DawnPlace } from './dawn-finds';
 import './dawn-finds.css';
@@ -67,13 +72,17 @@ import './morning.css';
 const SPOT_RADIUS = 1.2;
 const INSPECT_IN = 0.64;
 const INSPECT_OUT = 0.46;
-const INSPECT_PAN = 0.38;
+/** The ring comes out once the picture has reached the spot. */
+const RING_OUT = 0.38;
 /** The painting is pushed in a little as the morning settles. */
 const PUSH_FROM = 1.03;
 const PUSH_BY = 0.04;
 const PUSH_SECONDS = 12;
+const STAGE: Box = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 /** Room kept between the marks of what the night left and the edge of the stage, the report and the night's caption. */
 const MARK_MARGIN = 6;
+/** How long the report has to have been there before a key can take the next day (seconds). */
+const READABLE = .9;
 /** How far from a mark the pointer begins to warm its light, in pixels of the stage. */
 const MARK_REACH = 110;
 /** The height kept at the foot of the stage for the line that names the mark under the pointer (`.dawn-line`). */
@@ -117,12 +126,15 @@ export class MorningScene implements Scene {
   private quote!: HTMLButtonElement;
   private sites: RepairSite[] = [];
   private canStartDay = false;
-  private inspectFrom: View | null = null;
-  private inspectCut: HTMLCanvasElement | null = null;
-  private inspectPan = 1;
+  /** From one spot to the next, the picture travels as it does in the yard (render/view-glide.ts). */
+  private glide: ViewGlide | null = null;
+  private sideChange: SideChange | null = null;
+  private ring = 1;
   private inspectControl: HTMLButtonElement | null = null;
   private readonly inspectLabel = el('span', { class: 'morning-inspect-label' });
   private inspectCaption!: HTMLElement;
+  /** From the visit of the yard back to the morning. */
+  private visitBack!: HTMLButtonElement;
   /** What the night left, as marks on the painting: its place there, and where the corner of each stands from it so that none covers another. */
   private marks: { thing: HTMLDetailsElement; summary: HTMLElement; place: (typeof DAWN_PLACES)[DawnPlace]; dx: number; dy: number }[] = [];
   /** Whether the marks were laid out for a painting that stays still, or null when they are to be laid out again. */
@@ -141,8 +153,8 @@ export class MorningScene implements Scene {
       const area = this.inspectionArea();
       this.inspection.view = { ...this.inspection.view, ...area };
       this.inspection.overview = { ...this.inspection.overview, ...area };
-      this.inspectCut = null;
-      this.inspectPan = 1;
+      this.glide = this.sideChange = null;
+      this.ring = 1;
     }
   };
   private readonly fadeUnread = () => {
@@ -160,7 +172,15 @@ export class MorningScene implements Scene {
   }
 
   prepare(): Promise<void> {
-    return warmArt(yardArt());
+    return warmArt([...plateArt(this.gardenPicture()), ...yardArt()]);
+  }
+
+  /** The garden as last night, and those before it, have left it, with what stands or lies broken in the yard. */
+  private gardenPicture(): Picture {
+    const state = this.state;
+    return morningPicture(state.lastNight?.night ?? state.day, {
+      yard: yardThings(state.yard), stopped: neighborsStopped(state), pack: packTrail(state) !== undefined, armless: oneArmed(state),
+    });
   }
 
   enter(): void {
@@ -172,7 +192,7 @@ export class MorningScene implements Scene {
     const night = report?.night ?? state.day;
     const trail = packTrail(state);
     this.garden = new MorningGarden(night, Math.max(SUNRISE_LIT_AT, this.dawnAge), trail);
-    this.picture = morningPicture(night, { stopped: neighborsStopped(state), pack: trail !== undefined, armless: oneArmed(state) });
+    this.picture = this.gardenPicture();
     const arrow = (step: number, label: string) => {
       const button = el('button', { text: step < 0 ? '‹' : '›', title: label, onClick: () => this.turnDevice(step) });
       button.setAttribute('aria-label', label);
@@ -183,9 +203,8 @@ export class MorningScene implements Scene {
       arrow(-1, line('Défense précédente', 'Previous defense')), this.position, arrow(1, line('Défense suivante', 'Next defense')),
     ]);
     this.quote = el('button', { class: 'morning-quote', text: line('Prévoir la réparation', 'Plan repair'), onClick: () => this.planRepairs() });
-    this.inspectCaption = el('aside', { class: 'morning-inspect-caption' }, [this.inspectLabel, this.browse, this.quote,
-      el('button', { class: 'btn', text: s.morning.back, onClick: () => this.closeInspection(true) }),
-    ]);
+    this.visitBack = el('button', { class: 'btn', text: s.morning.back, onClick: () => this.closeInspection(true) });
+    this.inspectCaption = el('aside', { class: 'morning-inspect-caption' }, [this.inspectLabel, this.browse, this.quote, this.visitBack]);
     this.inspectCaption.id = 'morning-inspection';
     this.inspectCaption.hidden = true;
     this.inspectLabel.setAttribute('role', 'status');
@@ -297,14 +316,21 @@ export class MorningScene implements Scene {
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
     if (dark) rows.push(row(fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(dark) + 1).padStart(2, '0'), name: s.sector[dark] }), s.morning.signal, 'bad'));
     // What the night left is not marked on the picture: the report only says how much of it is still to be found.
+    let shown: MorningScene['marks'][number] | undefined;
     const left = el('button', { class: 'dawn-left', onClick: () => {
       if (this.inspecting) this.closeInspection(false);
       if (this.cassette && !this.cassette.root.hidden) this.cassette.close();
-      const unread = this.marks.find(({ thing }) => !thing.classList.contains('held-read'));
+      const waiting = this.marks.filter(({ thing }) => !thing.classList.contains('held-read'));
+      // Pressed again, it goes on to the next one. The one shown before may have been read since: it starts over.
+      const unread = waiting[(shown ? waiting.indexOf(shown) + 1 : 0) % waiting.length];
       if (!unread) return;
+      shown = unread;
       unread.summary.focus();
       unread.summary.classList.add('located');
-      unread.summary.addEventListener('blur', () => unread.summary.classList.remove('located'), { once: true });
+      unread.summary.addEventListener('blur', () => {
+        unread.summary.classList.remove('located');
+        name(null);
+      }, { once: true });
       name(unread.summary);
     } });
     left.hidden = true;
@@ -315,6 +341,7 @@ export class MorningScene implements Scene {
       : fmt(s.rattle.dawn[hedge.kind], { sector: s.sector[hedge.sector], n: 'rings' in hedge ? hedge.rings : 0, seen: 'seen' in hedge ? hedge.seen : 0 }));
     const full = line('Bilan complet', 'Full report');
     const expand = el('button', { class: 'report-toggle', text: full, onClick: () => {
+      const told = toldSheet(card, () => []), stood = tools.offsetTop;
       const short = card.classList.toggle('compact');
       expand.setAttribute('aria-expanded', String(!short));
       expand.textContent = short ? full : line('En bref', 'Summary');
@@ -323,6 +350,10 @@ export class MorningScene implements Scene {
         if (body.scrollHeight > body.clientHeight) card.classList.add('tight');
       }
       this.layMarksAgain();
+      if (!told) return;
+      // Its foot takes the buttons along. The same count is laid out another way: all of it comes in again.
+      turnSheet(told, card, () => card.querySelectorAll('table, .quiet'));
+      tools.animate([{ translate: `0 ${stood - tools.offsetTop}px` }, { translate: '0 0' }], SETTLES);
     } });
     expand.setAttribute('aria-expanded', 'false');
     expand.setAttribute('aria-controls', 'morning-details');
@@ -330,10 +361,7 @@ export class MorningScene implements Scene {
     const tools = el('div', { class: 'report-tools' }, [
       nightTraces(this.app.ui, state, {
         label: line('Voir sur place', 'Inspect spot'),
-        inspect: (target, dialog, button) => {
-          dialog.close();
-          this.inspect(target, button);
-        },
+        inspect: (target, dialog, button) => closeOnAnswer(dialog, () => this.inspect(target, button)),
       }),
       this.sites.length ? el('button', {
         class: 'repairs-open', text: line('Réparations', 'Plan repairs') + ' · ' + this.sites.length,
@@ -361,8 +389,9 @@ export class MorningScene implements Scene {
         }) : null,
         el('table', {}, rows),
         el('p', { class: boss || invoice || whistle ? 'note' : 'note quiet', text: bossLine }),
-        tools,
       ]),
+      // Below what scrolls: a long report never fades these buttons out, nor leaves them out of reach.
+      tools,
       el('div', { class: 'report-links' }, [expand, left]),
       yardFirst && el('button', { class: 'dawn-yard', text: line('Passer d’abord par la cour', 'Check the yard first'), onClick: () => {
         const day = yardBeforeShed(this.state);
@@ -528,15 +557,15 @@ export class MorningScene implements Scene {
       named.hidden = !summary;
       if (summary) named.replaceChildren(el('b', { text: summary.textContent ?? '' }), line('Cliquer pour lire', 'Click to read'));
     };
-    letters.addEventListener('pointerover', event => name((event.target as Element).closest<HTMLElement>('.morning-mail > details > summary')));
-    letters.addEventListener('pointerout', () => name(letters.querySelector<HTMLElement>(':scope > details > summary:is(:focus-visible,.located)')));
-    letters.addEventListener('focusin', event => { if ((event.target as Element).matches('summary:focus-visible')) name(event.target as HTMLElement); });
-    letters.addEventListener('focusout', () => name(null));
     this.marks = [...letters.querySelectorAll<HTMLDetailsElement>(':scope > details')].flatMap((thing) => {
       const summary = thing.querySelector<HTMLElement>(':scope > summary');
       if (!summary) return [];
       summary.replaceChildren(el('span', { class: 'dawn-tag', text: summary.textContent ?? '' }));
       return [{ thing, summary, place: DAWN_PLACES[thing.dataset.place as DawnPlace], dx: 0, dy: 0 }];
+    });
+    for (const { summary } of this.marks) onPointed(summary, () => {
+      const lit = this.marks.find(mark => pointedAt(mark.summary)) ?? this.marks.find(mark => mark.summary.matches('.located'));
+      name(lit?.summary ?? null);
     });
     const tellLeft = () => {
       const all = this.marks.length, n = this.marks.filter(({ thing }) => !thing.classList.contains('held-read')).length;
@@ -567,6 +596,7 @@ export class MorningScene implements Scene {
     this.layMarksAgain();
   }
 
+  /** Where the examined spot is brought: the middle of what the report leaves free. The yard itself fills the stage behind it. */
   private inspectionArea(): Box {
     if (this.stacked) return { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
     const right = this.report?.offsetLeft || 812;
@@ -601,7 +631,7 @@ export class MorningScene implements Scene {
       this.marksLaidStill = still;
     }
     const pointer = this.app.pointer;
-    const warm = HOVERS?.matches === true;
+    const warm = HOVERS?.matches === true && !ledByKeys();
     for (const mark of this.marks) {
       const at = onStage(frame, mark.place);
       const moved = `${(at.x + mark.dx).toFixed(1)}px ${(at.y + mark.dy).toFixed(1)}px`;
@@ -649,9 +679,9 @@ export class MorningScene implements Scene {
   private planRepairs(): void {
     if (this.survey || !this.sites.length) return;
     const key = this.inspecting ? this.inspection?.repairKey : undefined;
-    this.survey = openRepairs(startNextDay(this.state), this.sites, true, key, steps => {
-      this.survey = null;
-      if (steps) this.next(steps);
+    this.survey = openRepairs(startNextDay(this.state), this.sites, true, key, {
+      decided: steps => this.next(steps),
+      gone: () => { this.survey = null; },
     });
   }
 
@@ -695,8 +725,13 @@ export class MorningScene implements Scene {
     if (deviceId !== undefined) this.inspectCaption.dataset.device = String(deviceId);
     else delete this.inspectCaption.dataset.device;
     const view = cameraView(sector, this.inspectionArea(), 1.2);
-    // The two isometric sides are distinct paintings. Retain the actual displayed shot across the turn.
-    this.inspectCut = from && (from.rot !== view.rot || this.inspectCut) ? this.captureInspection(view) : null;
+    if (from?.rot === view.rot) this.glide = new ViewGlide(from);
+    else {
+      const before = from && this.app.picture(STAGE);
+      this.glide = null;
+      this.sideChange = before && new SideChange(before, view.rot);
+    }
+    this.ring = from ? 0 : 1;
     this.inspection = {
       view: { ...view, cx: spot.x, cy: spot.y },
       overview: view,
@@ -708,9 +743,7 @@ export class MorningScene implements Scene {
         inspectionSpot: spot,
       },
     };
-    prepareWorld(view, this.inspection.view);
-    this.inspectFrom = from?.rot === view.rot && !this.inspectCut ? from : null;
-    this.inspectPan = this.inspectFrom || this.inspectCut ? 0 : 1;
+    prepareWorld(reframed(view, STAGE), reframed(this.inspection.view, STAGE));
     this.inspecting = true;
     this.inspectLabel.replaceChildren(el('strong', { text: target.label }));
     if (target.loss) {
@@ -718,20 +751,11 @@ export class MorningScene implements Scene {
       if (target.detail !== S().morning.broken) this.inspectLabel.append(el('br'), target.detail);
     } else this.inspectLabel.append(' · ' + target.detail);
     this.inspectCaption.hidden = false;
+    // The line about the night makes room for the visit: what was pressed there hands the keyboard over to the way back.
+    if (document.activeElement === button && this.caption?.contains(button)) this.visitBack.focus({ preventScroll: true });
     if (this.canStartDay) this.nextButton.textContent = devices
       ? fmt(line('Jour {n} · Ouvrir la fiche', 'Day {n} · Inspect device'), { n: this.state.day + 1 })
       : `${this.nextLabel} · ${S().sector[sector]}`;
-  }
-
-  private captureInspection({ x, y, w, h }: View): HTMLCanvasElement | null {
-    const copy = document.createElement('canvas');
-    const ratio = this.app.pixelRatio;
-    copy.width = Math.round(w * ratio);
-    copy.height = Math.round(h * ratio);
-    const ctx = copy.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(this.app.canvas, x * ratio, y * ratio, w * ratio, h * ratio, 0, 0, copy.width, copy.height);
-    return copy;
   }
 
   private closeInspection(restoreFocus: boolean): void {
@@ -747,19 +771,17 @@ export class MorningScene implements Scene {
 
   private inspectView(): View {
     const { view, overview } = this.inspection!;
-    const progress = calmMotion() ? 1 : this.inspectionProgress;
-    const pan = this.inspectFrom ? 1 - smoothstep(0, 1, this.inspectPan) : 0;
-    const enter = (1 - smoothstep(0, 1, progress)) * (1 - pan);
-    const from = this.inspectFrom ?? overview;
-    return { ...view,
-      cx: view.cx + (overview.cx - view.cx) * .24 * enter + (from.cx - view.cx) * pan,
-      cy: view.cy + (overview.cy - view.cy) * .24 * enter + (from.cy - view.cy) * pan,
-      zoom: view.zoom - .23 * enter + (from.zoom - view.zoom) * pan,
+    const enter = calmMotion() ? 0 : 1 - smoothstep(0, 1, this.inspectionProgress);
+    const shot = { ...view,
+      cx: view.cx + (overview.cx - view.cx) * .24 * enter,
+      cy: view.cy + (overview.cy - view.cy) * .24 * enter,
+      zoom: view.zoom - .23 * enter,
     };
+    return this.glide?.at(shot) ?? shot;
   }
 
   /** On to the day — or to the chapter this morning is waiting for. */
-  private next(dawnRepairs?: RepairKey[]): void {
+  private next(dawnRepairs?: readonly RepairKey[]): void {
     const chapter = chapterWaiting(this.state);
     if (chapter) {
       goChapter(this.app, chapter);
@@ -777,8 +799,9 @@ export class MorningScene implements Scene {
   update(dt: number): void {
     this.time += dt;
     this.cassette?.update(dt);
-    this.inspectPan = Math.min(1, this.inspectPan + dt / INSPECT_PAN);
-    if (this.inspectPan === 1) this.inspectCut = null;
+    if (this.glide && !this.glide.advance(dt)) this.glide = null;
+    if (this.sideChange && !this.sideChange.advance(dt)) this.sideChange = null;
+    this.ring = Math.min(1, this.ring + dt / RING_OUT);
     this.inspectionProgress = this.inspecting
       ? Math.min(1, this.inspectionProgress + dt / INSPECT_IN)
       : Math.max(0, this.inspectionProgress - dt / INSPECT_OUT);
@@ -793,7 +816,7 @@ export class MorningScene implements Scene {
   private painting(ctx: CanvasRenderingContext2D, still: boolean, alpha = 1): void {
     const plate = { zoom: PUSH_FROM + (still ? 0 : PUSH_BY * smoothstep(0, PUSH_SECONDS, this.time)), focusX: DAWN_FOCUS.x, focusY: DAWN_FOCUS.y };
     const bounds = drawPlate(ctx, this.picture, { ...plate, alpha });
-    if (alpha === 1) this.followPainting(bounds ?? dawnFrame({ w: STAGE_W, h: STAGE_H }, plate.zoom), still);
+    this.followPainting(bounds ?? dawnFrame({ w: STAGE_W, h: STAGE_H }, plate.zoom), still);
     if (bounds) {
       ctx.save(); ctx.globalAlpha = alpha;
       this.garden.draw(ctx, bounds, this.time, still);
@@ -803,40 +826,19 @@ export class MorningScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     const still = calmMotion();
-    this.painting(ctx, still);
     const progress = still ? Number(this.inspecting) : this.inspectionProgress;
-    if (!this.inspection || progress <= 0) return;
-    const { view, frame } = this.inspection;
-    const visibility = smoothstep(0.04, 0.39, progress);
-    if (visibility <= 0) return;
-    const marker = still ? 1 : smoothstep(.5, 1, progress) * smoothstep(.42, 1, this.inspectPan);
-    drawWorld(ctx, this.inspectView(), { ...frame, time: this.time, hoverRadius: SPOT_RADIUS * marker });
-    applyDayGrade(ctx, view, .46);
-    if (visibility < 1) {
-      // Dissolve from the same painting inside the inspection rectangle. The
-      // world draws its own alpha layers, so the dissolve belongs over the shot.
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(view.x, view.y, view.w, view.h);
-      ctx.clip();
-      this.painting(ctx, still, 1 - visibility);
-      ctx.restore();
+    const shown = this.inspection ? smoothstep(0.04, 0.39, progress) : 0;
+    if (!this.inspection || shown <= 0) {
+      this.painting(ctx, still);
+      return;
     }
-    if (!still && this.inspectCut) {
-      // Dip the picture at the cut so opposite views of the roof never overlay each other.
-      const leaving = this.inspectPan < .5;
-      const shade = leaving ? smoothstep(0, .5, this.inspectPan) : 1 - smoothstep(.5, .96, this.inspectPan);
-      const opacity = this.inspecting ? 1 : visibility;
-      ctx.save();
-      if (leaving) {
-        ctx.globalAlpha = opacity;
-        ctx.drawImage(this.inspectCut, view.x, view.y, view.w, view.h);
-      }
-      ctx.globalAlpha = shade * opacity;
-      ctx.fillStyle = '#21180e';
-      ctx.fillRect(view.x, view.y, view.w, view.h);
-      ctx.restore();
-    }
+    const ring = still ? 1 : smoothstep(.5, 1, progress) * smoothstep(.42, 1, this.ring);
+    const view = reframed(this.inspectView(), STAGE);
+    drawWorld(ctx, this.sideChange?.at(view) ?? view, { ...this.inspection.frame, time: this.time, hoverRadius: SPOT_RADIUS * ring });
+    applyDayGrade(ctx, STAGE, .46);
+    this.sideChange?.draw(ctx, STAGE);
+    // The world draws its own alpha layers, so the dissolve belongs over the shot.
+    if (shown < 1) this.painting(ctx, still, 1 - shown);
   }
 
   onPointerMove(pointer: Pointer): void {
@@ -863,6 +865,7 @@ export class MorningScene implements Scene {
       return;
     }
     if (event.target instanceof HTMLElement && event.target.closest('button, summary, input')) return;
-    if (code === 'Enter') this.next();
+    // The key that cut the sunrise short does not turn the report as well.
+    if (code === 'Enter' && this.time > READABLE) this.next();
   }
 }

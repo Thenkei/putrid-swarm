@@ -41,6 +41,10 @@ it('commits each answer once, rejects unaffordable actions and keeps old dates c
 });
 
 it('keeps the garage and roadblock consistent with village decisions',()=>{
+  // Broken down on the bend, he is not at his bench before Hugo has given him a hand.
+  expect(mechanicOnRoad(setup('tow'))).toBe(true);
+  expect(mechanicAtBench(answerIncident(setup('tow'),'tow','help')!)).toBe(true);
+  expect(mechanicAtBench(setup('parcel'))).toBe(true);
   const tow=answerIncident(setup('tow'),'tow','keep')!;
   expect(mechanicAtBench(tow)).toBe(false);
   expect(mechanicOnRoad(tow)).toBe(true);

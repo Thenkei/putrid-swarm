@@ -5,12 +5,13 @@
 import receiptArt from '../assets/crossbow-receipt.webp';
 import registerArt from '../assets/police-register.webp';
 import rackArt from '../assets/police-rack-close.webp';
+import gapArt from '../assets/police-rack-close-gaps.webp';
 import unsealedArt from '../assets/crossbow-unsealed.webp';
 import reportArt from '../assets/chief-report.webp';
 import type { ChiefReport } from '../core/chief-report';
 import {
-  breakSeal, parcelBroken, rackParcels, rackPlace, rackVisible, readRegister, receiptDigit, registerDigit, registerNotesMissingSeal,
-  registerRead, registerReadable, sealHours, sealNumber, sealRefusal, WRONG_SEALS_TO_BACKROOM, wrongSeals, type ParcelContent,
+  breakSeal, emptyPlace, parcelBroken, rackParcels, rackPlace, rackVisible, readRegister, receiptDigit, registerDigit, registerNotesMissingSeal,
+  registerRead, registerReadable, sealHours, sealNumber, sealRefusal, sealsLeft, WRONG_SEALS_TO_BACKROOM, wrongSeals, type ParcelContent,
 } from '../core/crossbow-search';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
 import { LOCATIONS } from '../core/data/locations';
@@ -22,8 +23,9 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
+import { closeSoftly, closeThenAnswer } from '../engine/shade';
 import { platePoint } from './common';
-import { fitPaper } from './hand-paper';
+import { fitPaper, putPaperDown } from './hand-paper';
 import './seal-rack.css';
 
 /** The digit the grease or the ink has eaten, drawn as a blot over a blank. */
@@ -89,17 +91,34 @@ export function registerPaper(state: GameState): HTMLElement {
   return paper;
 }
 
-/** A close-up looked at over the place (the rack, the opened case), with one button to go back to it. A paper is held instead (`paperDialog`). */
-export function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
-  const back = el('button', { class: 'btn', text: backLabel, onClick: () => dialog.close() });
+/**
+ * A close-up looked at over the place (the rack, the opened case), with one button to go back to it. A paper is held instead
+ * (`paperDialog`). `leadsOn` tells whether another window comes next: that one opens over it as it goes, and the place does
+ * not flash between the two.
+ */
+export function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching'), leadsOn = () => false) {
+  let gone = false;
+  const done = () => {
+    if (gone) return;
+    gone = true;
+    dialog.remove();
+    closed();
+  };
+  const leave = () => (leadsOn() ? closeThenAnswer(dialog, done) : closeSoftly(dialog));
+  const back = el('button', { class: 'btn', text: backLabel, onClick: leave });
   const dialog = el('dialog', { class: 'seal-dialog' }, [el('h2', { text: heading }), ...body, el('div', { class: 'seal-actions' }, [back])]);
   dialog.setAttribute('aria-label', heading);
   dialog.addEventListener('keydown', event => event.stopPropagation());
-  dialog.addEventListener('close', () => { dialog.remove(); closed(); }, { once: true });
+  dialog.addEventListener('cancel', event => {
+    if (!leadsOn()) return;
+    event.preventDefault();
+    leave();
+  });
+  dialog.addEventListener('close', done);
   app.ui.append(dialog);
   dialog.showModal();
   back.focus({ preventScroll: true });
-  return { dialog, back };
+  return { dialog, back, leave };
 }
 
 /**
@@ -108,7 +127,7 @@ export function sealDialog(app: App, heading: string, body: HTMLElement[], close
  * the paper to put it back. No heading: its name is written on it.
  */
 export function paperDialog(app: App, label: string, paper: HTMLElement, foot: readonly HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
-  const back = el('button', { class: 'lived-leave', text: backLabel, onClick: () => dialog.close() });
+  const back = el('button', { class: 'lived-leave', text: backLabel, onClick: () => putPaperDown(dialog) });
   back.setAttribute('aria-label', backLabel);
   const stage = el('div', { class: 'paper-stage' }, [paper]);
   stage.tabIndex = -1;
@@ -135,12 +154,18 @@ export function paperDialog(app: App, label: string, paper: HTMLElement, foot: r
     if (allowPaging) update();
   };
   dialog.addEventListener('keydown', event => event.stopPropagation());
-  dialog.addEventListener('click', event => { if (!(event.target as Element).closest('.seal-paper, button')) dialog.close(); });
+  dialog.addEventListener('click', event => { if (!(event.target as Element).closest('.seal-paper, button')) putPaperDown(dialog); });
+  dialog.addEventListener('cancel', event => { event.preventDefault(); putPaperDown(dialog); });
   dialog.addEventListener('close', () => { window.removeEventListener('resize', fit); dialog.remove(); closed(); }, { once: true });
   window.addEventListener('resize', fit);
   app.ui.append(dialog);
   dialog.showModal();
   fit();
+  if (allowPaging) {
+    // While it settles in the hand the paper leans, and reaches past its stage: whether it has a rest is only known after.
+    more.hidden = true;
+    void Promise.allSettled(paper.getAnimations().map(settling => settling.finished)).then(update);
+  }
   // The focus goes to the paper being read: nothing on it is pointed out from code.
   stage.focus({ preventScroll: true });
   return { dialog, back };
@@ -210,21 +235,32 @@ export function revealCase(app: App, art: string | undefined, closed: () => void
 const RACK_AT = { floor: { x: .42, y: .52 }, backroom: { x: .655, y: .43 } } as const;
 const REGISTER_AT = { x: .672, y: .628 };
 
+/** What lights up there (place-shapes.ts): the rack with the gap its parcel has left, or the cell's barred door. */
+export function rackOutline(state: GameState): string {
+  if (rackPlace(state) !== 'floor') return 'rack-backroom';
+  const gap = emptyPlace(state);
+  return gap === null ? 'rack-floor' : `rack-floor-${gap}`;
+}
+
 /** The register and the rack, on the station plate. Unchanged hud when the station is not today's place. */
 export function policeProps(app: App, open: { register: () => void; rack: () => void }, plate: string, veil: number): HTMLElement[] {
   const state = app.state!;
   if (state.where !== 'police' || !registerReadable(state)) return [];
   const props: HTMLElement[] = [];
   const place = rackPlace(state);
+  const gap = emptyPlace(state);
   if (place === 'floor') {
     const rack = el('span', { class: 'police-rack' });
     if (veil > 0) rack.style.setProperty('--veil', veil.toFixed(3));
+    leaveGap(rack, gap);
     props.push(rack);
   }
-  const spot = (at: { x: number; y: number }, name: string, note: string, onClick: (() => void) | null, kind: string) => {
+  // Its close-up is ready before it is opened: the parcel is not seen on it for a blink.
+  if (gap !== null) new Image().src = gapArt;
+  const spot = (at: { x: number; y: number }, name: string, note: string, onClick: (() => void) | null, kind: string, spent = false) => {
     const p = platePoint(plate, at.x, at.y);
     // Under lock it can still be looked at: it says where it is, and nothing opens.
-    const button = el('button', { class: `spot seal-spot ${onClick ? '' : 'blocked'}`, data: { seal: kind }, style: { left: `${p.x}px`, top: `${p.y}px` },
+    const button = el('button', { class: `spot seal-spot ${onClick ? '' : 'blocked'} ${spent ? 'spent' : ''}`, data: { seal: kind }, style: { left: `${p.x}px`, top: `${p.y}px` },
       title: note, ...(onClick && { onClick }) }, [
       el('span', { class: 'ring', text: '?' }),
       el('span', { class: 'tag' }, [name, el('small', { text: note })]),
@@ -235,8 +271,27 @@ export function policeProps(app: App, open: { register: () => void; rack: () => 
   props.push(spot(REGISTER_AT, L('Main courante', 'Day register'), L('Lecture libre', 'Free to read'), open.register, 'register'));
   const rackName = L('Râtelier des saisies', 'Rack of seized goods');
   if (place === 'locked') props.push(spot(RACK_AT.backroom, rackName, L('Sous clé, dans la cellule', 'Locked in the cell'), null, 'rack'));
-  else props.push(spot(RACK_AT[place], rackName, place === 'backroom' ? L('Dans la cellule, porte ouverte', 'In the cell, door open') : L('Quatre scellés', 'Four seals'), open.rack, 'rack'));
+  // Once the crossbow is out of it, nothing glints there any more: the gap says it all. The other seals can still be broken.
+  else props.push(spot(RACK_AT[place], rackName, place === 'backroom' ? L('Dans la cellule, porte ouverte', 'In the cell, door open') : sealCount(sealsLeft(state)), open.rack, 'rack', gap !== null));
   return props;
+}
+
+/** The crossbow's parcel is gone for good: a picture of the rack shows the gap it leaves (the four of them are side by side in one picture). */
+function leaveGap(rack: HTMLElement, place: number | null): void {
+  if (place === null) return;
+  rack.dataset.gap = String(place);
+  rack.style.setProperty('--gap', String(place));
+}
+
+/** The seals still whole on the rack. */
+function sealCount(left: number): string {
+  switch (left) {
+    case 4: return L('Quatre scellés', 'Four seals');
+    case 3: return L('Trois scellés', 'Three seals');
+    case 2: return L('Deux scellés', 'Two seals');
+    case 1: return L('Un scellé', 'One seal');
+    default: return L('Plus aucun scellé', 'No seals left');
+  }
 }
 
 /** What the rack's close-up says before a seal is chosen. */
@@ -271,7 +326,10 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   const forecast = el('p', { class: 'seal-forecast' });
   status.setAttribute('role', 'status');
   const picture = el('div', { class: 'seal-rack' });
-  picture.style.backgroundImage = `url("${rackArt}")`;
+  // The parcel opened just now is unwrapped where it stands: its gap is there the next time the rack is looked at.
+  const gap = emptyPlace(initial);
+  leaveGap(picture, gap);
+  picture.style.backgroundImage = (gap === null ? '' : `url("${gapArt}"), `) + `url("${rackArt}")`;
   let chosen = -1;
   // After the Chief's night the same seal no longer costs time.
   const hours = sealHours(initial);
@@ -305,7 +363,7 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   picture.append(...opened, ...tags);
   let revealTimer: number | undefined;
   const art = el('div', { class: 'seal-display' }, [picture]);
-  const { dialog, back } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [art, notes, numbers, status, forecast], () => {
+  const { dialog, back, leave } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [art, notes, numbers, status, forecast], () => {
     if (revealTimer !== undefined) {
       window.clearTimeout(revealTimer);
       if (app.state?.where === 'police' && !app.ui.inert) {
@@ -315,7 +373,7 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
       }
     }
     closed();
-  });
+  }, undefined, () => revealTimer !== undefined);
   dialog.classList.add('seal-inspect');
   dialog.querySelector('.seal-actions')!.append(breakButton);
   paint();
@@ -324,7 +382,8 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
     const state = app.state!;
     tags.forEach((tag, index) => {
       const broken = parcelBroken(state, index);
-      opened[index]!.hidden = !broken;
+      opened[index]!.hidden = !broken || index === gap;
+      tag.hidden = index === gap;
       for (const button of [tag, labels[index]!]) {
         button.classList.toggle('broken', broken);
         button.setAttribute('aria-pressed', String(index === chosen));
@@ -383,9 +442,7 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
       status.textContent = L('La cire se fend. La ficelle retombe.', 'The wax splits. The string falls slack.');
       back.textContent = L('Déballer le colis', 'Unwrap the parcel');
       back.focus({ preventScroll: true });
-      revealTimer = window.setTimeout(() => {
-        if (dialog.isConnected && dialog.open) dialog.close();
-      }, CROSSBOW_LIFT_AFTER_MS);
+      revealTimer = window.setTimeout(() => { if (dialog.isConnected) leave(); }, CROSSBOW_LIFT_AFTER_MS);
       return;
     }
     const content = parcelContent(outcome.parcel.content as Exclude<ParcelContent, 'crossbow'>);

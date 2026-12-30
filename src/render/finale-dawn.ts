@@ -4,14 +4,16 @@
 // Maire's lectern on its side in both. When she was not stopped on the last night a patch of grass
 // takes it out of either, and she is drawn on her cart among the others. Those Hugo helped are laid
 // in as well: the baker and the family in the garden, the man across the street at his window
-// beyond the shed. Every position is in pixels of the plate as it ships; the plates are never repainted.
+// beyond the shed's fence. On the ride before it, another house stands on the lane where it is turned over. Every position
+// is in pixels of the plate as it ships; the plates are never repainted.
 // core/finale.ts says who is shown; this only knows where.
 
 import clearedUrl from '../assets/finale-dawn-cleared.webp';
 import clearedVictoryUrl from '../assets/finale-dawn-cleared-victory.webp';
+import neighbourUrl from '../assets/finale-dawn-neighbour.webp';
+import laneHouseUrl from '../assets/finale-lane-house.webp';
 import type { Helped, MayorAtDawn } from '../core/finale';
 import { sprite } from '../engine/assets';
-import windowUrl from './garden-window.webp';
 
 /** Where a plate was drawn on the stage (what `drawPlate` returns). */
 export interface PlateRect {
@@ -21,7 +23,7 @@ export interface PlateRect {
   readonly h: number;
 }
 
-/** The size the garden and shed plates ship at. */
+/** The size the garden, shed and lane plates ship at. */
 const PLATE = { w: 1280, h: 853 } as const;
 /** The grass under the lectern and the megaphone, as tools/finale-dawn-patch.mjs cuts it. */
 const PATCH = { x: 792, y: 436, w: 352, h: 200 } as const;
@@ -47,11 +49,13 @@ const IN_THE_GARDEN: Readonly<Partial<Record<Helped, Standing>>> = {
 /** The sprites the garden needs, by their key in the art manifest. */
 export const DAWN_SPRITES: readonly string[] = [MAYOR.key, ...Object.values(IN_THE_GARDEN).map((who) => who.key)];
 
-/** The lit half of the painting of his window (the shuttered one is below it), and where it shows beyond the garden from the shed. */
-const WINDOW = { crop: { x: 196, y: 28, w: 416, h: 372 }, x: 92, y: 318, w: 150, feather: 0.3 } as const;
+/** The corner of his house beyond the fence, behind what grows there, as tools/shed-dawn.py cuts it (`HOUSE`). */
+const HOUSE = { x: 0, y: 180, w: 200, h: 285 } as const;
 
-let art: { cleared: HTMLImageElement; clearedVictory: HTMLImageElement; window: HTMLImageElement } | undefined;
-let glimpse: HTMLCanvasElement | null | undefined;
+/** The low house of the lane, whole, where its gabled one stands, as tools/finale-lane-house.py cuts it (`BOX`). */
+const LANE_HOUSE = { x: 0, y: 105, w: 495, h: 545 } as const;
+
+let art: Record<'cleared' | 'clearedVictory' | 'neighbour' | 'laneHouse', HTMLImageElement> | undefined;
 
 const image = (url: string): HTMLImageElement => {
   const img = new Image();
@@ -63,34 +67,7 @@ const ready = (img: HTMLImageElement): boolean => img.complete && img.naturalWid
 
 /** Starts loading the pictures that are not in the art manifest. */
 export function prepareFinaleDawn(): void {
-  art ??= { cleared: image(clearedUrl), clearedVictory: image(clearedVictoryUrl), window: image(windowUrl) };
-}
-
-/** The window with its edges faded out, so it reads as a light between the trees and not as a cut-out. */
-function windowGlimpse(): HTMLCanvasElement | null {
-  if (glimpse !== undefined) return glimpse;
-  prepareFinaleDawn();
-  const source = art?.window;
-  if (!source || !ready(source)) return null;
-  const { crop, feather } = WINDOW;
-  const canvas = document.createElement('canvas');
-  canvas.width = crop.w;
-  canvas.height = crop.h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return (glimpse = null);
-  ctx.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
-  // Two straight fades, one each way: what is left is opaque in the middle and gone at every edge.
-  ctx.globalCompositeOperation = 'destination-in';
-  for (const [x1, y1] of [[crop.w, 0], [0, crop.h]] as const) {
-    const fade = ctx.createLinearGradient(0, 0, x1, y1);
-    fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    fade.addColorStop(feather / 2, '#000');
-    fade.addColorStop(1 - feather / 2, '#000');
-    fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, crop.w, crop.h);
-  }
-  return (glimpse = canvas);
+  art ??= { cleared: image(clearedUrl), clearedVictory: image(clearedVictoryUrl), neighbour: image(neighbourUrl), laneHouse: image(laneHouseUrl) };
 }
 
 function stand(ctx: CanvasRenderingContext2D, plate: PlateRect, who: Standing): void {
@@ -133,12 +110,18 @@ export function drawDawnCrowd(ctx: CanvasRenderingContext2D, plate: PlateRect, m
   ctx.restore();
 }
 
-/** His window, lit, beyond the garden to the left of plate_finale_shed: he raises the lamp he kept on the back door all night. */
+/** His house beyond the garden, to the left of plate_finale_shed: he raises at the window the lamp he kept on the back door all night. */
 export function drawWatchingWindow(ctx: CanvasRenderingContext2D, plate: PlateRect): void {
-  const lit = windowGlimpse();
-  if (!lit) return;
+  prepareFinaleDawn();
+  if (!art || !ready(art.neighbour)) return;
   const scale = plate.w / PLATE.w;
-  const w = WINDOW.w * scale;
-  const h = (WINDOW.crop.h / WINDOW.crop.w) * w;
-  ctx.drawImage(lit, plate.x + WINDOW.x * scale - w / 2, plate.y + WINDOW.y * scale - h / 2, w, h);
+  ctx.drawImage(art.neighbour, plate.x + HOUSE.x * scale, plate.y + HOUSE.y * scale, HOUSE.w * scale, HOUSE.h * scale);
+}
+
+/** The lane is tiled with its own mirror image: the second house stands on that one, or the first would face itself at every other joint. */
+export function drawLaneHouse(ctx: CanvasRenderingContext2D, plate: PlateRect): void {
+  prepareFinaleDawn();
+  if (!art || !ready(art.laneHouse)) return;
+  const scale = plate.w / PLATE.w;
+  ctx.drawImage(art.laneHouse, plate.x + LANE_HOUSE.x * scale, plate.y + LANE_HOUSE.y * scale, LANE_HOUSE.w * scale, LANE_HOUSE.h * scale);
 }

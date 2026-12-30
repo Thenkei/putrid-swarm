@@ -1,4 +1,5 @@
 import { choiceRow, el } from '../engine/dom';
+import { liftShade } from '../engine/shade';
 import { S } from '../engine/i18n';
 import type { App } from '../engine/app';
 import { notebookButton } from './field-notebook';
@@ -74,6 +75,8 @@ export class PauseMenu {
       const current = actions.findIndex(button => button === document.activeElement);
       actions[(current + (event.shiftKey ? -1 : 1) + actions.length) % actions.length]!.focus();
     });
+    // One sheet turned into the other: the shade is there already, and the night under it is not to be seen lit in between.
+    if (this.overlay.firstElementChild) dialog.style.animation = 'none';
     this.overlay.replaceChildren(dialog);
     resume.focus();
   }
@@ -84,6 +87,8 @@ export class PauseMenu {
       this.waiting = null;
       return;
     }
+    const menu = this.overlay.firstElementChild;
+    if (menu) liftShade(menu);
     this.overlay.replaceChildren();
     for (const node of this.blocked) node.inert = false;
     this.blocked = [];

@@ -1,0 +1,15 @@
+{
+  "id": "hedge_chimes",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Hollow aluminium wind chimes in a light breeze, soft melodic ringing tones, long decay.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 3.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:19:32.000Z",
+  "bytes": 56885,
+  "sha256": "09a6cd7db1c38f8b0a839b85c9f8a4ed7d82756da3faf64b964237e4d91085bb"
+}

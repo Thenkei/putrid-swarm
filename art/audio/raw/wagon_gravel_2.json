@@ -1,0 +1,15 @@
+{
+  "id": "wagon_gravel_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Car tyres rolling slowly on a gravel driveway, close, stones crunching under rubber. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.4,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:11.000Z",
+  "bytes": 23030,
+  "sha256": "3f168e6dade1725e7318c7361417949ad29177ced182651e942d75f844f6f338"
+}

@@ -9,12 +9,15 @@ import { chapterLook, chapterReport } from './chapter-look';
 
 import { PLATE, OVER, pointOnShot, shotTransform, type Cam, type Shot, type ShotLayer } from './shot-camera';
 import { PauseMenu } from './pause';
+import chainLinks from '../render/shed-chain.webp';
 import leadSleeves from '../render/shed-lead-sleeves.webp';
+import openLock from '../render/shed-padlock.webp';
 import bakerHands from '../assets/baker-hands.webp';
 import { calmMotion } from '../render/lighting';
+import { contactShadow } from '../render/shadows';
 import HANDS from '../render/fp-hands.json';
 import { BAKER, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, pathBetween, sequence, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
-import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
+import { bindPromptButton, promptLayer, replaceAnswers, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { markEpic } from '../core/epics';
 import { clockLabel, settleShed } from '../core/game';
@@ -58,10 +61,14 @@ import { sprite, warmArt } from '../engine/assets';
 import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import { onPointed, pointedAt, reached } from '../engine/pointing';
+import { svg } from '../engine/svg';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, pickLine, say, sayAny, showSubtitle, type VoiceId } from '../engine/voice';
 import { Atmosphere, drawArm } from './atmosphere';
+import { cardLaid } from './common';
 import { goDay, goEnd, goTitle } from './flow';
+import { outlinePath, type PlaceOutline } from './place-things';
 import './orchard.css';
 import './shed.css';
 
@@ -100,6 +107,20 @@ const SUPPLIES = {
   ...BENCH_ITEMS,
   bowl: { x: 18, y: 205, w: 228, h: 329 },
   flour: { x: 250, y: 227, w: 188, h: 273 },
+};
+/** Their outlines as they are painted, in the same pixels: what lights up under the hand, and what it can take hold of. */
+const OUTLINES: Readonly<Record<keyof typeof SUPPLIES, PlaceOutline>> = {
+  leads: [[380, 444], [400, 439], [425, 436], [445, 438], [465, 443], [485, 451], [502, 462], [525, 460], [548, 463], [570, 470], [590, 481], [606, 496], [618, 514], [624, 531], [621, 544], [610, 550],
+    [590, 553], [602, 566], [614, 579], [618, 589], [615, 598], [605, 602], [596, 601], [572, 590], [546, 578], [543, 563], [528, 561], [505, 565], [484, 567], [500, 576], [518, 583], [531, 592],
+    [532, 604], [525, 615], [505, 616], [480, 611], [458, 614], [420, 618], [397, 619], [370, 618], [348, 614], [330, 607], [318, 596], [315, 585], [320, 574], [332, 565], [350, 560], [380, 557]],
+  hammer: [[646, 527], [650, 515], [660, 507], [671, 505], [666, 500], [668, 490], [675, 480], [686, 470], [702, 463], [722, 460], [748, 460], [767, 462], [769, 472], [752, 474], [728, 477], [748, 478],
+    [768, 480], [767, 492], [745, 493], [790, 503], [830, 512], [880, 520], [912, 528], [934, 534], [942, 546], [938, 562], [930, 573], [914, 579], [890, 574], [850, 560], [800, 544], [760, 531],
+    [735, 525], [716, 525], [711, 528], [700, 525], [693, 527], [687, 541], [679, 550], [668, 552], [655, 548], [648, 539]],
+  bowl: [[46, 248], [57, 230], [68, 212], [82, 209], [115, 205], [142, 205], [168, 207], [190, 209], [201, 215], [212, 236], [220, 249], [236, 256], [244, 267], [246, 282], [246, 498], [242, 514],
+    [230, 523], [200, 530], [150, 536], [130, 541], [112, 540], [60, 531], [38, 525], [27, 511], [21, 494], [21, 275], [26, 262], [36, 252]],
+  flour: [[243, 264], [256, 250], [272, 238], [287, 233], [320, 234], [337, 241], [352, 248], [368, 250], [374, 232], [383, 208], [391, 198], [401, 199], [405, 207], [402, 218], [394, 238], [385, 259],
+    [404, 272], [418, 283], [431, 293], [435, 306], [436, 330], [440, 347], [427, 351], [434, 372], [438, 398], [435, 430], [444, 449], [443, 463], [455, 475], [467, 487], [440, 491], [410, 497],
+    [370, 502], [325, 505], [308, 499], [293, 493], [280, 499], [266, 506], [247, 509], [256, 495], [262, 487], [255, 472], [249, 440], [247, 350], [252, 325], [259, 314], [250, 298], [245, 284]],
 };
 const PICKUP: Partial<Record<PromptId, Item>> = {
   take_bowl: 'bowl', refill: 'bowl', take_flour: 'flour', take_hammer: 'hammer', take_leads: 'leads',
@@ -170,8 +191,8 @@ const SPOT = {
   far: at(WIDE, 0.47, 0.74),
   /** His feet, in front of the post. */
   seat: at(SHOT.post, 0.53, 0.86),
-  /** The padlock on the post. */
-  padlock: at(SHOT.post, 0.6, 0.33),
+  /** The keyhole of the padlock on the post. */
+  keyhole: at(SHOT.post, 0.6055, 0.357),
   /** The loose end of the chain on the floor, where the leads are clipped. */
   coil: at(SHOT.post, 0.08, 0.6),
   /** The inside edge of the last painted link, where the tether takes over. */
@@ -187,10 +208,27 @@ const SPOT = {
 
 /** How tall he is drawn at the post, sitting. */
 const SEATED = 400;
+/**
+ * The padlock once it has given (tools/shed-padlock.mjs), in pixels of the post's picture: its place without its body,
+ * then the body, which drops off one leg of the shackle and hangs by the other. `x` and `y` are where each lies shut.
+ */
+const LOCK = {
+  place: { x: 695, y: 245, w: 160, h: 140 },
+  body: { x: 700, y: 250, sw: 170, sh: 152, scale: PLATE.w / 1536 },
+  heel: { x: 724.5, y: 275 },
+  drop: 6,
+  hang: 0.42,
+} as const;
+/** Where along the key's hand the lock begins once the key is in: its bit is inside. */
+const KEY_IN = { x: 0.15, y: 0.075 };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const clamp01 = (v: number): number => clamp(v, 0, 1);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** How cold and green the edges of the shed are, by who is there. */
+const GLOOM: Readonly<Record<Zone, number>> = { feral: 0.4, drift: 0.18, lucid: 0, breaking: 0 };
+/** How bright the doorway gets as he is let out into the morning. */
+const DAYLIGHT = 0.4;
 const smooth = (t: number): number => {
   const c = clamp01(t);
   return c * c * (3 - 2 * c);
@@ -284,12 +322,16 @@ const FIRST: readonly VoiceId[] = ['vo_baker_first_1', 'vo_baker_first_2', 'vo_b
 const INTRO_SECONDS = 2.8;
 const TAKE_SECONDS = 0.5;
 const FLOUR_INSERT = 2.65;
+/** When each of the four pictures of his hands takes over from the one before, and how long that takes. */
+const HANDS_AT = [0, .48, 1.14, 1.83] as const;
+const HANDS_TURN = .16;
 const POSE_FADE = 0.22;
 const RECOIL_SECONDS = 0.56;
 /** His shadow on the wall: a convulsion of the current, and the length of his collapse under the hammer. */
 const SHOCK_FRAME_SECONDS = 0.075;
 const COLLAPSE_SECONDS = 0.7;
-const OUTRO: Readonly<Record<Ending, number>> = { freed: 6.2, finished: 4.2, chained: 3.4, emptied: 5.6, bitten: 2.6 };
+/** How long each way out is played. After a bite the picture is black before the body has done falling: it ends with that sound. */
+const OUTRO: Readonly<Record<Ending, number>> = { freed: 6.2, finished: 4.2, chained: 3.4, emptied: 5.6, bitten: 2.1 };
 const rememberEnding = (ending: Ending): boolean => remember(endingId('shed', ending));
 
 /** The sprite each older painting of him is drawn from. Between them he moves on painted cels (src/render/shed-baker.ts). */
@@ -305,7 +347,7 @@ const POSE_SPRITE: Readonly<Record<Pose, string>> = {
 };
 /** Where his shackle is, as fractions of each sprite: the end of the chain. */
 const SHACKLE: Readonly<Record<Pose, Point>> = {
-  feral: { x: 0.72, y: 0.84 },
+  feral: { x: 0.83, y: 0.79 },
   drift: { x: 0.66, y: 0.88 },
   lucid: { x: 0.64, y: 0.92 },
   lunge: { x: 0.8, y: 0.86 },
@@ -360,6 +402,11 @@ export class ShedScene implements Scene {
   private white = 0;
   private red = 0;
   private flicker = 0;
+  /** The light of the shed follows who is there: cold while only the virus is, warm while he is. It slides, never jumps. */
+  private gloom = 0;
+  private warmth = 0;
+  /** 1 while he lunges. The red comes at once, and takes a moment to go. */
+  private menace = 0;
   /** 0 looking where we stand, 1 looking at the bare wall. */
   private away = 0;
   /** 0 standing, 1 sitting on the upturned pot. */
@@ -399,6 +446,8 @@ export class ShedScene implements Scene {
   private sawTarp = false;
   private said = new Set<string>();
   private ending: Ending | null = null;
+  /** How much of its shade lies over the last picture: none while the report is put down to look at it. */
+  private shade: () => number = () => 1;
 
   private readonly atmo = new Atmosphere({ mist: 2, leaves: 3, motes: 46 });
   /** The right hand, when it comes into view: where its fingers are going, how it leans and how far it has got. */
@@ -450,7 +499,9 @@ export class ShedScene implements Scene {
   }
 
   enter(): void {
+    this.chainLinks.src = chainLinks;
     this.leadPainting.src = leadSleeves;
+    this.openLock.src = openLock;
     this.bakerHands.src = bakerHands;
     audio.setAmbience('day');
     audio.setMusic('shed');
@@ -796,7 +847,7 @@ export class ShedScene implements Scene {
         el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : resume, onClick: () => this.settle() }),
       ]),
     ]);
-    chapterReport(card, line('Revoir le poteau', 'Look at the post'));
+    this.shade = chapterReport(card, line('Revoir le poteau', 'Look at the post'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
     const record = card.querySelector<HTMLElement>('.orchard-record')!;
     record.tabIndex = -1;
@@ -894,6 +945,7 @@ export class ShedScene implements Scene {
     this.white = Math.max(0, this.white - dt * 1.9);
     this.red = Math.max(0, this.red - dt * 2.2);
     this.flicker = Math.max(0, this.flicker - dt * 3);
+    this.light(dt);
     if (this.take && (this.take.t += dt) >= TAKE_SECONDS) this.take = null;
     if (this.recoil && (this.recoil.time += dt) >= RECOIL_SECONDS) this.recoil = null;
     this.atmo.update(dt);
@@ -908,7 +960,9 @@ export class ShedScene implements Scene {
         this.flourInsert = null;
         audio.fadeOut('knead', 0.5);
       }
-    } else if (this.phase === 'play') this.play(dt);
+    }
+    // Played in the tick the close-up ends too: the flour may have brought him back, and he speaks before he can be asked.
+    if (this.flourInsert === null && this.phase === 'play') this.play(dt);
     if (this.phase === 'outro' && this.ending && this.phaseTime >= OUTRO[this.ending]) {
       if (isShedFate(this.ending)) this.settle();
       else this.showCard();
@@ -1219,8 +1273,8 @@ export class ShedScene implements Scene {
         // Two hands under a bowl, when there are two.
         support = this.oneArm ? 0 : 1;
       } else if (this.lastDoing === 'unlock') {
-        const p = this.onScreen(SPOT.padlock);
-        wanted = { tip: { x: p.x + 6 + Math.sin(this.time * 19) * 4, y: p.y + 14 }, lean: -0.5, art: art('key'), reach: 1 };
+        // The hand turns about the hole the key is in.
+        wanted = { tip: this.onScreen(SPOT.keyhole), lean: -0.42 + (calmMotion() ? 0 : Math.sin(this.time * 11) * 0.06), art: art('key'), reach: 1 };
       } else if (o.holding) {
         const l = this.onScreen(this.lap());
         // Held out at his side, in reach of him and of the eye.
@@ -1232,7 +1286,8 @@ export class ShedScene implements Scene {
     } else if (this.lastDoing === 'current') {
       wanted = { tip: { x: 150 + Math.sin(this.time * 40) * 3, y: 640 }, lean: 0.35, art: art('leads'), reach: 0.5 };
     }
-    const k = 1 - Math.exp(-dt * (wanted ? 9 : 16));
+    // Drawn back at once, but not from the lock that has just given: that one is seen to leave.
+    const k = 1 - Math.exp(-dt * (wanted ? 9 : this.ending === 'freed' ? 6 : 16));
     if (wanted) {
       this.hand = {
         tip: { x: lerp(this.hand.tip.x, wanted.tip.x, k), y: lerp(this.hand.tip.y, wanted.tip.y, k) },
@@ -1306,7 +1361,8 @@ export class ShedScene implements Scene {
       } else if (n > 0) {
         target.zoom = 1.05 + 0.34 * n;
         target.x = lerp(target.x, face.x, n);
-        target.y = lerp(target.y, face.y + 110, n);
+        // Up to the padlock while the key is in it: it was half under the bar, and Hugo's sleeve ended above the other.
+        target.y = lerp(target.y, face.y + (this.lastDoing === 'unlock' ? -16 : 110), n);
       }
       // Sitting on an upturned pot: lower, a little wider, looking up at him.
       target.y -= this.seated * 46;
@@ -1319,6 +1375,14 @@ export class ShedScene implements Scene {
     // Looking away: while the current runs, and while it is ended with the hammer.
     const look = this.lastDoing === 'current' || (this.phase === 'outro' && (this.ending === 'finished' || (this.ending === 'emptied' && this.phaseTime > 2.6)));
     this.away = clamp01(this.away + (look ? dt * 2.2 : -dt * 1.8));
+  }
+
+  private light(dt: number): void {
+    const { presence, place, beat } = this.shed, zone = zoneOf(presence), post = place === 'post';
+    const turn = 1 - Math.exp(-dt * 7);
+    this.gloom += ((post && beat !== 'arrive' ? GLOOM[zone] : 0) - this.gloom) * turn;
+    this.warmth += ((post && zone === 'lucid' ? 1 : 0) - this.warmth) * turn;
+    this.menace = beat === 'lunge' ? 1 : Math.max(0, this.menace - dt * 4);
   }
 
   // ───────────────────────────── HUD ─────────────────────────────
@@ -1341,7 +1405,7 @@ export class ShedScene implements Scene {
       this.pickups.clear();
       this.suppliesEl.replaceChildren();
       const nodes = prompts.map((prompt) => this.buildPrompt(prompt));
-      replacePrompts(this.questionsEl, nodes.filter(node => node.classList.contains('ask')), this.root, false);
+      replaceAnswers(this.questionsEl, nodes.filter(node => node.classList.contains('ask')), this.root);
       replacePrompts(this.promptsEl, nodes.filter(node => !node.classList.contains('ask')), this.root);
     }
     const held = this.held();
@@ -1374,6 +1438,9 @@ export class ShedScene implements Scene {
     this.remnantEl.classList.toggle('low', o.remnant < 0.35);
     this.remnantFill.style.width = `${o.remnant * 100}%`;
     const draining = o.hurt && this.lastDoing === 'current' && o.presence > SHED.breaking;
+    // As far as silence brings him: its key says so too.
+    const hushed = this.lastDoing === 'silence' && !o.named && !o.briefed && o.presence >= SHED.silenceCeiling;
+    this.promptEls.get('silence')?.classList.toggle('spent', hushed);
     const tip = !inPlay ? ''
       : o.beat === 'arrive' ? line('Sur le seuil · Examiner', 'Doorway · Inspect')
       : o.beat === 'lunge' ? s.shed.prompt.dodge
@@ -1382,8 +1449,7 @@ export class ShedScene implements Scene {
       : canAsk(o) ? s.shed.window
       : o.close ? line('À sa portée', 'Within reach')
       : o.place === 'post' && o.near > 0 && o.presence < SHED.feral ? line('Il va bondir', 'He’ll lunge')
-      : this.lastDoing === 'silence' && !o.named && !o.briefed && o.presence >= SHED.silenceCeiling
-        ? line('Le silence ne suffit plus.', 'Silence is not enough.') : '';
+      : hushed ? line('Le silence ne suffit plus.', 'Silence is not enough.') : '';
     if (this.windowEl.textContent !== tip) this.windowEl.textContent = tip;
     this.windowEl.classList.toggle('on', !!tip);
     this.windowEl.classList.toggle('danger', draining || o.beat === 'lunge' || (o.near > 0 && o.presence < SHED.feral));
@@ -1445,13 +1511,21 @@ export class ShedScene implements Scene {
     bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
     const item = PICKUP[prompt.id];
     if (item) {
-      const pickup = el('button', {
-        class: 'shed-pickup', data: { item }, title: label,
-        onClick: () => this.promptDown(prompt.id),
-        onEnter: () => node.classList.add('aimed'), onLeave: () => node.classList.remove('aimed'),
-      });
+      const { x, y, w, h } = SUPPLIES[item];
+      const d = outlinePath(OUTLINES[item]);
+      const shape = svg('path', { class: 'place-shape', d });
+      const pickup = el('button', { class: 'shed-pickup', data: { item }, title: label, onClick: () => this.promptDown(prompt.id) });
+      pickup.append(svg('svg', { viewBox: `${x} ${y} ${w} ${h}`, 'aria-hidden': 'true' }, [shape, svg('path', { class: 'shed-hand', d })]));
       pickup.tabIndex = -1; // Tab already reaches this action via its labelled key.
       pickup.setAttribute('aria-label', label);
+      // The thing and its key light up together, whichever of the two he is on.
+      const light = (): void => {
+        const pointed = pointedAt(pickup);
+        node.classList.toggle('aimed', pointed);
+        shape.classList.toggle('is-on', pointed || pointedAt(node));
+        shape.classList.toggle('is-focus', reached(node));
+      };
+      for (const either of [pickup, node]) onPointed(either, light);
       this.pickups.set(prompt.id, pickup);
       this.suppliesEl.append(pickup);
     }
@@ -1490,47 +1564,31 @@ export class ShedScene implements Scene {
     ctx.restore();
   }
 
-  private shadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, alpha: number): void {
-    ctx.save();
-    ctx.fillStyle = `rgba(20, 14, 8, ${alpha})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  private readonly chainLinks = new Image();
 
-  /** A chain from one point to another, link by link, slack or taut. */
+  /** A chain from one point to another, link by link, slack on the ground or taut: links of the painted one it hangs from (tools/shed-chain.py). */
   private drawChain(ctx: CanvasRenderingContext2D, from: Point, to: Point, sag: number, ring: number): void {
-    const length = Math.hypot(to.x - from.x, to.y - from.y);
-    const links = Math.max(3, Math.round(length / 15));
+    const art = this.chainLinks;
+    if (!art.complete || !art.naturalWidth) return;
+    const links = Math.max(3, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 15));
     const curve = (t: number): number => lerp(from.y, to.y, t) + Math.sin(t * Math.PI) * (sag + ring * Math.sin(t * Math.PI * 3));
-    ctx.save();
-    for (let i = 0; i < links; i++) {
-      const t = (i + 0.5) / links;
-      const x = lerp(from.x, to.x, t);
-      const y = curve(t);
-      const next = Math.min(1, t + 0.5 / links);
-      const angle = Math.atan2(curve(next) - y, lerp(from.x, to.x, next) - x);
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.strokeStyle = '#321a10';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      const wide = i % 2 === 0;
-      ctx.ellipse(0, 0, 10, wide ? 5.5 : 2, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = wide ? '#9e6139' : '#74482b';
-      ctx.lineWidth = 3.8;
-      ctx.stroke();
-      ctx.strokeStyle = wide ? '#d19a5e' : '#b68047';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 10, wide ? 5.5 : 2, 0, Math.PI * 1.06, Math.PI * 1.63);
-      ctx.stroke();
-      ctx.restore();
+    const lies = clamp01(sag / 26);
+    for (let i = 0; i < links; i++) contactShadow(ctx, lerp(from.x, to.x, (i + 0.5) / links) + 2, curve((i + 0.5) / links) + 6, 15, 7, 0.5 * lies);
+    // One in two is seen from its side, the next edge on, through both of its neighbours.
+    for (const edge of [0, 1]) {
+      for (let i = edge; i < links; i += 2) {
+        const t = (i + 0.5) / links;
+        const x = lerp(from.x, to.x, t);
+        const y = curve(t);
+        const next = Math.min(1, t + 0.5 / links);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.atan2(curve(next) - y, lerp(from.x, to.x, next) - x));
+        if (edge) ctx.drawImage(art, 0, 32, 56, 16, -14, -4, 28, 8);
+        else ctx.drawImage(art, 0, 0, 56, 32, -14, -8, 28, 16);
+        ctx.restore();
+      }
     }
-    ctx.restore();
   }
 
   private readonly leadPainting = new Image();
@@ -1654,7 +1712,7 @@ export class ShedScene implements Scene {
       const ring = still ? 0 : Math.sin(recoil * Math.PI * 6) * (1 - recoil) ** 2 * 24;
       this.drawChain(ctx, chainFrom, end, lerp(26, 0, clamp01(near * 1.6)), ring);
     }
-    this.shadow(ctx, base.x, base.y - 4, height * 0.42, height * 0.06, 0.45);
+    contactShadow(ctx, base.x, base.y - 6, height * 0.52, height * 0.1, 0.8);
     if (frame) {
       this.drawFrame(ctx, frame, x, y, h, 1);
       return;
@@ -1741,7 +1799,7 @@ export class ShedScene implements Scene {
     if (chainFrom) this.drawChain(ctx, chainFrom, onFloor || !frame ? rest : this.shackleOf(frame, x, y, h), onFloor ? 28 : 26, 0);
     if (onFloor) this.drawShackleProp(ctx, rest, k);
     if (!frame) return;
-    this.shadow(ctx, x, y - 4, h * 0.34, h * 0.05, 0.45 * alpha);
+    contactShadow(ctx, x, y - 6, h * 0.42, h * 0.08, 0.8 * alpha);
     this.drawFrame(ctx, frame, x, y, h, alpha);
   }
 
@@ -1759,6 +1817,7 @@ export class ShedScene implements Scene {
       const ctx = this.app.ctx;
       const o = this.shed;
       if (place === 'post') {
+        if (this.ending === 'freed') this.drawOpenLock(ctx);
         if (o.wired) this.drawLeads(ctx, 'post', this.lastDoing === 'current');
         this.drawBaker(ctx, SPOT.seat, SEATED, SPOT.tether);
       }
@@ -1769,6 +1828,30 @@ export class ShedScene implements Scene {
         if (o.wired) this.drawLeads(ctx, 'bench', this.lastDoing === 'current');
       }
     };
+  }
+
+  private readonly openLock = new Image();
+
+  /** The padlock has given: its body drops off one leg of the shackle and swings from the other. Shut, it is the plate's own. */
+  private drawOpenLock(ctx: CanvasRenderingContext2D): void {
+    const art = this.openLock;
+    if (!art.complete || !art.naturalWidth) return;
+    const { place, body, heel, drop, hang } = LOCK;
+    const still = calmMotion(), settled = still || this.phase === 'card';
+    const t = this.phaseTime, given = settled ? 1 : smooth(t / 0.12);
+    ctx.save();
+    if (still && this.phase !== 'card') ctx.globalAlpha *= smooth(t / 0.25);
+    ctx.translate(0, -OVER * SHOT.post.focusY);
+    ctx.drawImage(art, 0, 0, place.w, place.h, place.x, place.y, place.w, place.h);
+    ctx.translate(heel.x, heel.y + drop * given);
+    ctx.rotate(settled ? hang : hang * (1 - Math.exp(-2.4 * t) * Math.cos(8.5 * t)));
+    // It hangs clear of the post now, and throws its shade on it.
+    ctx.shadowColor = `rgba(14, 8, 4, ${0.6 * given})`;
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetX = 5;
+    ctx.shadowOffsetY = 6;
+    ctx.drawImage(art, 0, place.h, body.sw, body.sh, body.x - heel.x, body.y - heel.y, body.sw * body.scale, body.sh * body.scale);
+    ctx.restore();
   }
 
   private readonly benchGaps = new Map<keyof typeof BENCH_ITEMS, HTMLCanvasElement>();
@@ -1831,8 +1914,8 @@ export class ShedScene implements Scene {
     const pan = (1 - smooth(alpha)) * 220;
     this.drawShot(ctx, WALL, { zoom: 1.08 + (still ? 0 : Math.sin(this.time * 0.6) * 0.01), x: CX + pan, y: CY }, alpha, () => {
       const hammer = this.ending === 'finished' || this.ending === 'emptied';
+      // With the leads off he is still between the light and the wall: his shadow leaves with it.
       const live = this.lastDoing === 'current';
-      if (!live && !hammer) return;
       const blow = this.ending === 'finished' ? 1.9 : 3.6;
       const struck = hammer && this.phaseTime > blow;
       const shock = sequence('shock');
@@ -1935,7 +2018,22 @@ export class ShedScene implements Scene {
         // The left fingers tuck behind the near edge of the bowl as it comes up.
         drawArm(ctx, sprite('desk_hand_open'), { x: this.hand.tip.x - 48, y: this.hand.tip.y + 66 }, { height: 620, lean: 0.55, reach: this.support * this.handReach, mirror: true, alpha: 1 - this.away });
       }
-      drawArm(ctx, art, this.hand.tip, { height: 620, lean: this.hand.lean, reach: this.handReach, alpha: 1 - this.away });
+      const { tip, lean } = this.hand, arm = { height: 620, lean, reach: this.handReach, alpha: 1 - this.away };
+      if (this.hand.art !== 'shed_hands_key') {
+        drawArm(ctx, art, tip, arm);
+        return;
+      }
+      // What of the key is past the hole is in the padlock.
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(lean);
+      ctx.beginPath();
+      ctx.rect(-STAGE_W, 0, STAGE_W * 2, STAGE_W * 2);
+      ctx.rotate(-lean);
+      ctx.translate(-tip.x, -tip.y);
+      ctx.clip();
+      drawArm(ctx, art, tip, { ...arm, contact: KEY_IN });
+      ctx.restore();
     }
   }
 
@@ -1958,13 +2056,11 @@ export class ShedScene implements Scene {
       ctx.globalAlpha = 1;
     };
 
-    const zone = zoneOf(o.presence);
-    // A shed is dark at the edges; darker, and greener, while only the virus is there.
+    // A shed is dark at the edges; darker, and greener, while only the virus is there. Warmer while he is.
     edge(10, 8, 4, 0.42, 0.42);
-    if (o.beat !== 'arrive' && o.place === 'post') edge(8, 22, 10, zone === 'feral' ? 0.4 : zone === 'drift' ? 0.18 : 0, 0.45);
-    // Warmer while he is there.
-    if (zone === 'lucid' && o.place === 'post') flat('#ffcf7a', 0.05 + (still ? 0 : Math.sin(this.time * 1.4) * 0.015));
-    edge(150, 12, 8, this.red * 0.75 + (o.beat === 'lunge' ? 0.3 : 0), 0.3);
+    edge(8, 22, 10, this.gloom, 0.45);
+    flat('#ffcf7a', this.warmth * (0.05 + (still ? 0 : Math.sin(this.time * 1.4) * 0.015)));
+    edge(150, 12, 8, this.red * 0.75 + this.menace * 0.3, 0.3);
     if (still) edge(248, 212, 153, this.flicker * .14 + this.white * .3, .45);
     else {
       flat('#fff3cc', this.flicker * 0.18);
@@ -1976,7 +2072,7 @@ export class ShedScene implements Scene {
       const t = this.phaseTime;
       switch (this.ending) {
         case 'freed':
-          flat('#fff6e0', clamp01((t - 5) / 1.2) * 0.4);
+          flat('#fff6e0', clamp01((t - 5) / 1.2) * DAYLIGHT);
           break;
         case 'finished':
           flat('#000', clamp01((t - 2.4) / 1.4));
@@ -1994,7 +2090,13 @@ export class ShedScene implements Scene {
           break;
       }
     }
-    if (this.phase === 'card') flat('#0a0806', 0.45);
+    if (this.phase === 'card') {
+      const laid = cardLaid(this.phaseTime);
+      // The post comes back from what the way out ended on: the daylight he was let into, or the dark.
+      if (this.ending === 'freed') flat('#fff6e0', DAYLIGHT * (1 - laid));
+      else flat('#000', 1 - laid);
+      flat('#0a0806', 0.45 * laid * this.shade());
+    }
   }
 
   render(ctx: CanvasRenderingContext2D): void {
@@ -2018,14 +2120,21 @@ export class ShedScene implements Scene {
     this.drawVeil(ctx);
     if (this.flourInsert !== null && this.bakerHands.complete && this.bakerHands.naturalWidth) {
       const t = this.flourInsert;
-      const pose = t < .48 ? 0 : t < 1.14 ? 1 : t < 1.83 ? 2 : 3;
+      const pose = HANDS_AT.filter(at => t >= at).length - 1;
       const sw = this.bakerHands.naturalWidth / 2, sh = this.bakerHands.naturalHeight / 2;
       const push = still ? 1 : 1 + .045 * smooth(t / FLOUR_INSERT);
       const dw = STAGE_W * push, dh = dw * sh / sw;
       ctx.save();
-      ctx.globalAlpha = still ? 1 : Math.min(smooth(t / .14), smooth((FLOUR_INSERT - t) / .18));
-      ctx.drawImage(this.bakerHands, (pose % 2) * sw, Math.floor(pose / 2) * sh, sw, sh,
-        (STAGE_W - dw) / 2, CY - dh * .54, dw, dh);
+      const shown = still ? 1 : Math.min(smooth(t / .14), smooth((FLOUR_INSERT - t) / .18));
+      const hands = (index: number, alpha: number) => {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(this.bakerHands, (index % 2) * sw, Math.floor(index / 2) * sh, sw, sh,
+          (STAGE_W - dw) / 2, CY - dh * .54, dw, dh);
+      };
+      // One gesture, not four pictures: each comes over the one before, which stays whole under it.
+      const turned = still || pose === 0 ? 1 : smooth((t - HANDS_AT[pose]!) / HANDS_TURN);
+      if (turned < 1) hands(pose - 1, shown);
+      hands(pose, shown * turned);
       ctx.restore();
     }
 

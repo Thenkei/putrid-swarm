@@ -15,7 +15,7 @@
 .dawn-call[data-chapter=shed] i { background-size:185% auto; background-position:56% 22%; }
 .dawn-call[data-chapter=radio] { left:34px; }
 .dawn-call:is(:hover,:focus-visible) { color:var(--amber); outline:2px solid currentColor; }
-.morning-inspect-caption:not([hidden]) ~ .dawn-call, #ui:has(.vcr-deck:not([hidden])) .dawn-call { visibility:hidden; }
+.morning-inspect-caption:not([hidden]) ~ :is(.dawn-call, .morning-headline), #ui:has(.vcr-deck:not([hidden])) .dawn-call { visibility:hidden; }
 @media (prefers-reduced-motion:no-preference) {
   .dawn-call[data-chapter=shed] i { animation:dawn-rattle 5s 1.6s 2; }
   .dawn-call:not([data-chapter=shed]) i { animation:dawn-signal 4s 1s 2; }
@@ -40,7 +40,11 @@
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 10px;
 }
 .report-tools:empty { display:none; }
-.report-links { flex:none; }
+/* The buttons follow the last line of the report. What is left of the page is below them. */
+.morning-layout .report-body { flex-grow:0; }
+.report-links, .report-tools { flex:none; }
+.report-links { margin-top:auto; }
+.morning-layout .report .actions { margin-top:0; }
 .morning-layout .report .report-tools button {
   width:auto; flex:1; margin:4px 0; font:500 18px/1.1 var(--hud-font);
 }
@@ -112,12 +116,16 @@
 /* One sheet and one set of inspection buttons. In the short version every
    door is its own clickable gauge, with the exact losses on inspection. */
 @media (width > 1100px) and (height > 610px) {
+  /* Beside the report, not over its button. */
+  #stage:has(.morning-layout) #subtitle { left:406px; }
   .morning-layout .report { padding:18px 20px; }
   .morning-layout .report .actions { padding-top:5px; }
   .morning-layout .report .actions .btn { min-height:48px; }
-  .morning-layout .report p { font:18px/1.2 var(--hud-font); margin:7px 0; }
+  .morning-layout .report p { font:18px/1.2 var(--hud-font); margin:7px 0; text-wrap:balance; }
+  .morning-layout .report.tight p { margin:4px 0; }
   .morning-layout .report .note:not(.alarm) { color:#624220; }
   .morning-layout .report table { font:19px/1.2 var(--hud-font); font-variant-numeric:tabular-nums; }
+  .morning-layout .report.tight:not(.compact) table { line-height:1.12; margin:0; }
   .morning-layout .report.compact table {
     display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:4px 0 12px;
   }

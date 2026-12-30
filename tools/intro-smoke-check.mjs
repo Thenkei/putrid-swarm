@@ -35,7 +35,7 @@ try {
           draw(image, ...args);
         };
         const ui = document.createElement('div');
-        const fixture = { ui, ctx, save() {}, go() { this.started = true; } };
+        const fixture = { ui, ctx, save() {}, dissolve() {}, go() { this.started = true; } };
         const rand = Math.random;
         try {
           let seed = 54;

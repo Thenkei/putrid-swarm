@@ -201,7 +201,17 @@ async function play(branch) {
       await page.keyboard.press('Enter');
       await page.locator('.radio-heard[open]').waitFor({state:'hidden'});
     }
+    // The light of what the stage shows.
+    const light=()=>page.evaluate(()=>{
+      const canvas=document.querySelector('#game'),d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let sum=0;
+      for(let i=0;i<d.length;i+=40)sum+=d[i]+d[i+1]+d[i+2];
+      return sum;
+    });
+    const under=await light();
     await tap('.chapter-revisit summary');await see('.chapter-revisit[open]');
+    await page.waitForTimeout(600);
+    assert.ok(await light()>under*1.3,'the picture asked for stays in the dark of the report');
     await shot('revisit');await page.keyboard.press('Escape');
     await tap('.radio-card .btn');
     await see(replay?'[data-menu-item=continue]':'.yard-frame');

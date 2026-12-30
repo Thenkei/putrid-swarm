@@ -18,6 +18,9 @@ export const yardArt = (): string[] => [
   'wagon_front', 'wagon_back',
 ];
 
+/** The yard as it is played by day, with the neighbours who come to it on foot. */
+export const dayArt = (): string[] => [...yardArt(), ...named('road_mail', 'road_camper', 'road_mechanic')];
+
 /** Every sheet that shows this kind of infected. */
 const infectedArt = (type: EnemyTypeId): string[] =>
   [...spriteKeys()].filter(key => /^(mob|en|boss|chief)_/.test(key) && key.split('_').includes(type));
@@ -37,12 +40,14 @@ export const nightArt = (night: number): string[] => [
 /** The full moon, played over the live yard: the pack, and him out on foot. Added to the night it interrupts. */
 export const moonArt = (night: number): string[] => [
   ...nightArt(night), 'hero_walk', 'hero_halt', 'hero_tin', ...named('hero_departure', 'epic_pack', 'epic_wolf'),
-  'hero_run', 'hero_pivots', 'hero_between', 'hero_fall',
+  'hero_run', 'hero_pivots', 'hero_between', 'hero_fall', 'desk_hand_open', 'orchard_fg_grass_a', 'orchard_fg_grass_b',
+  // The stragglers of the clearing are the night's own infected; these are only seen there.
+  'chief_turn_atlas', 'epic_thrown_shambler', 'epic_fallen',
 ];
 
-/** The wagon leaving the yard or coming back to it, and him walking to it when that is shown. */
+/** The wagon leaving the yard or coming back to it, whoever waits by the road, and him walking to it when that is shown. */
 export const travelArt = (approach?: ApproachShot | null): string[] => [
-  'car_turn_sweep', 'wagon_tyres', 'wagon_motion', 'wagon_board', 'wagon_board_ink', 'wagon_board_turn', 'wagon_sill',
+  'car_turn_sweep', 'wagon_tyres', 'wagon_motion', 'wagon_board', 'wagon_board_ink', 'wagon_board_turn', 'wagon_sill', ...named('road_'),
   ...(approach ? [
     ...named('hero_departure'), 'hero_walk', 'hero_halt', 'hero_pivots', 'hero_between',
     ...(approach.window ? ['hero_window'] : []), ...(approach.descent ? ['hero_window_descent'] : []),

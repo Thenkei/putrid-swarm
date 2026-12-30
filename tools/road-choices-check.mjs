@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { newCampaign } from '../src/core/game.ts';
 import { build } from '../src/core/yard.ts';
 import { launch } from './browser.mjs';
+import { endsInFullLines } from './last-lines.mjs';
 
 const [url = 'http://127.0.0.1:5173/', dir] = process.argv.slice(2);
 if (dir) await mkdir(dir, {recursive:true});
@@ -123,6 +124,7 @@ async function tour(lang, width, height, day, detour=false) {
     const words = await page.locator('.road-talk').innerText();
     await again(fork);
     assert.equal(await page.locator('.road-talk').innerText(),words);
+    await endsInFullLines(page,'.road-talk :is(p,blockquote)');
     await shot('tip');
     if (day===4) {
       assert.equal((await read()).people.camper.met,1);

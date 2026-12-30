@@ -8,7 +8,7 @@
 .sleeve-open span { text-decoration:underline; text-underline-offset:3px; }
 .sleeve-open:is(:hover,:focus-visible) { color:#ffe6a9; outline:1px solid; outline-offset:-2px; }
 .sleeve-view {
-  width:min(100vw,1024px); height:min(100dvh,746px); max-width:none; max-height:none;
+  width:min(100 * var(--vw),1024px); height:min(100 * var(--vh),746px); max-width:none; max-height:none;
   padding:0; margin:auto; background:#140f0b; border:1px solid #806141; color:#f4dfb9;
   overflow:hidden; font:18px/1.16 var(--hud-font); pointer-events:auto;
 }

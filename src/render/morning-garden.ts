@@ -7,7 +7,8 @@ type Point = { x: number; y: number };
 type Bounds = Point & { w: number; h: number };
 // Coordinates in the 690 × 460 reference painting. The registered one-arm plate shares these landmarks.
 const PAPER_W = 690, PAPER_H = 460;
-const PATCHES = [{ x: 272, y: 353, size: 42 }, { x: 316, y: 332, size: 34 }] as const;
+// Two clumps of daisies, a flower of which is about half the head of the hare that sits by the gate (54 across).
+const PATCHES = [{ x: 272, y: 353, size: 25 }, { x: 316, y: 332, size: 20 }] as const;
 const FIRST_LANDING = 7.75;
 const SECOND_FLIGHT = 2.4;
 const TAU = Math.PI * 2;
@@ -155,7 +156,7 @@ export class MorningGarden {
     ctx.save(); ctx.translate(x, y);
     if (!flight && !still) ctx.globalAlpha *= smoothstep(0, .18, t);
     ctx.rotate(bend * Math.sin(10 * t) * .42);
-    const width = 24 + 5 * (flight ? smoothstep(0, .15, t) : 1) * (1 - smoothstep(.72, 1, t));
+    const width = 17 + 4 * (flight ? smoothstep(0, .15, t) : 1) * (1 - smoothstep(.72, 1, t));
     dawnCel(ctx, 'butterfly', pose, 0, 0, width, to.x < from.x);
     ctx.restore();
   }

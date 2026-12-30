@@ -4,6 +4,7 @@ import { launch } from './browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { marksClear, pickUp, putBack } from './dawn-things.mjs';
+import { endsInFullLines } from './last-lines.mjs';
 
 const [url,dir] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -70,6 +71,7 @@ try {
       await page.evaluate(()=>document.fonts.ready);
       await page.waitForTimeout(770);
       await shot(mode);
+      await endsInFullLines(page,'.report-body > p');
     };
     const press=async selector=>{
       const control=page.locator(selector);
@@ -137,7 +139,7 @@ try {
     assert.equal(await page.locator(next).innerText(),before);
     await press('.tape-launch');
     await page.keyboard.press('Escape');
-    assert.ok(await page.locator('.vcr-deck').isHidden());
+    await page.locator('.vcr-deck').waitFor({state:'hidden'});
     await press('.report-toggle');
     for(const sector of ['portail','grange','verger','arriere']){
       await press(door(sector));
@@ -210,6 +212,14 @@ try {
     await press('.report-toggle');
     assert.equal(await page.locator('.report .repairs-open').count(),0);
     await layout(report);
+    // More rows than the page holds: the wheel brings the rest up, and the buttons below stay whole all along.
+    const foot='.report-tools button,.report-links button';
+    await layout(foot);
+    assert.ok(await page.locator('.report-body.scrolls').evaluate(body=>body.scrollHeight>body.clientHeight+2));
+    await page.locator('.report-body').hover();
+    await page.mouse.wheel(0,600);
+    await page.locator('.report-body:not(.scrolls)').waitFor();
+    await layout(foot);
     const chapter=await page.locator(next).innerText();
     const group='.morning-device-link[data-group=silent]';
     if (await page.locator(group).count()) {

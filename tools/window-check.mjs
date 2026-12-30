@@ -88,6 +88,17 @@ async function run(lang, touch) {
     // after a save. Allow for that extra round trip and no searches.
     await resume(touch ? start : { ...start, hoursLeft:3.5 });
     await enter();
+    if(!touch)for(const [width,height] of [[1920,1080],size]){
+      // The painting is square, far from both sides of the screen: the words start where it does, and it has no bare edge.
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(440);
+      const [picture,words,soft]=await d.evaluate(room=>{
+        const board=room.querySelector('.room-board');
+        return [board.getBoundingClientRect().left,room.querySelector('.lived-note').getBoundingClientRect().left,
+          parseFloat(getComputedStyle(board,'::before').backgroundSize)];
+      });
+      assert.ok(picture>200&&Math.abs(words-picture)<2&&soft>40,JSON.stringify({width,picture,words,soft}));
+    }
     assert.equal(await strip.count(),0);
     assert.equal(await d.locator('.window-print').count(),0);
     await points.first().click();

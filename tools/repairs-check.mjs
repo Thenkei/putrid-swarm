@@ -180,6 +180,8 @@ async function tour(lang, mode='') {
     await click('.repair-add');
     await click(row('portail')+'.repair-more');
     assert.match(await hp('portail'),/0 → 80/);
+    // The row carries the bill of both goes.
+    assert.match(await p.locator(row('portail')+'.repair-site small').innerText(),/^\s*2\s+30 min/);
     await check('survey');
     await click('.repair-fill');
     assert.match(await p.locator('.repair-status').innerText(),/09:00/);

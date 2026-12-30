@@ -7,6 +7,7 @@ import { shellsOf } from '../core/shells';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
+import { calmMotion } from '../engine/motion';
 import { drawClosedFront, hasFront } from '../render/village-access';
 import { el } from '../engine/dom';
 import { S, daylightLabel, durationLabel, fmt, line as L } from '../engine/i18n';
@@ -60,6 +61,32 @@ export function arrangeMap(root: HTMLElement, state: GameState, pins: HTMLElemen
   fit();
   desktopPlace?.addEventListener('change', fit);
   return () => desktopPlace?.removeEventListener('change', fit);
+}
+
+/**
+ * A place is read beside its pin and kept above it, where it hides no other door. Call this before it is chosen: the
+ * function it returns then carries the tag there from where the hand pressed it, instead of cutting to it.
+ */
+export function tagInHand(pin: HTMLElement): (() => void) | null {
+  const tag = pin.querySelector<HTMLElement>('.tag'), stem = pin.querySelector<HTMLElement>('.stem');
+  if (!tag || !stem || calmMotion() || getComputedStyle(tag).visibility !== 'visible') return null;
+  const from = tag.getBoundingClientRect(), scale = from.width / tag.offsetWidth;
+  const size = ({ width, height }: DOMRect) => ({ width: width / scale + 'px', height: height / scale + 'px' });
+  return () => {
+    const to = tag.getBoundingClientRect();
+    if (Math.hypot(from.left - to.left, from.top - to.top) < 2) return;
+    // It is hung by its foot, or by a corner: as large as it was, it is measured where that puts it.
+    const { width, height } = tag.style;
+    Object.assign(tag.style, size(from));
+    const hung = tag.getBoundingClientRect();
+    Object.assign(tag.style, { width, height });
+    const steady = { alignContent: 'start', overflow: 'hidden' };
+    tag.animate([
+      { ...steady, ...size(from), translate: `${(from.left - hung.left) / scale}px ${(from.top - hung.top) / scale}px` },
+      { ...steady, ...size(to), translate: '0 0' },
+    ], { duration: 190, easing: 'cubic-bezier(.3,.6,.3,1)' });
+    stem.animate({ opacity: [0, 0, 1] }, 260);
+  };
 }
 
 /** Show what the player can still reach. Don't roll encounters or expose hidden loot. */

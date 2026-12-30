@@ -8,6 +8,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { say, subtitleActive } from '../engine/voice';
+import { closeSoftly } from '../engine/shade';
 import sirenBox from '../assets/siren-box.webp';
 import { discover } from './scene-evidence';
 import './seal-rack.css';
@@ -68,7 +69,7 @@ export function openSirenFind(app: App, closed: () => void): void {
   const art = el('img');
   art.src = sirenBox;
   art.alt = '';
-  const take = el('button', { class: 'btn btn-primary', text: s.card.take, onClick: () => dialog.close() });
+  const take = el('button', { class: 'btn btn-primary', text: s.card.take, onClick: () => closeSoftly(dialog) });
   const dialog = el('dialog', { class: 'seal-dialog seal-reveal-dialog siren-find' }, [
     el('p', { class: 'siren-find-kicker', text: s.title }),
     el('h2', { text: s.card.name }),

@@ -52,8 +52,10 @@ async function play(branch) {
     for (const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
     const draw=CanvasRenderingContext2D.prototype.drawImage;
     window.ropeDraws=0;
+    window.lockDraws=0;
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
       if(image.src?.endsWith('/shed_fg_rope.webp')) window.ropeDraws++;
+      if(image.src?.includes('shed-padlock')) window.lockDraws++;
       return draw.call(this,image,...args);
     };
   },{initial,morning,lang,replay});
@@ -74,9 +76,13 @@ async function play(branch) {
     const [u,v]={bowl:[.15,.525],flour:[.255,.345],leads:[.36,.62],hammer:[.64,.62]}[item];
     const box=await page.locator('#game').boundingBox();
     const x=box.x+box.width*u, y=box.y+box.height*v;
-    const target=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.item,[x,y]);
+    const target=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[data-item]')?.dataset.item,[x,y]);
     assert.equal(target,item);
-    if(!phone)await page.mouse.move(x,y);
+    if(!phone){
+      await page.mouse.move(x,y);
+      assert.deepEqual(await page.locator('.shed-pickup:has(.place-shape.is-on)').evaluateAll(lit=>lit.map(node=>node.dataset.item)),[item],
+        'the thing under the pointer lights up in its own shape, and its neighbour does not');
+    }
     await shot(action);
     if(phone)await page.touchscreen.tap(x,y);
     else await page.mouse.click(x,y);
@@ -241,8 +247,19 @@ async function play(branch) {
       if(hammer)await tap('.qte-strike');
       else{
         if(water)await hold('give_water');
-        else await tap('.qte-give_flour');
+        else{
+          // Brought back by the flour, he names her before he can be asked anything: no question shows on the way.
+          await page.evaluate(()=>{
+            window.told=[];
+            new MutationObserver(changes=>{
+              if(/boulangère|baker/i.test(document.querySelector('#subtitle.on')?.textContent??''))window.told.push('her');
+              for(const change of changes)for(const node of change.addedNodes)if(node.nodeType===1&&(node.matches('.qte-ask_stash')||node.querySelector('.qte-ask_stash')))window.told.push('ask');
+            }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});
+          });
+          await tap('.qte-give_flour');
+        }
         await see('.qte-ask_stash');
+        if(!water)assert.equal(await page.evaluate(()=>window.told[0]),'her');
         await measure('near',false);
         await tap('.qte-step_back');
         if(water){
@@ -258,13 +275,25 @@ async function play(branch) {
     if(branch!=='bitten'){
       await see('.shed-card.'+outcome);
       assert.equal(await ropeDraws(),entered);
+      // The padlock hangs open behind the report of the man it let go, and of no other.
+      assert.equal(await page.evaluate(()=>window.lockDraws>0),outcome==='freed');
       const hour=await page.locator('.orchard-hour').textContent();
       assert.equal(await page.locator('.shed-dressing').count(),branch==='water'?1:0);
       const action=await page.locator('.shed-card .btn').textContent();
       assert.match(action,replay?/menu/i:/5/);
       await measure('report',branch==='freed'||replay);
+      // The light of what the stage shows.
+      const light=()=>page.evaluate(()=>{
+        const canvas=document.querySelector('#game'),d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        let sum=0;
+        for(let i=0;i<d.length;i+=40)sum+=d[i]+d[i+1]+d[i+2];
+        return sum;
+      });
+      const under=await light();
       await tap('.chapter-revisit summary');
       await see('.chapter-revisit[open]');
+      await page.waitForTimeout(600);
+      assert.ok(await light()>under*1.3,'the picture asked for stays in the dark of the report');
       await shot('revisit');
       await page.keyboard.press('Escape');
       await see('.shed-card .btn');

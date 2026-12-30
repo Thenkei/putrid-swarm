@@ -37,6 +37,12 @@ async function tour(lang, width, height) {
     return {hoursLeft,inventory,yard,rng};
   });
   const cue = key => '[data-lying='+key+'] .yard-mark';
+  // Whether the painting of the sign answers a press beside its middle, wherever its name stands.
+  const onPainting = () => page.evaluate(() => {
+    const {canvas,scene}=window.__app, box=canvas.getBoundingClientRect(), k=box.width/1280, {seen,things}=scene;
+    const p=things.find(thing => thing.key==='sign').at(seen);
+    return !!document.elementFromPoint(box.left+(p.x+28*seen.zoom)*k,box.top+p.y*k)?.closest('[data-lying=sign]');
+  });
   const skipTo = hoursLeft => page.evaluate(hoursLeft => {
     const a=window.__app;
     a.state={...a.state,hoursLeft};
@@ -57,6 +63,32 @@ async function tour(lang, width, height) {
     assert.equal(await page.locator('.yard-moment').count(),1);
     await shot('visitor');
 
+    // Gérard stands against the wagon before his name is called. He is pressed on his figure, and the wagon beside it.
+    await yard(2,11,{'week.version':1,'week.date.tow':2,'monday.carrier':1});
+    const gerard = () => page.evaluate(() => window.__app.scene.mechanic?.pose() ?? null);
+    const waiting = await gerard();
+    assert.equal(waiting.presence,1);
+    await wait('[data-lying=tow][data-painted]:not(.yard-moment) .yard-mark');
+    const feet = await page.locator(cue('tow')).boundingBox(), scale = height/720;
+    const beside = (x,y) => [feet.x+feet.width/2+x*scale, feet.y+feet.height/2+y*scale];
+    await page.mouse.move(...beside(-34,-22));
+    await page.waitForFunction(() => window.__app.scene.hoverCar && window.__app.scene.thingGlow.mechanic===0);
+    await page.mouse.move(...beside(0,-34));
+    await page.waitForFunction(() => !window.__app.scene.hoverCar && window.__app.scene.thingGlow.mechanic===1);
+    if (dir) await page.screenshot({path:dir+'/'+lang+'-gerard.png'});
+    await page.mouse.click(...beside(0,-34));
+    await click('.week-picture');
+    await click('[data-answer=help]');
+    assert.deepEqual(await gerard(),waiting);
+    await click('.week-close');
+    // Heard, he walks off along the track. With the movements reduced he fades where he stands.
+    if (lang==='fr') {
+      await page.waitForFunction(x => window.__app.scene.mechanic?.pose().x > x+1, waiting.x);
+      assert.equal((await gerard()).turned,-1);
+    }
+    await page.waitForFunction(() => !window.__app.scene.mechanic,null,{timeout:30000});
+    assert.equal(await page.locator('[data-lying=tow]').count(),0);
+
     await yard(3,10,{'epic.burnNight':2});
     const free=await snapshot();
     assert.equal(await page.locator('.migration-talk, [data-lying=camper]').count(),0);
@@ -70,6 +102,11 @@ async function tour(lang, width, height) {
     assert.deepEqual(await snapshot(),free);
     await skipTo(5);
     await shot('birds');
+    // The feathers are painted on the grass, and light up in their own shape. The flock has gone from there.
+    await wait('[data-lying=sign][data-painted] .yard-mark');
+    await page.waitForFunction(() => window.__app.scene.signSeen?.presence===1);
+    assert.equal(await page.evaluate(() => window.__app.scene.signSeen.id),'birds');
+    assert.ok(await onPainting());
     await wait(cue('sign'));
     await click(cue('sign'));
     assert.ok(await page.evaluate(async () => {
@@ -82,7 +119,8 @@ async function tour(lang, width, height) {
 
     await yard(6,2.1,{'yard.signAway':6});
     await skipTo(2);
-    await wait(cue('sign'));
+    await wait('.yard-moment'+cue('sign'));
+    assert.ok(await onPainting());
     await shot('moon');
     const atMoon=await snapshot();
     await page.keyboard.press('r');
@@ -103,7 +141,7 @@ async function tour(lang, width, height) {
     await wait('.convoy-choice[open]');
     await shot('deadline');
     await page.keyboard.press('Escape');
-    await page.locator('.convoy-choice').waitFor({state:'detached'});
+    await page.locator('.convoy-choice:not(.window-trace)').waitFor({state:'detached'});
     assert.deepEqual(await snapshot(),before);
     await click('[data-door=portail] .icon-btn');
     await click('.convoy-choice .btn:last-child');
@@ -116,7 +154,7 @@ async function tour(lang, width, height) {
     await page.keyboard.press('Control+y');
     await wait('.convoy-choice[open]');
     await page.keyboard.press('Escape');
-    await page.locator('.convoy-choice').waitFor({state:'detached'});
+    await page.locator('.convoy-choice:not(.window-trace)').waitFor({state:'detached'});
     assert.deepEqual(await snapshot(),before);
     await page.keyboard.press('Control+y');
     await click('.convoy-choice .btn:last-child');

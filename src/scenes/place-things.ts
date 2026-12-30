@@ -2,6 +2,7 @@
 // compact list all use the same hit area, name, state and action.
 
 import { el } from '../engine/dom';
+import { onPointed, pointedAt, reached } from '../engine/pointing';
 import { STAGE_H, STAGE_W, type App } from '../engine/app';
 import { platePoint } from './common';
 import { PLACE_SHAPES } from './place-shapes';
@@ -16,9 +17,9 @@ const CORNER = 6, SMALL = 46;
 /** Where the place's top bar ends, in stage pixels: no thing is pressed, or lit, through it. */
 const UNDER_BAR = 52;
 /** How far from a thing its outline begins to answer the pointer, in stage pixels, and how much of it shows just short of it. */
-const REACH = 190, NEARLY = .5;
+export const REACH = 190, NEARLY = .5;
 
-function outlinePath(points: readonly (readonly [number, number])[]): string {
+export function outlinePath(points: readonly (readonly [number, number])[]): string {
   const n = points.length;
   let d = '';
   for (let i = 0; i < n; i++) {
@@ -37,6 +38,39 @@ function holds(outline: readonly (readonly [number, number])[], x: number, y: nu
     if (a[1] > y !== b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
   }
   return inside;
+}
+
+/** The same outline without its notches. */
+function hull(outline: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+  const sorted = [...outline].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const side = (points: typeof sorted) => {
+    const kept: typeof sorted = [];
+    for (const p of points) {
+      while (kept.length > 1) {
+        const a = kept[kept.length - 2]!, b = kept[kept.length - 1]!;
+        if ((b[0] - a[0]) * (p[1] - a[1]) > (b[1] - a[1]) * (p[0] - a[0])) break;
+        kept.pop();
+      }
+      kept.push(p);
+    }
+    return kept.slice(0, -1);
+  };
+  return [...side(sorted), ...side(sorted.reverse())];
+}
+
+/** Where along the height `y` the glint of a thing lies: at `x` when the thing is there, or else in the middle of its widest part. */
+function glintAt(outline: readonly (readonly [number, number])[], x: number, y: number): number {
+  if (holds(outline, x, y)) return x;
+  const edges = outline.flatMap((a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    return a[1] > y !== b[1] > y ? [a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])] : [];
+  }).sort((a, b) => a - b);
+  let at = x, widest = 0;
+  for (let i = 1; i < edges.length; i += 2) {
+    const from = edges[i - 1]!, to = edges[i]!;
+    if (to - from > widest) { widest = to - from; at = (from + to) / 2; }
+  }
+  return at;
 }
 
 /** The outline of a thing on the stage, in pixels: its own, or a round a hand wide about its point when none was traced. */
@@ -166,8 +200,10 @@ export function placeThings(plate: string): PlaceThings {
     // stash can still be available after the last possible search.
     const notice = tip && line.parentElement?.querySelector('.place-notice')?.textContent;
     const [name, state, goods, note, quote] = tellOf(button, tip === notice ? '' : tip);
-    line.replaceChildren(el('span', { class: 'place-object' }, [goods, name]));
-    for (const part of [state, note, quote]) if (part) line.append(part);
+    // What a thing may hold stands before its name. How much, known of a reduced lot alone, comes after what is said of that lot.
+    const counted = goods instanceof Element && /\d/.test(goods.textContent ?? '') ? goods : null;
+    line.replaceChildren(el('span', { class: 'place-object' }, counted ? [name] : [goods, name]));
+    for (const part of [state, counted, note, quote]) if (part) line.append(part);
     line.hidden = false;
     positionQuote(line, button, markers);
   };
@@ -186,32 +222,37 @@ export function placeThings(plate: string): PlaceThings {
       layer.append(path);
       // Large props follow their painted silhouette even on touch: the rectangular
       // bounds of the till otherwise swallow the shelves behind it. Keep a generous
-      // box for small details and for shapes whose centre would fall in a hole.
-      const fitted = traced && x1 - x0 >= SMALL && y1 - y0 >= SMALL && holds(points, (x0 + x1) / 2, (y0 + y1) / 2);
+      // box for small details. A thing whose middle is hidden (Hugo stands at the garage's
+      // bench) or empty (the bicycle's frame) is pressed there too: by its outline without notches.
+      const middle = [(x0 + x1) / 2, (y0 + y1) / 2] as const;
+      const pressed = holds(points, ...middle) ? points : hull(points);
+      const fitted = traced && x1 - x0 >= SMALL && y1 - y0 >= SMALL && holds(pressed, ...middle);
       button.classList.add('place-point');
       if (fitted) {
         button.classList.add('place-point-fitted');
         if (Math.min(x1 - x0, y1 - y0) >= 2 * SMALL) button.classList.add('place-point-large');
       }
       Object.assign(button.style, { left: `${(x0 + x1) / 2}px`, top: `${(y0 + y1) / 2}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
-      if (fitted) button.style.setProperty('--outline', `polygon(${points.map(p => `${((p[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((p[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
+      if (fitted) button.style.setProperty('--outline', `polygon(${pressed.map(p => `${((p[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((p[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
       const digit = dressed.length < 10 ? String((dressed.length + 1) % 10) : '';
       const inactive = button.disabled || button.getAttribute('aria-disabled') === 'true';
       const mark = button.matches('.claimed, .has-receipt') ? el('span', { class: 'attention', text: '!' })
+        // A hidden lot wears its ribbon, whole or torn: a round mark would lie on top of it.
+        : button.classList.contains('covered') ? null
         : button.classList.contains('looted') ? el('span', { class: 'lost', text: '×' })
         : button.classList.contains('done') ? el('span', { text: '✓' }) : null;
       const marker = el('span', {
-        class: 'place-marker', style: { left: button.style.left, top: button.style.top, animationDelay: -dressed.length * .57 + 's' },
+        class: 'place-marker', style: { left: glintAt(points, ...middle) + 'px', top: button.style.top, animationDelay: -dressed.length * .57 + 's' },
       }, [mark, digit && el('kbd', { text: digit })]);
-      marker.classList.toggle('is-muted', inactive || button.classList.contains('covered'));
+      marker.classList.toggle('is-muted', inactive || button.matches('.covered, .spent'));
       if (digit && !inactive) button.setAttribute('aria-keyshortcuts', digit);
       markers.append(marker);
       const lit = (): void => {
-        const on = button.matches(':hover, :focus-visible');
+        const on = pointedAt(button);
         marker.classList.toggle('is-on', on);
         path.classList.toggle('is-on', on);
         item.classList.toggle('is-linked', on);
-        path.classList.toggle('is-focus', button.matches(':focus-visible'));
+        path.classList.toggle('is-focus', reached(button));
         if (on) tell(button, tip);
         else if (shown === button) {
           line.replaceChildren();
@@ -219,7 +260,7 @@ export function placeThings(plate: string): PlaceThings {
           shown = null;
         }
       };
-      for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, lit);
+      onPointed(button, lit);
       // The list and the painting activate the same action and light up together.
       const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, tellOf(button, tip).slice(0, 3));
       item.type = 'button';
@@ -233,9 +274,8 @@ export function placeThings(plate: string): PlaceThings {
         item.dataset.ribbon = button.classList.contains('looted') ? 'torn' : 'tied';
       }
       if (button.classList.contains('blocked')) item.title = tip;
-      const link = (event: Event) => path.classList.toggle('is-linked',
-        !item.disabled && (event.type === 'pointerenter' || item.matches(':focus-visible')));
-      for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) item.addEventListener(type, link);
+      // A finger enters a line before anything is under it for the style sheets.
+      onPointed(item, event => path.classList.toggle('is-linked', !item.disabled && (event.type === 'pointerenter' || pointedAt(item))));
       // Which line is whose: the checks press the line where the thing itself cannot be pressed.
       button.dataset.line = item.dataset.line = String(list.childElementCount);
       list.append(item);

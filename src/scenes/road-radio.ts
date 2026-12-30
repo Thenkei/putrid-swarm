@@ -16,6 +16,10 @@ import { bulletin, dialName, frequency, missingRound, relay, thoughts } from './
 
 const CHANNEL = 'break';
 const DRIVER = 'break-driver';
+/** The last moment of the drive, over which the set and its words fade (seconds). */
+const SET_LEAVES = 0.35;
+/** As long as the captions' own transition (road-drive.css). */
+const WORDS_FADE = 0.25;
 const label = (button: HTMLButtonElement, name: string, shortcut: string) => {
   const key = shortcut === 'ArrowLeft' ? '←' : shortcut === 'ArrowRight' ? '→' : shortcut;
   button.title = `${name} (${key})`;
@@ -38,6 +42,7 @@ export class RoadRadio {
   private driver: VoiceId | undefined;
   private previousBeat = -1;
   private lastText = '';
+  private wordsGoneAt = 0;
   private readonly changes: Record<string, number> = {};
   private readonly display = el('span', { class: 'fm-display' });
   private readonly power = el('button', { class: 'fm-power', onClick: () => this.powerToggle() }, [this.display]);
@@ -197,7 +202,7 @@ export class RoadRadio {
 
   private text(approaching: boolean) {
     const { chapter, thought } = this.plan;
-    if (this.voice && this.age < this.signal) return '« ' + S().voice[this.voice] + ' »';
+    if (this.voice && this.age < this.signal) return L(`« ${S().voice[this.voice]} »`, `“${S().voice[this.voice]}”`);
     if (this.station === 'town' && this.age < 4.1) return bulletin(this.day);
     if (this.station === 'town' && this.age < 8.5)
       return villageBulletin(this.state) || (this.voice ? '' : missingRound(this.state.shed));
@@ -292,7 +297,15 @@ export class RoadRadio {
       !this.song || this.station === 'off' || (!!this.plan.approach && left <= 3.9) || (this.day === 4 && rockFM);
     if (caption !== this.lastText) {
       this.lastText = caption;
-      this.caption.textContent = caption;
+      // The last words stay written while they fade.
+      if (caption) this.caption.textContent = caption;
+      else this.wordsGoneAt = this.time + WORDS_FADE;
+      this.caption.classList.toggle('fm-quiet', !caption);
+    } else if (!caption && this.time >= this.wordsGoneAt && this.caption.textContent) this.caption.textContent = '';
+    // The set leaves the picture along with its sound, rather than on the frame the wagon stops.
+    if (left < SET_LEAVES) {
+      const kept = String(Math.max(0, left / SET_LEAVES));
+      for (const node of [this.deck, this.caption]) node.style.setProperty('--kept', kept);
     }
     // Hugo drums in time with the actual audio, including after a slow stream start.
     if (rockFM && this.day === 2 && !approaching) {
@@ -307,10 +320,12 @@ export class RoadRadio {
     return 0;
   }
 
-  stop() {
+  /** Silent from here on. The set leaves the page too, unless it `stays` in the picture until that is gone. */
+  stop(stays = false) {
     if (this.stopped) return;
     this.stopped = true;
     this.silence();
+    if (stays) return;
     this.deck.remove();
     this.caption.remove();
   }

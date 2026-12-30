@@ -7,6 +7,7 @@ import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, S, line as L } from '../engine/i18n';
+import { closeOnAnswer, closeSoftly } from '../engine/shade';
 import { drawRig } from '../render/watch';
 import { costLine } from './common';
 import type { WireYard } from './wire-scene';
@@ -19,7 +20,8 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
   const sectorName = S().sector;
   const name = S().night.rig;
   const button = el('button', { class: 'btn week-button', data: { watch: built?.kind ?? 'open' },
-    text: built ? name[built.kind] + ' · ' + sectorName[built.sector] : L('Piéger la lisière','Rig the hedges'),
+    // When it takes two lines, the rig has the first one whole.
+    text: built ? (name[built.kind] + ' ·').replaceAll(' ','\u00a0') + ' ' + sectorName[built.sector] : L('Piéger la lisière','Rig the hedges'),
     onClick: open,
   });
   button.setAttribute('aria-haspopup','dialog');
@@ -35,7 +37,7 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
     dialog.setAttribute('aria-label', title);
     const heading = el('header', {}, [
       el('b', { text: title }),
-      el('button', { class: 'week-close', text: L('Fermer','Close'), onClick: () => dialog.close() }),
+      el('button', { class: 'week-close', text: L('Fermer','Close'), onClick: () => closeSoftly(dialog) }),
     ]);
     const map = el('div', { class: 'watch-map', style: {
       backgroundImage: 'url("' + picture.url + '")', aspectRatio: String(picture.ratio),
@@ -70,10 +72,12 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
     function commit(next: GameState | null, confirmed = false) {
       if (!next || !current || app.state !== current) return;
       if (!confirmed && !confirmConvoy(current, next.hoursLeft, () => commit(next, true))) return;
-      app.state = next;
-      app.save();
-      audio.play(built ? 'rummage' : 'build');
-      dialog.close();
+      closeOnAnswer(dialog, () => {
+        app.state = next;
+        app.save();
+        audio.play(built ? 'rummage' : 'build');
+        refresh();
+      });
     }
 
     // Only the pinned entrances spend resources. Changing tools just reads
@@ -89,7 +93,7 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
       note.textContent = built
         ? lost ? L('Les traces ont changé de direction. Le piège est hors du passage.', 'The tracks have changed direction. The rig is off their route.')
           : L('En place pour cette nuit.', 'Set for tonight.')
-        : reason || L('Choisis la haie où poser le piège', 'Choose a hedge to set the rig') + ' · ' + fee;
+        : reason || L('Choisissez la haie où poser le piège', 'Choose a hedge to set the rig') + ' · ' + fee;
       map.replaceChildren();
       for (const sector of SECTOR_IDS) {
         const n = count(sector, kind);
@@ -116,13 +120,12 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
     const first = types.find(kind => !Object.keys(missingFor(current.inventory,rigs[kind].cost)).length) ?? types[0];
     if (first) select(first);
     dialog.append(heading, el('div', { class:'watch-layout' }, [choices,map]), note,
-      el('p', {text: L('Les nombres indiquent les passages prévus. Les trois premiers perdent leur élan et restent bloqués 3 s. Deux traits jaunes à la caméra ? Éclaire-les avant le départ.',
+      el('p', {text: L('Les nombres indiquent les passages prévus. Les trois premiers perdent leur élan et restent bloqués 3 s. Deux traits jaunes à la caméra ? Éclairez-les avant le départ.',
         'Numbers show how many will arrive. The first three lose their burst and stop for 3 s. Two yellow marks on the monitor? Shine a light before they take off.')}));
     dialog.addEventListener('keydown', e => e.stopPropagation());
     dialog.addEventListener('close', () => {
       dialog.remove();
-      if (app.state !== current) refresh();
-      else button.focus();
+      if (app.state === current) button.focus();
     }, { once: true });
     document.body.append(dialog);
     dialog.showModal();

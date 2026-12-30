@@ -97,8 +97,8 @@
   scrollbar-color:#866645 #d3b88b;
 }
 .review-page h2 { margin:0; font:bold 29px/1.06 var(--slab-font); outline:none; }
-.review-message { margin:8px 0 10px; font:18px/1.24 var(--slab-font); }
-.review-stop { margin:6px 0 10px; color:#832f16; }
+.review-message { margin:8px 0 10px; font:18px/1.24 var(--slab-font); text-wrap:balance; }
+.review-stop { margin:6px 0 10px; color:#832f16; text-wrap:balance; }
 .review-columns {
   display:flex;
   justify-content:space-between;

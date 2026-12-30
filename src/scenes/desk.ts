@@ -14,6 +14,7 @@ import { calmMotion } from '../render/lighting';
 import HANDS from '../render/fp-hands.json';
 import { hash2, smoothstep } from '../render/noise';
 import { drawPlate } from './common';
+import { HUD_FACE } from '../render/hud-face';
 
 /** Vertical framing of the desk plate; the `.crt` overlay in styles.css is aligned to it. */
 export const DESK_FOCUS_Y = 0.3;
@@ -572,7 +573,7 @@ function drawVolume(ctx: CanvasRenderingContext2D): void {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#e8d8b0';
-  ctx.font = '600 11px "DIN Condensed","Arial Narrow",sans-serif';
+  ctx.font = `600 11px ${HUD_FACE}`;
   ctx.textAlign = 'left';
   ctx.fillText(`${S().title.volume.toUpperCase()}  ${audio.enabled ? `${Math.round(audio.volume * 100)} %` : S().title.off.toUpperCase()}`, x + 10, y + 14);
   for (let i = 0; i < bars; i++) {

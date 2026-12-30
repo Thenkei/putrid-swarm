@@ -86,7 +86,7 @@ export function radioPanel(change: (delta: number) => void) {
       : missed ? S().radio.missed
       : weak ? line('Signal trop faible', 'Signal too weak')
       : search ? o.lockFor > 0 ? line('Garder le pic centré', 'Hold the peak centred')
-        : line('Glisser le bouton · toucher un pic', 'Drag the knob · tap a peak')
+        : line('Glisser le bouton · viser un pic', 'Drag the knob · pick a peak')
       : waiting ? S().radio.waiting : line('Réception', 'Receiving');
     if (message.textContent !== text) message.textContent = text;
     const freq = mhz(o.dial) + ' ' + S().radio.mhz;

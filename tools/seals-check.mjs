@@ -103,6 +103,42 @@ try {
       await page.locator('.seal-read').waitFor({state:'detached'});
     };
     const select = i => click('.seal-numbers button:nth-child('+(i+1)+')');
+    // The gap the crossbow leaves on the rack, in the room (nothing glints there any more) and close up.
+    const gapInRoom = async (place, seals) => {
+      const rack = page.locator('.police-rack'), spot = page.locator('[data-seal=rack]');
+      await spot.waitFor({state:'attached'});
+      assert.equal(await rack.getAttribute('data-gap'), place===null ? null : String(place));
+      assert.match(await spot.locator('.tag small').textContent(), seals);
+      const marker = page.locator('.place-marker').nth(Number(await spot.getAttribute('data-line')));
+      assert.equal(await marker.evaluate(node=>node.classList.contains('is-muted')), place!==null);
+      // Under the hand the rack lights up as it is now: not where the parcel's head was.
+      const heads = await page.locator('.place-shape').nth(Number(await spot.getAttribute('data-line'))).evaluate(path=>
+        [[510,352],[535,357],[555,360],[575,364]].map(at=>path.isPointInFill(new DOMPoint(...at))));
+      assert.deepEqual(heads, parcels.map((_,i)=>i!==place));
+    };
+    const gapUpClose = async place => {
+      assert.equal(await page.locator('.seal-rack').getAttribute('data-gap'), place===null ? null : String(place));
+      assert.deepEqual(await page.locator('.seal-parcel').evaluateAll(tags=>tags.map(tag=>tag.hidden)), parcels.map((_,i)=>i===place));
+    };
+    /** From now until the crossbow is up: the most of the room's light that comes through, 1 for a room with nothing over it. */
+    const watchLight = () => page.evaluate(()=>{
+      const alpha = colour => Number(colour.match(/[\d.]+/g)?.[3] ?? 1);
+      window.mostLight = 0;
+      const look = () => {
+        let light = 1;
+        for (const dialog of document.querySelectorAll('dialog[open]')) {
+          const shade = getComputedStyle(dialog,'::backdrop');
+          light *= 1-alpha(shade.backgroundColor)*Number(shade.opacity);
+        }
+        for (const shade of document.querySelectorAll('.lifted-shade')) {
+          const style = getComputedStyle(shade);
+          light *= 1-alpha(style.backgroundColor)*Number(style.opacity);
+        }
+        window.mostLight = Math.max(window.mostLight,light);
+        if (!document.querySelector('.seal-counter[data-ready=true]')) requestAnimationFrame(look);
+      };
+      look();
+    });
     const readClue = async source => {
       await click('.seal-clue[data-source='+source+']');
       const paper = '.seal-read .seal-'+source;
@@ -134,6 +170,10 @@ try {
     assert.equal(await page.locator('[data-source=register]').count(),0);
     await back();
     await station('register');
+    // The whole page is in sight in a window of a computer: no rest of it is offered. In a tiny one there is.
+    await page.waitForTimeout(700);
+    const stage = await page.locator('.seal-read .paper-stage').evaluate(n=>n.scrollHeight-n.clientHeight);
+    assert.equal(await page.locator('.seal-read-more').isVisible(),stage>2,lang+' '+width+' rest of the page offered, '+stage+' px of it');
     await resize([480,320]);
     await page.locator('.seal-read-more').waitFor();
     await page.waitForTimeout(500);
@@ -160,21 +200,32 @@ try {
     assert.deepEqual(await save(),read);
     assert.match(await text('.seal-forecast'),/15:00/);
     assert.ok((await text('.seal-break')).includes(String(parcels[right].number)));
+    await gapUpClose(null);
+    await watchLight();
     await click('.seal-break');
     await page.locator('.seal-unwrapped .seal-counter[data-ready=true]').waitFor();
+    const light = await page.evaluate(()=>window.mostLight);
+    assert.ok(light<.5, 'the station shows between the rack and the crossbow: '+light.toFixed(2)+' of its light');
     await page.waitForTimeout(660);
     await views('reveal');
     await back();
+    await gapInRoom(right,/^(Trois scellés|Three seals)$/);
+    await shot('gap');
     const took = await save();
     assert.equal(took.hoursLeft,read.hoursLeft-.5);
     assert.equal(took.flags[visitKeyFor(took,'police')],1);
     assert.equal(hasCrossbow(took),true);
     assert.equal(boltsLeft(took),3);
     await enter();
+    await gapInRoom(right,/^(Trois scellés|Three seals)$/);
     await station('rack');
+    await gapUpClose(right);
     await select(right);
     assert.equal(await page.locator('.seal-break').isVisible(),false);
+    assert.match(await text('.seal-status'),/arbalète était ici|crossbow was here/);
     assert.equal(await page.locator('.seal-numbers .broken').count(),1);
+    assert.equal(await page.locator('.seal-open:not([hidden])').count(),0);
+    await shot('gap-close');
     await select(wrong[0]);
     assert.match(await text('.seal-forecast'),/Dernière fouille|Last search/i);
     assert.equal(await page.locator('.seal-forecast .late').count(),1);
@@ -196,6 +247,8 @@ try {
       await page.locator('.chief-station[open]').waitFor();
       await page.keyboard.press('Escape');
       previous = await save();
+      // A decoy stays on the rack once it is opened.
+      if (!attempt) await gapInRoom(null,/^(Trois scellés|Three seals)$/);
       assert.equal(wrongSeals(previous),attempt+1);
       assert.equal(previous.hoursLeft,current.hoursLeft-.5);
       assert.ok(parcelBroken(previous,wrong[attempt]));

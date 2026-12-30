@@ -6,6 +6,7 @@ import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line, S } from '../engine/i18n';
+import { unasked } from '../engine/unasked';
 import { hush, say, type VoiceId } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import './beat.css';
@@ -100,6 +101,8 @@ export class NightBeat {
     this.panel.addEventListener('click', () => this.advance());
     host.append(this.panel);
     this.show();
+    // It comes up over the cameras, in the thick of it: a press meant for one of them does not turn its page.
+    unasked(this.panel);
   }
 
   get hasFeed(): boolean {
@@ -141,7 +144,7 @@ export class NightBeat {
   /** Space or Enter turn the page; Escape and P are left to the night (its pause menu). Everything else waits. */
   keyDown(code: string, event: KeyboardEvent): boolean {
     if (code === 'Escape' || code === 'KeyP') return false;
-    const turn = code === 'Space' || code === 'Enter' || code === 'NumpadEnter';
+    const turn = !event.defaultPrevented && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter');
     // The focused button would take Enter or Space as a second click; Tab would leave the card.
     if (turn || code === 'Tab') event.preventDefault();
     if (turn) this.advance();

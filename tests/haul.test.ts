@@ -69,6 +69,11 @@ describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
     }
   });
 
+  it('leaves a hand that waits for the word the time to read it', () => {
+    const runs = SEEDS.map(seed => play(deal(seed), (seen, pulling) => pulling ? !seen.easeOff : seen.strain < 0.01, 0.45));
+    expect(runs.filter(run => run.end !== 'home')).toEqual([]);
+  });
+
   it('lets an impatient hand take hold again as soon as the rest cue lifts', () => {
     for (const hard of [false, true]) {
       const runs = SEEDS.map(seed => {
@@ -332,6 +337,21 @@ describe('holding and letting go', () => {
     expect(haul.easeOff).toBe(false);
     upTo(haul, () => haul.passed === 1);
     expect(haul.passed).toBe(1);
+  });
+
+  it('never says to hold on through a snag that leaves no time to let go behind it', () => {
+    const haul = new Haul(createRng(7), { snags: 1, bite: [0.7, 0.7] });
+    haul.resume(haul.next!.at - 0.12, 1);
+    haul.grip();
+    upTo(haul, () => haul.biting !== null);
+    const said: boolean[] = [];
+    upTo(haul, () => { if (haul.biting) said.push(haul.easeOff); return haul.passed === 1; });
+    // It does come through, and the line has not a second left in it.
+    expect(haul.passed).toBe(1);
+    expect(haul.strain).toBeGreaterThan(0.85);
+    expect(said.length).toBeGreaterThan(20);
+    expect(said).not.toContain(false);
+    expect(haul.easeOff).toBe(true);
   });
 
   it('lets the line settle after a heave before loading up the next snag', () => {

@@ -26,6 +26,8 @@ try {
     const viewport = phone ? {width:390,height:844} : {width:1280,height:720};
     const page = await browser.newPage({viewport, hasTouch:phone, isMobile:phone, reducedMotion:phone?'reduce':'no-preference'});
     page.setDefaultTimeout(7500);
+    // The first page of a server that has just been started.
+    page.setDefaultNavigationTimeout(90000);
     page.on('pageerror', e => errors.push(e.message));
     const key = 'putrid-swarm.save.v1';
     await page.addInitScript(({key,lang,first}) => {
@@ -48,16 +50,27 @@ try {
       if (await page.locator('.place-list').isVisible()) await click('.place-list-item[data-line="'+line+'"]');
       else await click(selector);
     };
+    // One that is replaced on the way by the next has its promise refused: it is over as well.
+    const settled = () => page.locator('dialog[open]').evaluate(root => Promise.allSettled(
+      root.getAnimations({subtree:true}).filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished)).then(() => {}));
+    // What the letterbox shows once nothing moves on it any more.
+    const shows = async () => {
+      await settled();
+      return page.locator('.letterbox-room').evaluate(root => ['.box-shut','.box-raised','.box-chalk','.ticket-to-post','.box-scrap'].filter(name => {
+        const node = root.querySelector(name), look = node && getComputedStyle(node);
+        return look && look.visibility==='visible' && look.opacity!=='0';
+      }));
+    };
     const views = async name => {
-      await page.locator('dialog[open]').evaluate(root => Promise.all(
-        root.getAnimations({subtree:true}).filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished)));
+      await settled();
       for (const [width,height] of [[1280,720],[320,568],[480,320],[390,844],[844,390]]) {
         await page.setViewportSize({width,height});
         await page.waitForTimeout(100);
         const issues = await page.locator('dialog[open]').evaluate(root => {
           const issues = [];
-          for (const node of [root, ...root.querySelectorAll('header,article,button:enabled,.pink-stub,.fair-complaint')]) {
-            if (node.closest('.sent .ticket-to-post')) continue;
+          for (const node of [root, ...root.querySelectorAll('header,.lived-story,button:enabled,.pink-stub,.fair-complaint')]) {
+            // What lies behind a paper held in the hand is out of reach.
+            if (node.closest('.sent .ticket-to-post, [inert]')) continue;
             const r = node.getBoundingClientRect();
             const tag = node.className || node.tagName;
             if (r.left < -1 || r.right > innerWidth+1 || r.bottom > innerHeight+1 || r.top < -1) issues.push([tag,'outside']);
@@ -73,7 +86,10 @@ try {
       await page.setViewportSize(viewport);
     };
     const unfold = async () => {
+      // The view that is left lies over the one that comes for the time of the move.
+      await page.locator('.hall-gone').waitFor({state:'detached'});
       await click('[data-station=poster]');
+      await click('.hall-turn');
       await click('[data-dance=unfold]');
     };
     try {
@@ -84,7 +100,7 @@ try {
       await views('complaint');
       await click('[data-dance=turn]');
       await views('ticket');
-      await click('[data-section=dance] article button:last-child');
+      await click('[data-section=dance] .lived-choices button:last-child');
       assert.equal(danceStage(await save()),'read');
       await unfold();
       await click('[data-dance=turn]');
@@ -102,13 +118,36 @@ try {
       await enter(visit(await save(),'shed'));
       await inspect('[data-dance=box]');
       await views('letterbox');
-      await click('.letterbox-room .band-exit');
+      assert.deepEqual(await shows(),['.box-shut','.ticket-to-post']);
+      // One move only brings the ticket up to the slot: he can still take it back, and keep it.
+      const choice = '[data-dance=post]';
+      await click(phone ? '.ticket-to-post' : choice);
+      assert.deepEqual(await shows(),['.box-raised','.box-chalk','.ticket-to-post']);
+      if (!phone) {
+        await page.keyboard.press('ArrowLeft');
+        assert.deepEqual(await shows(),['.box-shut','.ticket-to-post']);
+      }
+      await click('.letterbox-room .lived-leave');
+      await page.locator('.letterbox-room').waitFor({state:'detached'});
       assert.equal(danceStage(await save()),'answered');
       await inspect('[data-dance=box]');
-      await click(phone ? '[data-dance=post]' : '.ticket-to-post');
-      await page.locator('.letterbox-room .sent').waitFor();
+      await page.evaluate(async () => {
+        const {audio} = await import('/src/engine/audio.ts');
+        const play = audio.play.bind(audio);
+        window.heard = [];
+        audio.play = (name,...args) => { if (['letter_fold','shed_latch'].includes(name)) window.heard.push(name); play(name,...args); };
+      });
+      // The second lets go of it, with the arrows alone or by a finger on the ticket and on its line.
+      if (phone) { await click('.ticket-to-post'); await click(choice); }
+      else for (const key of ['ArrowUp','ArrowUp']) await page.keyboard.press(key);
+      await page.locator('.letterbox-room.sent').waitFor();
+      assert.equal(danceStage(await save()),'posted');
+      assert.deepEqual(await shows(),['.box-shut','.box-chalk']);
+      // The paper goes in, then the flap is heard once, as it meets its frame.
+      assert.deepEqual(await page.evaluate(() => window.heard),['letter_fold','shed_latch']);
       await views('posted');
-      await click('.letterbox-room article .btn');
+      if (phone) await click('.letterbox-room .lived-choices .btn');
+      else await page.keyboard.press('ArrowDown');
       await page.locator('[data-dance=box]').waitFor({state:'detached'});
       await enter();
       assert.equal(danceStage(await save()),'posted');
@@ -117,8 +156,9 @@ try {
       await enter(visit(friday,'shed'));
       await inspect('[data-dance=box]');
       await page.locator('.box-trace').waitFor();
+      assert.deepEqual(await shows(),['.box-raised','.box-chalk','.box-scrap']);
       await views('trace');
-      await click('.letterbox-room article .btn');
+      await click('.letterbox-room .lived-choices .btn');
       await enter();
       assert.equal((await save()).flags[DANCE_TRACE],6);
       assert.equal(danceStage(await save()),'posted');
@@ -171,7 +211,7 @@ try {
       console.log(lang,'delivery, Friday trace, deadline, concert and album OK');
     } catch (error) {
       if (dir) await page.screenshot({path:dir+'/'+lang+'-failure.png'});
-      console.log(errors);
+      console.log(JSON.stringify(errors));
       throw error;
     } finally { await page.close(); }
   }

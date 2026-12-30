@@ -5,6 +5,7 @@ import { DRILL_STEP, type YardDrill } from '../core/yard-drill';
 import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
 import { DefenseMotion } from '../render/defenses';
+import { Footing } from '../render/footing';
 import { doorStance, THRESHOLDS } from '../render/house';
 import { LogReactions } from '../render/log-sweep';
 import { cameraView, project, unproject, type View } from '../render/projection';
@@ -23,6 +24,7 @@ export class DrillCamera {
   private view!: View;
   private readonly motion = new DefenseMotion();
   private readonly reactions = new LogReactions();
+  private readonly footing = new Footing();
   private readonly particles: Particle[] = [];
   private readonly fallen: Fallen[] = [];
   private readonly revealed = new Set<Prop>();
@@ -115,8 +117,8 @@ export class DrillCamera {
     drawWorld(ctx, view, {
       ...this.scene, night: true, time, houseHpRatio, devices: this.devices,
       barricades: sim.barricades, defenseMotion: this.motion, particles: this.particles,
-      enemies: this.reactions.enemies(sim.enemies, time),
-      fallen: this.reactions.bodies(this.fallen, time),
+      enemies: this.footing.enemies(this.reactions.enemies(sim.enemies, time), time),
+      fallen: this.footing.bodies(this.reactions.bodies(this.fallen, time), time),
       routes: this.run.path.routes, markedTrail: true,
       drivewayTargets: this.run.path.routes[0] ?? [],
       ...(target && { hoverCell: target, hoverRadius: DEVICES[target.type].radius }),

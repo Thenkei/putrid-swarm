@@ -150,7 +150,7 @@ ROWS = {
 # Where the shackle is in each older painting, as fractions of the sprite (SHACKLE in src/scenes/shed.ts); the
 # standing painting's is the open one lying on the floor.
 SHACKLE = {
-    "feral": (0.72, 0.84), "drift": (0.66, 0.88), "lucid": (0.64, 0.92), "lunge": (0.8, 0.86),
+    "feral": (0.83, 0.79), "drift": (0.66, 0.88), "lucid": (0.64, 0.92), "lunge": (0.8, 0.86),
     "drink": (0.66, 0.9), "knead": (0.66, 0.88), "slump": (0.68, 0.9), "stand": (0.86, 0.97),
 }
 # Getting up, the shackle slips off his foot in the first painted key and lies on the floor from the second: from there
@@ -182,13 +182,36 @@ def shackle_prop():
 RETOUCH = {"shed_move_rise": "shed_move_rise_fix"}
 
 
+# The key leaves the backdrop on his outline as a plum grey, beside a warm hut; and his hair is so thin that it shows
+# there well inside. The head is in the top of every pose, his plum trousers never are.
+RIM, HAIR, HEAD = 4, 14, 0.3
+
+
+def plain_edges(figure):
+    """The sheet with that cast brought back to a warm grey of the same light (see holdRim in tools/process-art.mjs)."""
+    red, green, blue, alpha = (figure[..., i] for i in range(4))
+    solid = (alpha > gait.SOLID).astype(np.uint8)
+    deep = np.full(solid.shape, RIM, np.float32)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    for x, y, w, h, area in stats[1:count]:
+        if area > 8000:
+            deep[y:y + round(h * HEAD), x:x + w] = HAIR
+    inside = cv2.distanceTransform(cv2.copyMakeBorder(solid, 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2, 5)[1:-1, 1:-1]
+    warmth = red - blue
+    rosy = (inside < deep) & (red > green) & (blue > green - 10) & ((warmth < 70) | (blue >= green))
+    half = np.maximum(warmth, 0) / 2
+    figure[..., 0] = np.where(rosy, green + half, red)
+    figure[..., 2] = np.where(rosy, np.maximum(green - half, 0), blue)
+    return figure
+
+
 def keyed_sheet(sheet):
     path = RAW / f"{RETOUCH.get(sheet, sheet)}.png"
     if not (path.exists()):
         path = RAW / f"{sheet}.png"
     if not path.exists():
         return None
-    figure = gait.keyed(path)
+    figure = plain_edges(gait.keyed(path))
     if figure.shape[:2] != (SHEET_H, SHEET_W):
         figure = cv2.resize(figure, (SHEET_W, SHEET_H), interpolation=cv2.INTER_AREA)
     return figure

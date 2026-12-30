@@ -1,6 +1,7 @@
 /* A fixed 1280 × 720 game stage. Cap control growth on larger displays without
-   changing the projection, pointer coordinates or the positions of world objects. */
-:is(.yard-desktop, .place-desktop, .map-desktop) {
+   changing the projection, pointer coordinates or the positions of world objects.
+   The notes are not in the HUD, but in the places they are read in its bar. */
+:is(.yard-desktop, .place-desktop, .map-desktop), #toast {
   --hud-scale:clamp(.7, calc(.99 / var(--stage-scale, 1)), 1);
   --bar-bottom:calc(30px + 100px * var(--hud-scale));
   --trim:#89653e;
@@ -14,8 +15,12 @@
   border-radius:0; box-shadow:inset 0 0 75px #150b0470;
   background:linear-gradient(transparent 65%, #130b04a8 100%);
 }
-#stage:has(.yard-desktop) #subtitle { bottom:126px; }
-#stage:has(.yard-desktop) #toast { inset:78px 325px auto; text-align:center; }
+/* The cards are read at the foot of the yard. What Hugo says is there only while a hand is busy at its head. */
+#stage:has(.yard-desktop) #subtitle { top:var(--line-head); bottom:auto; }
+/* Beside the open panel of the house, where the longest notes step aside by what they have too much. */
+#stage:has(#yard-management:not([hidden])) #subtitle { max-width:560px; }
+#stage:has(#yard-management:not([hidden])) .toast { translate:min(0px, 275px - 50%); }
+#stage:has(.yard-desktop .info-card.aims-high, .build-wheel-layer.at-head:not(.put-away)) #subtitle { top:auto; bottom:120px; }
 :is(.yard-desktop, .place-desktop, .map-desktop) .topbar {
   inset:0 0 auto; height:calc(57px * var(--hud-scale)); z-index:4;
   gap:.65em; padding:0 1em; background:linear-gradient(#110d09fa,#1d140eef);
@@ -53,8 +58,9 @@
 .yard-home { margin-left:auto; position:relative; font-size:1em; padding:.3em; border-radius:3px; }
 .yard-home .meter { width:5.7em; height:.5em; border:none; }
 .yard-home:is(:hover,:focus-visible,[aria-expanded=true]), :is(.yard-desktop, .place-desktop) .topbar .icon-btn:hover { background:#ffc06622; color:var(--amber); }
-.yard-home.attention::after {
-  content:''; position:absolute; top:.1em; right:0; width:.43em; height:.43em;
+.yard-home .yard-symbol { position:relative; }
+.yard-home.attention .yard-symbol::after {
+  content:''; position:absolute; top:-.06em; right:-.16em; width:.43em; height:.43em;
   border-radius:50%; background:#ffbe50; box-shadow:0 0 6px #f89334;
 }
 .yard-desktop .chip-arm { position:absolute; left:18px; top:calc(100% + 10px); }
@@ -131,6 +137,15 @@
   max-height:505px; overflow:auto; overscroll-behavior:contain; z-index:5; gap:8px;
   scale:var(--hud-scale); transform-origin:top right;
 }
+/* On the morning of the convoy there is one more way out under it. */
+.yard-desktop:has(.escape-start) .door-chips { max-height:474px; }
+/* It comes down from under the health of the house, and goes back there. */
+.yard-desktop .door-chips.comes-down { animation:house-panel-comes .16s ease-out; }
+.yard-desktop .door-chips { transition:opacity .13s ease-in, translate .13s ease-in, display .13s allow-discrete; }
+.yard-desktop .door-chips[hidden] { opacity:0; translate:0 -10px; pointer-events:none; }
+.yard-desktop .door-chips.put-away { animation:house-panel-goes .13s ease-in forwards; pointer-events:none; }
+@keyframes house-panel-comes { from { opacity:0; translate:0 -10px; } }
+@keyframes house-panel-goes { to { opacity:0; translate:0 -10px; } }
 .yard-management-head { display:flex; justify-content:space-between; align-items:center; font-size:23px; color:var(--amber); }
 .yard-management-head button { font-size:27px; width:32px; height:32px; }
 .yard-desktop .yard-extras { display:flex; gap:6px; align-items:center; }
@@ -141,7 +156,7 @@
 
 /* Mouse previews never steal the hit target from the cell being priced. */
 #ui .yard-desktop .info-card {
-  display:grid; gap:4px; position:absolute; top:auto; bottom:var(--bar-bottom); left:50%; translate:-50%;
+  display:grid; gap:4px; position:absolute; top:auto; bottom:var(--bar-bottom); left:50%; translate:calc(-50% + var(--aside,0px));
   width:max-content; max-width:420px; min-width:0; padding:10px 14px; z-index:3;
   font:18px/1.18 var(--hud-font); color:#fff0d4; background:#19130bf7;
   border:1px solid #a27a45; border-radius:4px; box-shadow:0 3px 12px #09060391;
@@ -152,10 +167,15 @@
   #ui .yard-desktop .info-card.info-above:not(.by-pointer) { top:calc(72px * var(--hud-scale)); bottom:auto; }
 }
 #ui .yard-desktop .info-card.by-pointer {
-  top:var(--tip-y); left:var(--tip-x); bottom:auto; translate:var(--sx,0%) var(--sy,0%);
+  top:var(--tip-y); left:var(--tip-x); bottom:auto; translate:var(--sx,25px) var(--sy,22px);
 }
-#ui .yard-desktop .info-card.to-left { --sx:-100%; max-width:min(420px, calc(var(--tip-x) - 12px)); }
-.yard-desktop .info-card.above-pointer { --sy:-100%; }
+#ui .yard-desktop .info-card { transition:opacity .12s ease-out; }
+#ui .yard-desktop .info-card.goes-round { transition:translate .12s ease-out, opacity .12s ease-out; }
+/* The wheel names and prices the pieces itself: what was read by the pointer does not stay half under it. */
+#ui:has(.build-wheel-layer:not(.put-away)) .info-card { opacity:0; }
+#ui .yard-desktop .info-card.to-left { --sx:calc(-100% - 25px); max-width:min(420px, calc(var(--tip-x) - 37px)); }
+.yard-desktop .info-card.above-pointer { --sy:calc(-100% - 22px); }
+@media (prefers-reduced-motion:reduce) { #ui .yard-desktop .info-card.goes-round { transition:none; } }
 .yard-desktop .info-card .plan-price { gap:8px; align-items:center; }
 .yard-desktop .info-card .plan-price b { font-size:20px; }
 .yard-desktop .info-card .plan-end { color:var(--amber); }
@@ -166,4 +186,3 @@
 .yard-price time + .plan-end { margin-left:0; }
 .yard-price .plan-price b { text-transform:none; letter-spacing:0; }
 .yard-desktop .info-card .plan-done { color:#c6e294; }
-#stage:has(.yard-desktop .info-card:not(:empty)) #subtitle { bottom:auto; top:88px; }

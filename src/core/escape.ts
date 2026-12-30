@@ -11,7 +11,10 @@ export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] a
 export type EscapeEnding = typeof ESCAPE_ENDINGS[number];
 export const CONVOY = 11 * 60;
 const ROAD_OPEN = 8 * 60 + 10;
-export const departureMinute = (hours: number) => 420 + Math.round((DAY_HOURS - hours) * 60);
+const DAWN = 7 * 60;
+export const departureMinute = (hours: number) => DAWN + Math.round((DAY_HOURS - hours) * 60);
+/** How much of the day has gone by at a minute of the clock, from 0 at seven in the morning to 1 at dusk. */
+export const dayProgress = (minutes: number) => (minutes - DAWN) / (DAY_HOURS * 60);
 export const canLeave = (s: GameState) => s.phase === 'day' && s.day === 7 && s.where === 'home'
   && departureMinute(s.hoursLeft) <= CONVOY - 60;
 
@@ -91,6 +94,38 @@ export function travelEstimate(r: Route, move: Move, after: Route) {
   const minutes = after.minutes - r.minutes;
   if (!minutes) return null;
   return { minutes, arrival: after.minutes, wait: departureWait(r) };
+}
+
+/** The roads of the last day. What each of them looks like is in render/road-country.ts. */
+export type ConvoyRoad = 'valley' | 'ruts' | 'main' | 'round' | 'pines' | 'siding' | 'orchards' | 'river';
+
+// The decisions that are followed by a drive, and the road each one takes. Whoever is left behind or taken along on the
+// way out of a stop, the road from there to the next is the same.
+const ROADS: Partial<Record<Move, ConvoyRoad>> = {
+  alone: 'valley', can: 'valley', cutters: 'valley',
+  tracks: 'ruts', arrow: 'main', postal: 'round',
+  rescue: 'pines', leave: 'pines', packAid: 'pines', siding: 'siding',
+  fill: 'orchards', rush: 'orchards',
+  vouch: 'river', drop: 'river', pass: 'river',
+};
+export const isDrive = (move: Move) => ROADS[move] !== undefined;
+
+export interface ConvoyLeg {
+  readonly road: ConvoyRoad;
+  /** How many stretches have been driven, this one included. Looking at things on the way does not count. */
+  readonly number: number;
+  /** The hour told over the road, in minutes of the day. */
+  readonly minutes: number;
+}
+
+/** The stretch the last decision set out on. It is read off the log alone: a reload or another go at it finds it again. */
+export function convoyLeg(s: GameState): ConvoyLeg | undefined {
+  const log = s.phase === 'escape' ? s.escape : undefined;
+  const last = log?.at(-1);
+  const road = last && ROADS[last];
+  const trip = road && route(s.hoursLeft, log!, s);
+  if (!road || !trip) return;
+  return { road, number: log!.filter(isDrive).length, minutes: trip.minutes };
 }
 
 // The shore is the same even if the wagon runs dry before reaching the ramp.

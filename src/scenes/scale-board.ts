@@ -20,6 +20,9 @@ const DROP = 82;
 /** Degrees the beam leans with an empty tray, and the least it leans when anything at all is missing. */
 const LEAN = 9.5;
 const LEAST = 2;
+/** Too much for the tray: it goes down until it hits the ground, bounces there, and its load goes over the edge (seconds). */
+const GROUND = LEAN * 1.5;
+const FALL = { down: .19, bounce: .34, tip: .24 } as const;
 
 /** What there is to weigh, with the width each has in the room seen behind (search-rooms.ts), and its height for one of width. */
 interface Good {
@@ -169,6 +172,11 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     scene.dataset.forecast = load > scales.target ? 'heavy' : load === scales.target ? 'level' : 'light';
   };
 
+  // The hand that has just let go of a load is still over it, and is not pointing at it: what the scales read comes
+  // first, and « without this one » only once it has gone away and come back.
+  let dropped: { readonly x: number; readonly y: number } | null = null;
+  /** Level, or tipped over: nothing is forecast any more. */
+  let over = false;
   // A tap on either image operates its shelf button. A drag only counts on the opposite surface.
   let grip: { pointer: number; index: number; x: number; y: number; moved: boolean } | null = null;
   const release = (): void => {
@@ -191,7 +199,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     }
     return true;
   });
-  const over = (event: PointerEvent, fromPan: boolean): boolean => {
+  const above = (event: PointerEvent, fromPan: boolean): boolean => {
     const rect = (fromPan ? shelf : scene).getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return false;
     if (fromPan) return true;
@@ -209,8 +217,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       show(index);
     }, event => {
       if (grip?.pointer !== event.pointerId || grip.index !== index) return;
-      const commit = event.type === 'pointerup' && (!grip.moved || (!ghost.hidden && over(event, fromPan)));
+      const commit = event.type === 'pointerup' && (!grip.moved || (!ghost.hidden && above(event, fromPan)));
       const other = commit && fromPan && grip.moved ? exchangeAt(event) : -1;
+      dropped = commit && grip.moved ? { x: event.clientX, y: event.clientY } : null;
       release();
       if (other >= 0) {
         replacing = index;
@@ -236,7 +245,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       const rect = bench.getBoundingClientRect();
       ghost.style.left = `${100 * (event.clientX - rect.x) / rect.width}%`;
       ghost.style.top = `${100 * (event.clientY - rect.y) / rect.height}%`;
-      (fromPan ? shelf : target).classList.toggle('over', over(event, fromPan));
+      (fromPan ? shelf : target).classList.toggle('over', above(event, fromPan));
       if (fromPan) {
         const other = exchangeAt(event);
         ghost.classList.toggle('exchanging', other >= 0);
@@ -244,8 +253,13 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
         else show(index);
       }
     });
-    node.addEventListener('pointerenter', event => { if (!grip && (event as PointerEvent).pointerType !== 'touch') show(index); });
-    node.addEventListener('pointerleave', () => { if (!grip) show(); });
+    node.addEventListener('pointerenter', raw => {
+      const { clientX, clientY, pointerType } = raw as PointerEvent;
+      const stays = dropped !== null && Math.hypot(clientX - dropped.x, clientY - dropped.y) < 7;
+      dropped = null;
+      if (!grip && !over && !stays && pointerType !== 'touch') show(index);
+    });
+    node.addEventListener('pointerleave', () => { if (!grip && !over) show(); });
   };
   // The pointer was handled above. Keep native activation for keyboard and assistive technology.
   shelf.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
@@ -339,6 +353,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
         audio.play('deny', 0.4);
         return desk.status(s.full, false);
       }
+      over = result === 'level' || result === 'heavy';
       if (scales.lastMinutes > 0) lost += desk.fumble(scales.lastMinutes);
       const weight = scales.goods[index]! / shape.heaviest;
       audio.play(result === 'off' ? 'click' : SOUNDS[goods], .35 + .25 * weight, 1.24 - .46 * weight);
@@ -356,14 +371,25 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
         return desk.succeed();
       }
       if (result === 'heavy') {
-        const over = -scales.missing;
-        settle(true, LEAN * 1.5);
-        // Too much for the tray: it hits the ground and what it carried goes over the edge.
-        setSvg(carried, { transform: `translate(16 14) rotate(26 0 ${DROP})` });
+        const excess = -scales.missing, from = angle, swung = sway;
+        let since = 0, landed = false;
+        const fall = (dt: number): void => {
+          since += dt;
+          const after = since - FALL.down, down = Math.min(1, since / FALL.down);
+          const bounce = Math.min(1, Math.max(0, after / FALL.bounce)), tip = Math.min(1, Math.max(0, after / FALL.tip));
+          angle = from + (GROUND - from) * down * down - 2.6 * Math.sin(bounce * Math.PI) * (1 - bounce);
+          sway = swung * (1 - down);
+          lay(angle, sway);
+          const slid = 1 - (1 - tip) ** 2;
+          setSvg(carried, { transform: `translate(${(16 * slid).toFixed(2)} ${(14 * slid).toFixed(2)}) rotate(${(26 * slid).toFixed(2)} 0 ${DROP})` });
+          if (landed || after < 0) return;
+          landed = true;
+          audio.play('crate', 0.8);
+          audio.play('thud', 0.6);
+        };
+        if (still) fall(1);
         button.classList.add('missed-choice');
-        audio.play('crate', 0.8);
-        audio.play('thud', 0.6);
-        return desk.miss(fmt(s.dropped, { n: over, unit }), bench);
+        return desk.miss(fmt(s.dropped, { n: excess, unit }), bench, { after: fall });
       }
       desk.progress({ kind: 'scale', pan: [...scales.on], known: [...scales.known], weighings: scales.weighings });
     });

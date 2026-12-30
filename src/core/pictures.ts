@@ -3,10 +3,14 @@
 // something that did not happen, so each rule below reads the night a neighbour comes off `BOSS_NIGHT`
 // and, where the trace depends on it, what became of him.
 
+import { HERD_FIRST_NIGHT } from './crossing';
 import { BOSS_NIGHT, LOCATIONS } from './data/locations';
+import type { SirenSector } from './data/waves';
 import type { EndingId } from './endings';
+import { sectorOf } from './map';
+import { sirenForNight, sirenOnCall, sirenPole } from './siren';
 import type { KitchenStage } from './stove';
-import type { LocationId, NeighborId } from './types';
+import type { DeviceTypeId, GameState, LocationId, NeighborId, YardState } from './types';
 
 // ───────────────────────────── The Mower's shed ─────────────────────────────
 
@@ -24,7 +28,7 @@ export const locationPlate = (id: LocationId, day: number): string => (id === 's
 /**
  * A painting and what is laid over it, in order. Three paintings were made with the whole week in them. Each is
  * shipped with every trace taken out, and each trace is a layer cut from the painting itself, which knows its
- * place on it (tools/week-traces.mjs): a night adds its layer and moves nothing else.
+ * place on it (tools/week-traces.mjs, tools/morning-yard.py): a night adds its layer and moves nothing else.
  */
 export interface Picture {
   readonly plate: string;
@@ -33,8 +37,32 @@ export interface Picture {
 
 // ───────────────────────────── The morning after ─────────────────────────────
 
+/** What the yard may have that this painting has a place for, in the order it is laid. */
+export const YARD_THINGS = ['net', 'horn', 'lamp', 'barrier', 'gate'] as const;
+export type YardThing = (typeof YARD_THINGS)[number];
+
+/**
+ * What of the yard is in the morning painting: a net or a horn cart only as the wreck painted there, a barrier or
+ * the lamp on the camera's post only while one stands somewhere. The gate is whole until its side of the yard gives
+ * way: the door behind it, or a palisade beside it.
+ */
+export function yardThings(yard: Pick<YardState, 'devices' | 'barricades'>): readonly YardThing[] {
+  const has = (type: DeviceTypeId, broken: boolean): boolean => yard.devices.some((device) => device.type === type && device.broken === broken);
+  const there: Readonly<Record<YardThing, boolean>> = {
+    net: has('net', true),
+    horn: has('horn', true),
+    lamp: has('floodlight', false),
+    barrier: has('barrier', false),
+    gate: yard.barricades.portail.hp <= 0
+      || yard.devices.some((device) => device.type === 'fence' && device.broken && sectorOf(device.x, device.y) === 'portail'),
+  };
+  return YARD_THINGS.filter((thing) => there[thing]);
+}
+
 /** What the garden of a morning depends on, beside the night it follows. */
 export interface MorningSeen {
+  /** What the yard has at that dawn (`yardThings`). */
+  readonly yard: readonly YardThing[];
   /** The neighbours stopped in the yard so far, last night's included. */
   readonly stopped: readonly NeighborId[];
   /** The pack came by last night: its tracks are fresh until the next nightfall. */
@@ -45,6 +73,8 @@ export interface MorningSeen {
 
 /**
  * The garden behind the morning report of `night`: only what the nights already played have left in it.
+ * It is whole after a night that was held: each wreck is laid over it when the yard has it, and the hooves in through
+ * the gate and between the beds from the first night the herd leaves the lane for the garden.
  * The Mower mows his strip whether he is stopped or goes home at dawn, so the strip is there from the morning
  * after his night; his mower stays at the steps only if he was stopped, and he takes it with him otherwise.
  * The prints on the path of the side gate are the pack's and are shown the one morning its tracks are fresh.
@@ -57,6 +87,8 @@ export function morningPicture(night: number, seen: Partial<MorningSeen> = {}): 
   return {
     plate: 'plate_morning_base',
     over: [
+      ...(night >= HERD_FIRST_NIGHT ? ['morning_hooves'] : []),
+      ...(seen.yard ?? []).map((thing) => `morning_${thing}`),
       ...(night >= BOSS_NIGHT.mower ? ['morning_strip'] : []),
       ...(left('mower') ? ['morning_machine'] : []),
       ...(seen.pack ? ['morning_paws'] : []),
@@ -118,25 +150,39 @@ export function fallenGardenPicture(night: number, seen: Partial<FallenGardenSee
 
 /**
  * The kitchen at midday, one painting per state of the work: whole; the stove pulled off its wall to the door;
- * the bottle strapped on it; the lance lying across it and the curtain off the window; the stove gone out,
- * with what the work left behind.
+ * the bottle strapped on it; the curtain off the window, on the chair, and its rod across the stove; the lance made
+ * of it; the stove gone out, with what the work left behind.
  */
-export type KitchenPicture = 'day' | 'stoveAtDoor' | 'bottleOnStove' | 'lanceOnStove' | 'stoveGone';
+export type KitchenPicture = 'day' | 'stoveAtDoor' | 'bottleOnStove' | 'rodOnStove' | 'lanceOnStove' | 'stoveGone';
 const KITCHEN_BY_STAGE: Readonly<Record<KitchenStage, KitchenPicture>> = {
-  untouched: 'day', pulled: 'stoveAtDoor', bottle: 'bottleOnStove', lance: 'lanceOnStove', gone: 'stoveGone',
+  untouched: 'day', pulled: 'stoveAtDoor', bottle: 'bottleOnStove', rod: 'rodOnStove', lance: 'lanceOnStove', gone: 'stoveGone',
 };
 export const kitchenPicture = (stage: KitchenStage): KitchenPicture => KITCHEN_BY_STAGE[stage];
 
 /**
  * The kitchen on night 2, when they push at the door. The stove is at its wall, or out on the porch since the
  * afternoon, or where the day left the work when it ran out: in front of the door, bare, with its bottle, or with
- * the lance across it.
+ * the rod or the lance across it.
  */
-export type NightKitchenPicture = 'night' | 'nightStoveAtDoor' | 'nightBottleOnStove' | 'nightLanceOnStove' | 'nightStoveGone';
+export type NightKitchenPicture = 'night' | 'nightStoveAtDoor' | 'nightBottleOnStove' | 'nightRodOnStove' | 'nightLanceOnStove' | 'nightStoveGone';
 const NIGHT_KITCHEN_BY_STAGE: Readonly<Record<KitchenStage, NightKitchenPicture>> = {
-  untouched: 'night', pulled: 'nightStoveAtDoor', bottle: 'nightBottleOnStove', lance: 'nightLanceOnStove', gone: 'nightStoveGone',
+  untouched: 'night', pulled: 'nightStoveAtDoor', bottle: 'nightBottleOnStove', rod: 'nightRodOnStove', lance: 'nightLanceOnStove', gone: 'nightStoveGone',
 };
 export const nightKitchenPicture = (stage: KitchenStage): NightKitchenPicture => NIGHT_KITCHEN_BY_STAGE[stage];
+
+// ───────────────────────────── The town hall siren ─────────────────────────────
+
+/**
+ * The siren's box as it is worked on: on the desk or on the post it hangs from, its selector where he left it, its
+ * battery in its bay once the call is for tonight. Screwed under the gutter it comes down again: it is on the desk.
+ */
+export type SirenPicture = 'desk' | 'deskCall' | SirenSector | `${SirenSector}Call` | `${SirenSector}Armed`;
+export function sirenPicture(state: Pick<GameState, 'day' | 'flags'>): SirenPicture {
+  const pole = sirenPole(state);
+  if (!pole) return sirenOnCall(state) ? 'deskCall' : 'desk';
+  if (sirenForNight(state)) return `${pole}Armed`;
+  return sirenOnCall(state) ? `${pole}Call` : pole;
+}
 
 // ───────────────────────────── The credits ─────────────────────────────
 

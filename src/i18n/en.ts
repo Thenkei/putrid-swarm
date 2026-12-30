@@ -28,6 +28,8 @@ export const en: Strings = {
     ],
     on: 'on',
     off: 'off',
+    onFeminine: 'on',
+    offFeminine: 'off',
     back: 'Back',
     confirmNew: 'Replace your save?',
     endings: 'Endings seen {n}/{total}',
@@ -112,6 +114,7 @@ export const en: Strings = {
     },
   },
   sector: { portail: 'Gate', grange: 'Barn', arriere: 'Back', verger: 'Orchard' },
+  theSector: { portail: 'the gate', grange: 'the barn', arriere: 'the back', verger: 'the orchard' },
   device: {
     fence: { name: 'Palisade', desc: 'Blocks walkers and shapes their route. Battering rams go through it, jumpers go over it.' },
     spikes: { name: 'Stakes', desc: 'Automatic: springs up as soon as it is stepped on, then re-arms by itself. Put it where they walk.' },
@@ -199,7 +202,7 @@ export const en: Strings = {
       name: 'The Police Chief',
       first: '“Move along. Two places, not one more, and I walk you out.”',
       firstNote: 'He lets you search two places, watch in hand.',
-      lastDayNote: 'Two places. Ashen, his collar buttoned to the top, he sets his watch on the double underline beneath “7 p.m.” “I am not unwell.” The second hand ticks away. At eleven he lifts the whistle to his lips.',
+      lastDayNote: 'Two places. Ashen, his collar buttoned to the top, he sets his watch on the double underline beneath “7 pm” “I am not unwell.” The second hand ticks away. At eleven he lifts the whistle to his lips.',
       later: '“Order will be maintained.”',
       /** The first visit after the crossbow left its seal, once, under his line. */
       sealMissed: '“I am missing a seal. Number {n}.” He looks at your hands.',
@@ -281,7 +284,7 @@ export const en: Strings = {
     cancel: 'Cancel',
     flip: 'Other side',
     routes: 'Routes',
-    recenter: 'Recenter the yard (Home or 0)',
+    recenter: 'Recentre the yard (Home or 0)',
     turnPiece: 'Rotate the defense ({rotate})',
     takeCar: 'Take the car',
     waitNight: 'Wait for night',
@@ -379,7 +382,7 @@ export const en: Strings = {
       guideSections: [
         { title: 'Survey the yard', controls: [
           { gesture: 'Two fingers', action: 'Spread to zoom in, pinch to zoom out. Slide both fingers to pan.' },
-          { gesture: 'Recenter', action: 'Tap the target between the two buttons to return to the overview.' },
+          { gesture: 'Recentre', action: 'Tap the target between the two buttons to return to the overview.' },
           { gesture: 'Other side', action: 'Look behind the house.' },
           { gesture: 'Routes', action: 'Show predicted paths. The arrow by each door previews how many traps will cover it.' },
         ] },
@@ -688,6 +691,7 @@ export const en: Strings = {
     inside: 'They got in through {sector}',
     reinforcements: 'Reinforcements · {sector}',
     bossArrives: '{name} · {sector}',
+    bossFalls: '{name} is down',
     lane: 'Mowing lane',
     away: 'The game paused when you left the window.',
     leaveToTitle: 'Return to title',
@@ -1218,7 +1222,7 @@ export const en: Strings = {
   },
   orchard: {
     title: 'The orchard',
-    when: 'Day {n} · {weekday} · 7.10 am',
+    when: 'Day {n} · {weekday} · 7:10 am',
     later: 'Later.',
     place: { tree: 'the apple tree', pole: 'the pole', fence: 'the fence' },
     key: { space: 'SPACE', left: '←', right: '→', up: '↑', down: '↓' },
@@ -1289,7 +1293,7 @@ export const en: Strings = {
   },
   shed: {
     title: 'The shed',
-    when: 'Day {n} · {weekday} · 6:50',
+    when: 'Day {n} · {weekday} · 6:50 am',
     later: 'Later.',
     place: { bench: 'the workbench', post: 'the post', shelf: 'the shelf' },
     prompt: {
@@ -1349,8 +1353,8 @@ export const en: Strings = {
     },
     learned: {
       stash: 'His van, in the ditch: +{wood} {wood:plank|planks} and +{battery} {battery:battery|batteries} at the refuge.',
-      tonight: 'Tonight’s round, door by door, on the “Tonight” card.',
-      chief: 'The chief’s whistle, in numbers, on the “Tonight” card of day {n}.',
+      tonight: 'Tonight’s round, door by door, on the sheet “The baker’s round”.',
+      chief: 'The chief’s whistle, in numbers, on the sheet “The baker and the chief” of day {n}.',
       first: 'The first one: {n} {n:piece|pieces}, never the end.',
       nothing: 'Nothing learned.',
     },
@@ -1381,7 +1385,7 @@ export const en: Strings = {
   },
   radio: {
     title: 'The radio',
-    when: 'Day {n} · {weekday} · 6:40',
+    when: 'Day {n} · {weekday} · 6:40 am',
     later: 'Later.',
     mhz: 'MHz',
     signal: 'Signal',
@@ -1444,7 +1448,7 @@ export const en: Strings = {
       ally: 'Tonight, {name} holds the {sector} door.',
       guest: '{name} will sleep in the shed, locked in.',
       shared: 'You wind the baker’s chain twice more round the post. {name} will sleep out of reach on the workbench, locked in the shed.',
-      lookout: 'Tonight, door by door: on the “Tonight” card.',
+      lookout: 'Tonight, door by door: on the “Radio operator’s report”.',
       lookoutNone: 'He said which way they would come. The radio ate all of it.',
       quits: 'You and {name} are quits.',
       settled: '{name} no longer holds it against you.',
@@ -1533,7 +1537,7 @@ export const en: Strings = {
     swarmTitle: 'Out of petrol',
     swarmEarly: 'You cut the engine in the middle of them. The last chord is still ringing when they close in.',
     swarmFull: 'The song is over, and so is the tank. They all came to listen.',
-    calm: { when: 'Sunday. 7:12 a.m.', title: 'The village is quiet', sub: 'The seventh dawn.' },
+    calm: { when: 'Sunday. 7:12 am.', title: 'The village is quiet', sub: 'The seventh dawn.' },
     still: { title: 'Twelve past seven', sub: 'The whole village is in the garden. Nobody moves.' },
     mayorStanding: 'The Mayor is at her lectern, megaphone raised. “Not a word. True, it’s polling day.”',
     solo: 'SOLO',

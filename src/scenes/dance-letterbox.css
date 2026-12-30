@@ -1,0 +1,72 @@
+/*
+ * The Mower's letterbox, lived in (scenes/dance-letterbox.ts, over lived-scene.css): its painting is the screen, and the
+ * ticket, the flap and the words in chalk move on it, in shares of its width (`cqw`).
+ */
+/* As in the village hall, the picture keeps its size from one moment to the next, and runs from edge to edge. */
+@media (orientation:landscape) {
+  .letterbox-room { --told:clamp(104px,27 * var(--vh),220px); --over:56px; grid-template-rows:auto minmax(0,1fr) calc(var(--told) - var(--over)); }
+  .letterbox-room .lived-story { grid-row:2 / 4; grid-column:1; align-self:end; min-height:var(--told); max-height:calc(62 * var(--vh)); margin-top:0; }
+  .letterbox-room .lived-picture { overflow:clip; }
+  /* In a tall window it gives up some of its right side, as far as the shoes. In a low one the lid goes under the bar, so
+     that the ticket and the words on the door stay above what is told. */
+  .letterbox-room .room-board { --board-wide:max(100cqw,min(100cqh * var(--ratio),113cqw)); margin-top:min(0px,max(-9.4cqw,100cqh - 90px - 33.6cqw)); }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .letterbox-room { --told:clamp(74px,24 * var(--vh),112px); --over:40px; }
+  .letterbox-room .room-board { margin-top:-7cqw; }
+}
+@media (orientation:portrait) and (max-height:600px) {
+  .letterbox-room .lived-picture { height:calc(33 * var(--vh)); }
+  .letterbox-room .room-mat { width:calc(33 * var(--vh) * var(--room-ratio)); }
+}
+.letterbox-room .room-painting { container-type:inline-size; }
+/* What he sees from here, his own box and the paving stones, stays in the daylight: the rest hardly falls back. Under the
+   box the ground goes into the dark, so that the picture ends on no line, wherever it ends. */
+.letterbox-room .room-board::after { background:linear-gradient(#0c0a0800 91%,#0c0a08),radial-gradient(ellipse 100% 130% at var(--focus-x,50%) var(--focus-y,50%),transparent 45%,#0c0a0880 100%); }
+.letterbox-room.lived-close .room-board { cursor:default; }
+.letterbox-room .find-said + .lived-note { margin-top:6px; }
+
+/* Written on the door: the chalk only takes on what stands up of the metal. Nothing of it shows before the ticket moves. */
+.box-chalk { position:absolute; left:25.6%; top:51.82%; width:30.95%; height:19.61%; display:grid; place-items:center; visibility:hidden; color:#f4eddc; font:400 5.4cqw/1 'La Belle Aurore',cursive; white-space:nowrap; -webkit-text-stroke:.035em; mask:url('../assets/letterbox-chalk.webp') center / 100% 100% no-repeat; }
+.box-chalk span { rotate:-4deg; translate:0 -.08em; }
+:is(.box-open, .sent, .box-trace) .box-chalk { visibility:visible; }
+.box-trace .box-chalk { opacity:.5; }
+
+/* The mouth of the box: what goes up past its edge is inside. That edge is behind the flap. */
+.box-mouth { position:absolute; inset:35% 0 0; overflow:clip; pointer-events:none; }
+.ticket-to-post { position:absolute; left:27.1%; top:16.3%; padding:0; border:0; background:none; outline:none; pointer-events:auto; cursor:pointer; transform-origin:50% 0; transform:perspective(150cqw) translateY(0) rotateX(0deg) rotate(-2deg); }
+.ticket-to-post .pink-stub { --wide:28cqw; rotate:none; }
+.ticket-to-post:is(:hover, :focus-visible) { filter:brightness(1.05) drop-shadow(0 0 1px #fff0cc) drop-shadow(0 0 3px #ffdc9c99); }
+.ticket-to-post:focus-visible { filter:brightness(1.05) drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 2px #f2a531); }
+.box-open .ticket-to-post { transform:perspective(150cqw) translateY(-3.1cqw) rotateX(0deg) rotate(0deg); }
+.sent .ticket-to-post { visibility:hidden; transform:perspective(150cqw) translateY(-14cqw) rotateX(48deg) rotate(0deg); }
+
+/* The flap shut, swung up to the eye, then as it is painted once it is up. */
+.box-shut, .box-raised, .box-scrap { position:absolute; pointer-events:none; }
+.box-shut { --up:perspective(114cqw) rotateX(64deg); transform-origin:48.6% 5.1%; }
+.box-raised { opacity:0; }
+:is(.box-open, .box-trace) .box-shut { opacity:0; transform:var(--up); }
+:is(.box-open, .box-trace) .box-raised { opacity:1; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .ticket-to-post { transition:transform .26s cubic-bezier(.3,.6,.3,1); }
+  .ticket-to-post .pink-stub { animation:ticket-comes .4s .3s cubic-bezier(.2,.7,.3,1) backwards; }
+  .sent .ticket-to-post { transition:transform .5s cubic-bezier(.5,0,.8,.6), visibility 0s .5s; }
+  .box-shut { transition:transform .14s ease-in; }
+  .box-raised { transition:opacity .04s; }
+  .box-open .box-shut { transition:transform .16s ease-out, opacity 0s .16s; }
+  .box-open .box-raised { transition:opacity .05s .11s; }
+  .sent .box-raised { transition:opacity .04s .42s; }
+  .sent .box-shut { transition:none; animation:box-falls .15s .42s ease-in backwards, box-rattles .48s .57s; }
+  .box-trace .box-shut { animation:box-lifts .34s 1s ease-out backwards; }
+  .box-trace .box-raised { animation:box-lifted .34s 1s backwards; }
+}
+@keyframes ticket-comes { from { opacity:0; translate:0 2.4cqw; scale:.94; } }
+@keyframes box-falls { from { transform:var(--up); } }
+@keyframes box-rattles {
+  from, 50% { transform:none; animation-timing-function:ease-out; }
+  25% { transform:perspective(114cqw) rotateX(34deg); animation-timing-function:ease-in; }
+  75% { transform:perspective(114cqw) rotateX(12deg); animation-timing-function:ease-in; }
+}
+@keyframes box-lifts { from { opacity:1; transform:none; } 99% { opacity:1; } }
+@keyframes box-lifted { from, 70% { opacity:0; } }

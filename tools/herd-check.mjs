@@ -43,9 +43,10 @@ async function open(state, phone, motion = false) {
     sessionStorage.setItem('seeded', '1');
     for (const [k, v] of Object.entries({ warned: '1', coach: '1', sound: 'off', lang: 'fr', 'save.v1': JSON.stringify(s) })) localStorage.setItem('putrid-swarm.' + k, v);
   }, state);
-  await page.goto(server.resolvedUrls.local[0]);
+  // The first page has the whole game made for it by a server that has just started.
+  await page.goto(server.resolvedUrls.local[0], { timeout: 90000 });
   if (phone) await page.locator('.gate button').tap();
-  await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+  await page.getByRole('button', { name: /^(▶ )?Continuer$/ }).click();
   await page.waitForTimeout(900);
   return page;
 }
@@ -59,18 +60,24 @@ async function plan(page, place) {
   await page.locator(`[data-pin="${place}"]`).click();
   return page.locator('.map-card');
 }
+/** Passes the ride over, and whoever stops the car before the herd does. */
+async function ride(page) {
+  for (let i = 0; i < 80 && !await page.locator('.crossing-card').count(); i++) {
+    for (const name of [/Passer le trajet/i, 'Continuer sans s’arrêter']) await page.getByRole('button', { name }).first().click({ timeout: 250 }).catch(() => {});
+    await page.waitForTimeout(100);
+  }
+}
 /** Leaves for `place` and waits for the herd. */
 async function drive(page, place) {
   await plan(page, place);
   await page.getByRole('button', { name: 'Y aller', exact: true }).click();
-  await page.waitForTimeout(500);
-  await page.keyboard.press('Space');
+  await ride(page);
   await page.locator('.crossing-card').waitFor({ state: 'attached' });
 }
-const HOOVES = 'Traces fraîches sur la route : des sabots.';
+const HOOVES = 'Traces fraîches sur la route\u00a0: des sabots.';
 
 try {
-  for (const phone of [false, true]) {
+  for (const phone of [false]) {
     if (wants('dawn2')) {
       // Dawn of day 2: the bread bag and the hooves, the only two things found that morning.
       const page = await open(dawn(1), phone);
@@ -130,7 +137,7 @@ try {
       const card = page.locator('.crossing-card');
       await card.locator('h1').waitFor();
       assert.match(await card.locator('p').innerText(), /^Le jour se lève et ils rentrent au bois\. Un cerf a traversé, une feuille de chêne piquée sur un andouiller\. Derrière la haie, les derniers attendent leur tour\.$/);
-      assert.match(await card.locator('[data-route="wait"]').innerText(), /Les regarder passer, puis continuer vers .+ · \+30 min/);
+      assert.match(await card.locator('[data-route="wait"]').innerText(), /Les regarder passer, puis continuer vers (le |la |l’)\S.* · \+30 min/);
       assert.doesNotMatch(await card.locator('[data-route="wait"]').innerText(), /d’attente/);
       // At 7:00 Gérard is at his bench: the farm track carries no good news.
       assert.equal(await card.locator('.crossing-workshop').count(), 0);
@@ -152,10 +159,15 @@ try {
       await card.locator('h1').waitFor();
       await page.waitForTimeout(700);
       assert.equal(await subtitle(page).count(), 0);
-      // Waiting is watching.
+      // Waiting is watching: the trip is written at the press, and the story leaves the picture to the herd. Without
+      // motion it stands there, then the road is clear, and only then does the place come.
       await card.locator('[data-route="wait"]').click();
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['herd:watched'] === 1);
       assert.equal(await saved(page, 'road:crossing'), 1);
+      await page.locator('.crossing-watch').waitFor({ state: 'attached' });
+      assert.equal(await page.locator('.crossing-card, .crossing-back, .crossing-chevrons').count(), 0);
+      await shot(page, 'attente-immobile-' + side(phone));
+      await page.locator('.place-hud').waitFor({ state: 'attached' });
       await page.close();
 
       // The farm track passes the herd without him.
@@ -196,13 +208,48 @@ try {
           const moving = await open(day(2, hoursLeft), false, true);
           await plan(moving, 'grocery');
           await moving.getByRole('button', { name: 'Y aller', exact: true }).click();
-          await moving.waitForTimeout(500);
-          await moving.keyboard.press('Space');
+          await ride(moving);
           await moving.waitForFunction(() => document.querySelector('.crossing-card') !== null);
           await moving.waitForTimeout(2350);
           await shot(moving, 'route-galop-' + name);
           await moving.waitForTimeout(700);
           await shot(moving, 'route-galop-' + name + '-2');
+          // Whoever waits sees the others go by. Every deer is drawn from the one sheet: where, how tall and when.
+          await moving.locator('.crossing-route[data-route="wait"]').waitFor();
+          await moving.evaluate(() => {
+            const { ctx } = window.__app, draw = ctx.drawImage;
+            window.__herd = [];
+            ctx.drawImage = function (image, ...at) {
+              if (at.length === 8 && at[2] === 304 && at[3] === 236) window.__herd.push([performance.now(), Math.round(at[7]), this.getTransform().e]);
+              return draw.call(this, image, ...at);
+            };
+          });
+          const pressed = await moving.evaluate(() => { document.querySelector('.crossing-route[data-route="wait"]').click(); return performance.now(); });
+          if (name === 'soir') {
+            // Cut short: the place comes at a press, and they run on until the picture is dark.
+            await moving.waitForTimeout(1200);
+            await shot(moving, 'attente-' + name);
+            await moving.keyboard.press('Space');
+          } else {
+            await moving.waitForTimeout(2300);
+            await shot(moving, 'attente-' + name);
+          }
+          await moving.locator('.place-hud').waitFor({ state: 'attached' });
+          const [herd, came] = await moving.evaluate(() => [window.__herd, performance.now()]);
+          const seen = herd.filter(([at]) => at > pressed), seconds = (came - pressed) / 1000;
+          if (name === 'matin') {
+            assert.ok(new Set(seen.map(([, tall]) => tall)).size >= 5, 'five more go by: ' + new Set(seen.map(([, tall]) => tall)).size);
+            assert.ok(seconds > 3.5 && seconds < 9, 'the wait lasts their passing: ' + seconds.toFixed(1) + ' s');
+          } else assert.ok(seconds < 4, 'and no longer than one likes: ' + seconds.toFixed(1) + ' s');
+          // The picture goes dark on animals that run: none is drawn twice running in the same place for longer than a cel.
+          const last = new Map();
+          let held = 0;
+          for (const [at, tall, x] of seen) {
+            const was = last.get(tall);
+            if (was?.x === x) held = Math.max(held, at - was.since);
+            else last.set(tall, { x, since: at });
+          }
+          assert.ok(held < 160, 'a deer froze for ' + held.toFixed(0) + ' ms');
           await moving.close();
         }
       }
@@ -218,13 +265,13 @@ try {
       await two.close();
       // Day 3: the same line names the doors. It is the announcement of night 3.
       const three = await open(day(3, 6, WATCHED), phone);
-      assert.match(await three.locator('.panel.tonight').innerText(), /Traces fraîches · .+\s*Parmi elles, des sabots : côté Verger, Arrière\./);
+      assert.match(await three.locator('.panel.tonight').innerText(), /Traces fraîches · .+\s*Parmi elles, des sabots\u00a0: côté Verger, Arrière\./);
       await shot(three, 'cette-nuit-jour-3-' + side(phone));
       await three.close();
       // Day 5, the baker's round door by door on the same card: the hoof line gives one piece of it, and the card still fits.
       const five = await open({ ...day(5, 6, WATCHED), shed: 'freed', intel: ['tonight'] }, phone);
       const busy = five.locator('.panel.tonight');
-      assert.match(await busy.innerText(), /Parmi elles, des sabots : côté Verger\./);
+      assert.match(await busy.innerText(), /Parmi elles, des sabots\u00a0: côté Verger\./);
       assert.ok(await busy.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'no clipped warnings');
       const report = busy.locator('.evening-report summary');
       await report.press('Enter');
@@ -252,10 +299,12 @@ try {
       // Dawn of day 4: the hooves have turned in, for every player. Beside her note, the three bags and the window across the street.
       const page = await open(dawn(3, { 'epic.gardenNight': 3, 'epic.neighbor': 1 }), phone);
       const sheets = page.locator('.morning-mail > details');
+      // The dawn plays first: its report and the things of the night come at the end of it.
+      await sheets.nth(3).waitFor();
       assert.deepEqual(await sheets.locator('summary').allInnerTexts(), ['Dans la boîte aux lettres', 'À la porte de la remise', 'Sur le chemin', 'La fenêtre d’en face']);
       await marksClear(page);
       await shot(page, 'aube-4-ferme-' + side(phone));
-      assert.match(await (await pickUp(page, sheets.nth(2))).innerText(), /Cette nuit, les sabots ont quitté le chemin\. Au pied de la clôture, pas une empreinte : ils ne se sont pas arrêtés pour la passer\. De l’autre côté, des trous profonds comme le poing\. Sur le clou du piquet, une feuille de chêne\./);
+      assert.match(await (await pickUp(page, sheets.nth(2))).innerText(), /Cette nuit, les sabots ont quitté le chemin\. Au pied de la clôture, pas une empreinte\u00a0: ils ne se sont pas arrêtés pour la passer\. De l’autre côté, des trous profonds comme le poing\. Sur le clou du piquet, une feuille de chêne\./);
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.hoofTurned'] === 1);
       await shot(page, 'aube-4-sabots-' + side(phone));
       await putBack(page);

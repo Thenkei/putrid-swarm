@@ -10,7 +10,8 @@ guide (`orchard_<name>` entries with `edit:` in tools/art-manifest.mjs), which k
 The bake keys each painted cell, puts the older paintings back untouched in their own cells (so a sequence starts
 and ends exactly on the picture shown before and after it), takes each new cell back to the guide's place by the
 drift the painter gave the kept cells around it, brings it to the palette of the older paintings, and writes one
-strip per animation with its registration in src/render/orchard-cels.json.
+strip per animation with its registration in src/render/orchard-cels.json. The rabbit that hangs on the arm and
+tumbles off it, painted pink and green on another day, is given the colours of the one that turned round and leapt.
 """
 import importlib.util
 import json
@@ -448,6 +449,65 @@ def guard_split():
     return layers
 
 
+# ───────────────────────────── One animal ─────────────────────────────
+
+# Lightness bands the fur is compared by, and the browns of the rot and of the bare skin of the rabbit that turns
+# round and leaps, by lightness: (L, a, b).
+BANDS = [0, 12, 24, 36, 48, 60, 70, 78, 84, 89, 100]
+ROT = ([0, 15, 36, 50, 65, 80], [4, 9, 13, 15, 12, 7], [6, 18, 25, 29, 28, 25])
+SKIN = ([0, 100], [8, 13], [8, 44])
+
+
+def ramp(x, start, end):
+    return np.clip((x - start) / (end - start), 0, 1)
+
+
+def to_lab(figure):
+    return cv2.cvtColor(np.ascontiguousarray(figure[..., :3] / 255).astype(np.float32), cv2.COLOR_RGB2Lab)
+
+
+def bare_flesh(lab, alpha):
+    """What is not fur on the rabbit of the guard arm: its salmon skin (ears, pads, nose), and its green rot. 0..1 each."""
+    light, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    ink = alpha > 200
+    # Blood is redder still at the same lightness: it is left alone.
+    skin = ramp(a, 14, 20) * ramp(b, 10, 16) * (1 - ramp(a - 0.6 * light, 10, 16)) * (1 - ramp(b - a, 14, 20)) * ink
+    green = (((a < 3) & (b > 18) & (light < 62)) | ((a < 10) & (b - 1.5 * a > 22) & (light < 80))) & (light > 12) & ink
+    # The rot is one patch on its cheek, pale boils included: wherever there is a good deal of green around.
+    patch = ramp(cv2.GaussianBlur(green.astype(np.float32), (0, 0), 11), 0.025, 0.08)
+    rot = patch * ramp(b, 14, 20) * (1 - ramp(a, 18, 26)) * (1 - ramp(light, 78, 86)) * ink
+    return [cv2.GaussianBlur(part.astype(np.float32), (0, 0), 0.8) for part in (skin, rot)]
+
+
+def fur_colours(figures):
+    """The middle colour of the fur in each lightness band, over a set of figures."""
+    fur = []
+    for figure in figures:
+        lab = to_lab(figure)
+        skin, rot = bare_flesh(lab, figure[..., 3])
+        fur.append(lab[(figure[..., 3] > 200) & (skin < 0.05) & (rot < 0.05) & (lab[..., 1] < 16)])
+    fur = np.concatenate(fur)
+    return np.array([np.median(fur[(fur[:, 0] >= low) & (fur[:, 0] < high)], 0) for low, high in zip(BANDS[:-1], BANDS[1:])])
+
+
+def one_coat(figure, worn, older):
+    """The figure with its fur taken from the colours it was painted in (`worn`) to the older paintings' (`older`), its
+    skin and its rot to their browns. The blood and the scraps of sleeve in its teeth and claws keep theirs."""
+    lab = to_lab(figure)
+    light, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    skin, rot = bare_flesh(lab, figure[..., 3])
+    cloth = ramp(b - 0.9 * a, 22, 32) * ramp(b, 36, 46) * (1 - rot)
+    fur = (1 - skin) * (1 - rot) * (1 - cloth)
+    a = a + fur * np.interp(light, worn[:, 0], older[:, 1] - worn[:, 1])
+    b = b + fur * np.interp(light, worn[:, 0], older[:, 2] - worn[:, 2])
+    for part, (at, reds, yellows) in ((skin, SKIN), (rot, ROT)):
+        a = a * (1 - part) + part * np.interp(light, at, reds)
+        b = b * (1 - part) + part * np.interp(light, at, yellows)
+    light = light * (1 - 0.16 * skin - 0.1 * rot)
+    rgb = cv2.cvtColor(np.dstack([light, a, b]).astype(np.float32), cv2.COLOR_Lab2RGB)
+    return np.dstack([np.clip(rgb * 255, 0, 255), figure[..., 3]]).astype(np.float32)
+
+
 TUMBLE_CELL, TUMBLE_HEIGHT = 512, 380
 
 
@@ -646,7 +706,13 @@ def contact(cels_by_name, path):
 def bake(sheet_dir):
     layout = json.loads(LAYOUT.read_text()) if LAYOUT.exists() else {}
     shown = []
-    for name, (cels, entry) in rabbit_cels().items():
+    rabbits = rabbit_cels()
+    arm, rabbit = guard_layers()
+    worn = fur_colours([rabbit])
+    older = fur_colours([rabbits["turn"][0][5], rabbits["leap"][0][4]])
+    rabbit = one_coat(rabbit, worn, older)
+    rabbits["tumble"][0][:] = [one_coat(cel, worn, older) for cel in rabbits["tumble"][0]]
+    for name, (cels, entry) in rabbits.items():
         entry.update(write_atlas(name, cels, min(len(cels), 4)))
         layout[name] = entry
         shown.append(cels)
@@ -659,7 +725,6 @@ def bake(sheet_dir):
     tie = tie_cels()
     layout["tie"] = {"frames": len(tie), "cellW": tie[0].shape[1], "cellH": tie[0].shape[0], **write_atlas("tie", tie, 3)}
     shown.append(tie)
-    arm, rabbit = guard_layers()
     layout["guard"] = {"frames": 2, "cellW": arm.shape[1], "cellH": arm.shape[0], **write_atlas("guard", [arm, rabbit], 2)}
     shown.append([arm, rabbit])
     LAYOUT.write_text(json.dumps(layout, indent=2) + "\n")

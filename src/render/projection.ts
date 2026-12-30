@@ -53,6 +53,12 @@ export function unproject(view: View, sx: number, sy: number): { gx: number; gy:
   return view.rot === 0 ? { gx: vx, gy: vy } : { gx: GRID_W - vx, gy: GRID_H - vy };
 }
 
+/** The same shot over another part of the stage: nothing of what it shows moves, there is only more or less of it. */
+export function reframed(view: View, rect: Pick<View, 'x' | 'y' | 'w' | 'h'>): View {
+  const middle = unproject(view, rect.x + rect.w / 2, rect.y + rect.h / 2);
+  return { ...view, x: rect.x, y: rect.y, w: rect.w, h: rect.h, cx: middle.gx, cy: middle.gy };
+}
+
 export const inView = (view: View, sx: number, sy: number): boolean => sx >= view.x && sy >= view.y && sx < view.x + view.w && sy < view.y + view.h;
 
 /** The rectangle of grid coordinates that contains everything a view shows. */

@@ -7,6 +7,7 @@ import { drawEnemy } from '../src/render/infected';
 import { CHIEF_POSTURE_SECONDS, CRAWL_COLUMNS, CRAWL_CYCLE, CRAWL_DOWN, CRAWL_SLOTS } from '../src/render/infected-moves';
 import { mobGaitSheets } from '../src/render/mob-cycles';
 import mobGaits from '../src/render/mob-gaits.json';
+import type { MoonLot } from '../src/render/moon-yard';
 import type { View } from '../src/render/projection';
 
 // The painted moves of tools/infected-moves.py, read the way the game reads them: which atlas and which cel each
@@ -233,5 +234,20 @@ describe("the shamblers of the Chief's file", () => {
       if (seen.at(-1) !== label) seen.push(label);
     }
     expect(seen).toEqual(['mob_gait_shambler', expect.stringMatching(/^turn.5$/), expect.stringMatching(/^turn.6$/), 'mob_gait_shambler']);
+  });
+});
+
+describe('a hurt boar about to charge a door', () => {
+  /** What is drawn above it: the two rectangles of the life bar, the lozenge of the countdown and its exclamation mark. */
+  const marks = (yard: { moonLot?: MoonLot } = {}) => {
+    const seen = { fillRect: 0, fillText: 0 };
+    const ctx = new Proxy({ fillRect() { seen.fillRect++; }, fillText() { seen.fillText++; } },
+      { get: (obj, key) => Reflect.get(obj, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    drawEnemy(ctx, view, { time: 1, night: false, devices: [], ...yard }, actor('boar', { hp: 40, windup: .5, action: 'windup' }));
+    return seen;
+  };
+  it('carries its life bar and its countdown in play, and neither in the yard of the full-moon story', () => {
+    expect(marks()).toEqual({ fillRect: 3, fillText: 1 });
+    expect(marks({ moonLot: { hero: null, elapsed: 0, held: true, struck: null, spoor: [], cubAge: 0, fresh: [0, 0, 0] } })).toEqual({ fillRect: 0, fillText: 0 });
   });
 });

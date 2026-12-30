@@ -50,6 +50,19 @@ try {
       station, ticket:[...station,'receipt'], barrier, bridge, crossing:[...bridge,'rail'],
     };
     const btn = move=>page.locator('[data-move='+move+']');
+    const thing = name=>page.locator('.escape-hand[data-thing='+name+']');
+    // What is painted is pressed on itself: the middle of its box may be a gap in it.
+    const press = async name => {
+      const at=await thing(name).evaluate(node=>{
+        const box=node.getBoundingClientRect();
+        for(let i=0;i<144;i++){
+          const x=box.left+(i*5%12+.5)*box.width/12, y=box.top+((i*5/12|0)*7%12+.5)*box.height/12;
+          if(document.elementFromPoint(x,y)===node) return [x,y];
+        }
+      });
+      assert.ok(at,name+' cannot be reached');
+      await (phone ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+    };
     const panel = page.locator('.escape-page');
     const issues=[];
     const clock = () => panel.locator('header span').textContent();
@@ -65,7 +78,7 @@ try {
           if(rect.x< -1 || rect.top< -1 || rect.bottom>innerHeight+1 || rect.right>innerWidth+1 ||
              p.scrollWidth>p.clientWidth+1 || (innerWidth>innerHeight && rect.width>innerWidth*.54))
             failures.push(['panel',rect.toJSON(),p.scrollWidth,p.clientWidth]);
-          for(const node of document.querySelectorAll('.escape-page button,.escape-cb input,.fuel-handle span,.escape-clue .escape-label,.escape-rubbing')){
+          for(const node of document.querySelectorAll('.escape-page button,.escape-cb input,.escape-rubbing')){
             if(!node.getClientRects().length) continue;
             const r=node.getBoundingClientRect();
             const which=node.className || node.innerText;
@@ -74,14 +87,21 @@ try {
             if(!p.contains(node) && (r.top< -1 || r.bottom>innerHeight+1 || (r.right>rect.left+1 && r.bottom>rect.top+1)))
               failures.push(['clue',which,r.toJSON()]);
           }
-          for(const node of document.querySelectorAll('.fuel-handle span,.escape-clue .escape-label')) {
-            const r=node.getBoundingClientRect();
-            const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-            if(top?.closest('button')!==node.closest('button')) failures.push(['covered',node.innerText]);
+          // The things themselves: whole beside the sheet, wide enough for a finger with what is given around them.
+          const hands=[...document.querySelectorAll('.escape-hand')];
+          for(const node of hands){
+            const r=node.getBoundingClientRect(), key=node.dataset.thing;
+            const around=parseFloat(getComputedStyle(node).strokeWidth)*r.width/node.getBBox().width;
+            if(r.left<0 || r.top<0 || r.right>innerWidth || (key!=='tracks' && r.bottom>innerHeight) || (r.right>rect.left && r.bottom>rect.top))
+              failures.push(['thing',key,r.toJSON()]);
+            if(matchMedia('(pointer:coarse)').matches && Math.min(r.width,r.height)+around<43.9) failures.push(['thing too small',key,r.width+around,r.height+around]);
           }
-          const pump=document.querySelector('.fuel-handle span')?.getBoundingClientRect();
-          const ticket=document.querySelector('[data-move=receipt] .escape-label')?.getBoundingClientRect();
+          const box=key=>hands.find(n=>n.dataset.thing===key)?.getBoundingClientRect();
+          const pump=box('pump'), ticket=box('receipt');
           if(pump && ticket && ticket.right+2>pump.left) failures.push(['ticket covers pump',ticket.right,pump.left]);
+          // Nothing is written on a painting, but on the papers laid there.
+          for(const node of p.parentElement.children)
+            if(!node.matches('.escape-page,figure') && node.textContent.trim()) failures.push(['written on the picture',node.textContent]);
           return failures;
         });
         if(bad.length) issues.push({name,size,bad});
@@ -122,8 +142,22 @@ try {
     assert.match(await clock(),/08:22/);
     assert.equal(await btn('tracks').locator('time').count(),0);
     assert.equal(await btn('arrow').locator('time').count(),0);
+    // What a thing is and what it costs stands on its line, lit with it.
+    assert.match(await btn('inspect').innerText(),/\+3 min/);
+    const lit=()=>page.locator('.place-shape').first().evaluate(n=>[...n.classList].slice(1).join());
+    if(!phone){
+      const sign=await thing('inspect').boundingBox();
+      await page.mouse.move(sign.x+sign.width*.4,sign.y+sign.height*.14);
+      assert.ok(await btn('inspect').evaluate(n=>n.classList.contains('is-pointed')),'the line answers to the thing');
+      assert.equal(await lit(),'is-on');
+      await page.mouse.move(5,5);
+      assert.equal(await lit(),'');
+      await page.keyboard.press('Tab');
+      assert.ok(await btn('inspect').evaluate(n=>n===document.activeElement),'the first line is the first to be reached');
+      assert.equal(await lit(),'is-on,is-focus');
+    }
     const before=await snapshot();
-    await tap(btn('inspect'));
+    await press('inspect');
     assert.match(await clock(),/08:25/);
     assert.equal(await btn('tracks').locator('time').textContent(),'08:47');
     assert.equal(await btn('arrow').locator('time').textContent(),'09:15');
@@ -142,7 +176,8 @@ try {
     assert.equal(await btn('cross').count(),0);
     assert.match(await clock(),/11:03/);
     console.log(lang,'tape, departure, inspection, rewind, legacy and 11:00 cutoff OK');
-    const pump=page.locator('.fuel-handle');
+    const pump=thing('pump');
+    const handle=page.locator('.escape-pump button').first();
     const pressure=()=>page.locator('.escape-pump output b').textContent();
     const gear=()=>page.evaluate(()=>window.__app.state.escapeGear);
     const back=()=>tap(page.locator('.escape-back:not(.escape-replay)'));
@@ -150,9 +185,9 @@ try {
     await load(station,11,flags,{orchard:'maimed'});
     assert.equal(await pump.count(),0);
     await tap(btn('brace'));
-    await tap(pump);
+    await press('pump');
     assert.equal(await pressure(),'2 / 5 bar');
-    await tap(btn('receipt'));
+    await press('receipt');
     assert.equal(await pressure(),'2 / 5 bar');
     assert.match(await receipt.innerText(),/CB\s+21/);
     const taken=await snapshot();
@@ -168,14 +203,16 @@ try {
     assert.equal(await pump.count(),0);
     await tap(btn('brace'));
     assert.equal(await pressure(),'0 / 5 bar');
-    for(let i=0;i<4;i++)await tap(pump);
-    assert.ok(await pump.isDisabled());
+    for(let i=0;i<4;i++)await (i%2 ? tap(handle) : press('pump'));
+    assert.ok(await handle.isDisabled());
+    assert.ok(await pump.evaluate(n=>getComputedStyle(n).pointerEvents==='none'),'the pump answers no more than its handle');
     assert.match(await pressure(),/^8 /);
     await shot('over');
     const bleed=page.locator('.escape-pump button:last-of-type');
     for(let i=0;i<3;i++)await tap(bleed);
     assert.equal(await pressure(),'5 / 5 bar');
     assert.ok(await bleed.isDisabled());
+    assert.ok(await pump.evaluate(n=>getComputedStyle(n).pointerEvents==='none'));
     assert.ok(await btn('fill').isEnabled());
     await tap(btn('fill'));
     await tap(page.locator('.travel-skip'));
@@ -221,6 +258,35 @@ try {
       assert.equal(spill,0,lang+' '+size.join('x')+' scrolled '+spill+'px with the receipt');
     }
     console.log(lang,'pressure, limits, receipt, strap, CB, rewind and full can OK');
+    if(!phone){
+      // Each stretch of the day is a road of its own, and the same one when it is driven again.
+      const drive=(log,hours=11)=>page.evaluate(async ([log,hours,flags])=>{
+        const [{RoadDrive},{countryArt,countryOf},{prepareRoad},{riverReady},{warmArt},{groundArt,travelArt}]=await Promise.all([
+          import('/src/scenes/road-drive.ts'),import('/src/render/road-country.ts'),import('/src/render/country-road.ts'),
+          import('/src/render/river.ts'),import('/src/engine/assets.ts'),import('/src/render/art-sets.ts')]);
+        window.atStop(log,hours,flags);
+        const state=window.__app.state, country=countryOf(state);
+        await Promise.all([warmArt([...groundArt(),...countryArt(country),...travelArt()]),riverReady()]);
+        prepareRoad(country);
+        const canvas=Object.assign(document.createElement('canvas'),{width:320,height:180});
+        const c=canvas.getContext('2d',{willReadFrequently:true});
+        c.scale(.25,.25);
+        const parked=new RoadDrive(state,false,undefined,document.createElement('div'),1.25,true);
+        parked.render(c,'stop',parked.daylight(undefined,'stop'));
+        return [...c.getImageData(0,0,320,180).data];
+      },[log,hours,flags]);
+      const day=[pair,[...pair,'tracks'],[...pair,'arrow'],[...pair,'postal'],station,[...start,'marcel','cutters','tracks','siding'],barrier,[...barrier,'vouch']];
+      const roads=[];
+      for(const log of day)roads.push(await drive(log));
+      // In levels of 255, over the whole picture. A sprite is not sampled the same way to the pixel once it has been decoded.
+      const apart=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+      const nearest=Math.min(...roads.flatMap((a,i)=>roads.slice(i+1).map(b=>apart(a,b))));
+      const again=[];
+      for(const i of [1,4,7])again.push(apart(await drive(day[i]),roads[i]));
+      console.log(lang,day.length,'roads, the two most alike',nearest.toFixed(1),'apart, the same one again',Math.max(...again).toFixed(2));
+      assert.ok(nearest>5,'two stretches of the day look the same');
+      assert.ok(Math.max(...again)<.5,'the same stretch does not come back the same');
+    }
     await page.close();
   }
   assert.deepEqual(errors,[]);

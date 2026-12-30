@@ -7,6 +7,7 @@ import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
 import { newCampaign, settleOrchard, clockLabel } from '../src/core/game.ts';
 import { ORCHARD } from '../src/core/orchard.ts';
+import cels from '../src/render/orchard-cels.json' with { type: 'json' };
 
 const [path, dir, branches='spared,maimed,throat,turned,bled,replay'] = process.argv.slice(2);
 const demo = process.argv.includes('--demo');
@@ -29,18 +30,54 @@ async function play(branch) {
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(String(e)));
   const initial=replay?newCampaign(122):morning;
-  await page.addInitScript(({initial,morning,lang,replay})=>{
+  await page.addInitScript(({initial,morning,lang,replay,bound})=>{
     // The branch at the door should never reappear over the pole, tree or fence.
     const draw=CanvasRenderingContext2D.prototype.drawImage;
     window.branchDraws=0;
+    // Drawn from the page's own images, which have a name: a decoded bitmap has none.
+    window.createImageBitmap=undefined;
+    // Where the rabbit that runs off stands, the jaws of the one that leaps then hangs on his arm, and the top of what he
+    // takes, in stage pixels, each time they are drawn.
+    window.seen={run:[],jaws:[],orchard_items_saw:[],orchard_items_rope:[]};
+    const stage=(ctx,x,y)=>{
+      const p=ctx.getTransform().transformPoint({x,y});
+      return {x:p.x*1280/ctx.canvas.width,y:p.y*720/ctx.canvas.height};
+    };
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-      if(image.src?.endsWith('/orchard_fg_branch.webp')) window.branchDraws++;
+      const name=image.src?.split('/').pop().replace('.webp','');
+      if(name==='orchard_fg_branch') window.branchDraws++;
+      if(name==='orchard_cels_bound'){
+        const [,,,,x,y,w,h]=args;
+        window.seen.run.push({...stage(this,x+w*bound.footX/bound.cellW,y+h*bound.footY/bound.cellH),alpha:this.globalAlpha,badge:!!document.querySelector('.qte-splice')});
+      }else if(name==='orchard_cels_leap'||name==='orchard_cels_guard'&&args[0]>0){
+        const [,,,,x,y,w,h]=args,hung=name==='orchard_cels_guard';
+        window.seen.jaws.push({...stage(this,x+w*(hung?251/527:.564),y+h*(hung?296/640:.474)),hung,at:performance.now()});
+      }else if(window.seen[name]){
+        const [x,y,w,h]=args;
+        window.seen[name].push(Math.min(...[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(p=>stage(this,...p).y)));
+      }
       return draw.call(this,image,...args);
     };
+    // Every line he says and every size of the legend, for as long as they are on screen.
+    window.foot={lines:{},sizes:{},bad:[]};
+    const watch=()=>{
+      requestAnimationFrame(watch);
+      const film=document.querySelector('.orchard-scene'),said=document.querySelector('#subtitle.on');
+      if(!film)return;
+      const keys=[...film.querySelectorAll('.qte-tell')];
+      if(keys.length)window.foot.sizes[getComputedStyle(keys[0]).fontSize]=keys.length;
+      const line=said?.getBoundingClientRect(),shot=document.querySelector('#stage').getBoundingClientRect();
+      if(!line?.width)return;
+      const text=said.textContent,picture=shot.bottom-shot.height*54/720;
+      window.foot.lines[text]=true;
+      if(line.top<picture-1||line.bottom>shot.bottom+1||line.left<shot.left||line.right>shot.right)window.foot.bad.push(text+' is out of the foot at '+[innerWidth,innerHeight]+': '+[line.left,line.top,line.right,line.bottom].map(Math.round)+' in '+[shot.left,picture,shot.right,shot.bottom].map(Math.round));
+      for(const key of keys)for(const el of key.children)if(el.getBoundingClientRect().top<line.bottom-2)window.foot.bad.push(text+' is on the keys');
+    };
+    requestAnimationFrame(watch);
     const data={warned:'1',coach:'1',sound:'off',lang,'save.v1':JSON.stringify(initial)};
     if(replay) Object.assign(data,{'replay.v1.orchard':JSON.stringify(morning),endings:JSON.stringify(['orchard.spared'])});
     for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
-  },{initial,morning,lang,replay});
+  },{initial,morning,lang,replay,bound:cels.bound});
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
   const click=q=>page.locator(q).click();
   const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+branch+'-'+label+'.png'})};
@@ -89,6 +126,8 @@ async function play(branch) {
             if(!el.contains(document.elementFromPoint(x,b.top+b.height/2)))bad.push(name+' marker unreachable');
           } else if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)bad.push(name+' overflows');
         }
+        const look=document.querySelector('.chapter-look-dialog[open] canvas');
+        if(look&&Math.abs(look.clientWidth/look.clientHeight-look.width/look.height)>.01)bad.push('empty bands beside the detail');
         const meter=document.querySelector('.orchard-meter.on');
         if(meter)for(const el of buttons) {
           const a=box(meter),b=box(el);
@@ -126,6 +165,13 @@ async function play(branch) {
     }
     if(!replay)assert.equal(Object.keys((await save()).chapterPrints).length,2);
   }
+  // What he closes his fist on leaves with it, down to the foot of the picture: it is not gone from its place in one frame.
+  const takeAway=async what=>{
+    await click('.qte-take_'+what);
+    await page.waitForTimeout(700);
+    const tops=(await page.evaluate(()=>window.seen))['orchard_items_'+what];
+    assert.ok(Math.max(...tops)>520,'the '+what+' vanished in his fist, last seen at '+Math.round(Math.max(...tops)));
+  };
   // An extended hold on the walk-in button must not start a second approach.
   await hold('walk_in','.qte-approach',safe?2150:0);
   const atPole=await branchDraws();
@@ -134,6 +180,16 @@ async function play(branch) {
     await check('clap');
     await click('.qte-clap');
     await hold('splice');
+    if(replay){
+      // Off through the grass and into the mist: whole until the tree line, and never under the next key to press.
+      const run=(await page.evaluate(()=>window.seen)).run;
+      assert.ok(run.length>8,'the rabbit was not seen to run off');
+      for(const step of run){
+        assert.ok(step.alpha>.99||step.y<190,'the rabbit dissolves on the lawn at '+JSON.stringify(step));
+        assert.ok(!step.badge||step.y<296,'the key to press is on the rabbit at '+JSON.stringify(step));
+      }
+      assert.ok(Math.min(...run.map(step=>step.y))<150,'the rabbit never reached the trees');
+    }
   }else{
     await hold('approach');
     await see('.qte-guard');
@@ -145,9 +201,16 @@ async function play(branch) {
         await page.waitForTimeout(85);
       }
       await see('.qte-go_right');
+      if(branch==='bled'){
+        // Guarded as early as can be, from its first leap: its teeth are at the sleeve when it is next seen hanging there.
+        const {jaws}=await page.evaluate(()=>window.seen),hung=jaws.findIndex(j=>j.hung),[leapt,held]=jaws.slice(hung-1);
+        const jump=Math.round(Math.hypot(held.x-leapt.x,held.y-leapt.y)),gap=Math.round(held.at-leapt.at);
+        if(gap>60)console.log('the bite was not measured: '+gap+' ms between two pictures');
+        else assert.ok(jump<130,'the rabbit jumps '+jump+' px onto his arm in '+gap+' ms');
+      }
       if(branch==='maimed'||branch==='bled'){
         await hold('go_left','.qte-take_saw');
-        await click('.qte-take_saw');
+        await takeAway('saw');
         await see('.orchard-meter.unsafe');
         await click('.qte-kneel');
         await see('.qte-stand');
@@ -156,7 +219,7 @@ async function play(branch) {
           await click('.qte-stand');
           await hold('go_right','.qte-go_left',400);
           await hold('go_right','.qte-take_rope');
-          await click('.qte-take_rope');
+          await takeAway('rope');
           await see('.qte-tie');
           await check('rope');
           await click('.orchard-pause');
@@ -191,11 +254,23 @@ async function play(branch) {
     const primary = await page.locator('.orchard-card .btn').textContent();
     assert.match(primary,replay ? /menu/i : demo ? /journal|paper/i : /3/);
     await check('report');
+    // The light of what the stage shows.
+    const light=()=>page.evaluate(()=>{
+      const canvas=document.querySelector('#game'),d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let sum=0;
+      for(let i=0;i<d.length;i+=40)sum+=d[i]+d[i+1]+d[i+2];
+      return sum;
+    });
+    const under=await light();
     await click('.chapter-revisit summary');
     await see('.chapter-revisit[open]');
     assert.equal(await page.locator('.orchard-card .btn:visible').count(),0);
+    await page.waitForTimeout(600);
+    assert.ok(await light()>under*1.3,'the picture asked for stays in the dark of the report');
     await shot('revisit');
     await click('.chapter-revisit summary');
+    await page.waitForTimeout(600);
+    assert.ok(Math.abs(await light()/under-1)<.08,'the report comes back without its shade');
     await click('.orchard-card .btn');
     await see(replay?'[data-menu-item=continue]':demo?'.demo-end':'.yard-frame');
   }else{
@@ -210,6 +285,10 @@ async function play(branch) {
     await see('.qte-walk_in');
     assert.equal((await save()).orchard,'cut');
   }
+  const foot=await page.evaluate(()=>window.foot);
+  assert.deepEqual([...new Set(foot.bad)],[],'his lines hide neither the picture nor the keys');
+  assert.ok(Object.keys(foot.lines).length>1,'no line was seen');
+  assert.equal(Object.keys(foot.sizes).length,1,'the legend changes size: '+JSON.stringify(foot.sizes));
   const end=await save();
   if(replay)assert.deepEqual(end,initial);
   else if(expected.phase==='day') {

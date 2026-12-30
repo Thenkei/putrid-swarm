@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { boltsLeft, caseOpened, crossbowReady, hasCrossbow, recordBoltHits, recordBoltKill, spendBolt } from '../src/core/crossbow';
 import {
-  breakSeal, CASE_ANSWER_COUNT, caseAnswersLeft, chiefMissesSeal, crossbowChip, crossbowTakenDay, parcelBroken, rackParcels, rackPlace,
+  breakSeal, CASE_ANSWER_COUNT, caseAnswersLeft, chiefMissesSeal, crossbowChip, crossbowTakenDay, emptyPlace, parcelBroken, rackParcels, rackPlace,
   rackVisible, readRegister, receiptDigit, recordCaseAnswer, recordSealMissed, registerDigit, registerNotesMissingSeal, registerRead,
-  SEAL_HOURS, sealHours, sealNumber, sealRefusal, wrongSeals,
+  SEAL_HOURS, sealHours, sealNumber, sealRefusal, sealsLeft, wrongSeals,
 } from '../src/core/crossbow-search';
 import { chiefReport } from '../src/core/chief-report';
 import { DAY_HOURS, DAY_START_HOUR, LOCATIONS } from '../src/core/data/locations';
@@ -175,6 +175,23 @@ describe('the rack at the police station', () => {
     expect(searchStop(lot, LOCATIONS.police)).toBe('escorted');
     expect(sealRefusal(lot, wrong(lot))).toBe('escorted');
     expect(breakSeal(outcome.state, right(state))).toMatchObject({ result: 'refused', reason: 'broken' });
+  });
+
+  it('is left with a gap where the crossbow was, whichever of the four places it stood in, and keeps the decoys', () => {
+    const places = new Set<number>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const before = station(newGame(seed), 3);
+      expect(emptyPlace(before)).toBeNull();
+      expect(sealsLeft(before)).toBe(4);
+      const decoy = breakSeal(before, wrong(before)).state;
+      expect(emptyPlace(decoy)).toBeNull();
+      expect(sealsLeft(decoy)).toBe(3);
+      const taken = breakSeal(before, right(before)).state;
+      expect(emptyPlace(taken)).toBe(right(before));
+      expect(sealsLeft(taken)).toBe(3);
+      places.add(right(before));
+    }
+    expect([...places].sort()).toEqual([0, 1, 2, 3]);
   });
 
   it('counts a lot already searched: a seal after it is the last of the visit', () => {

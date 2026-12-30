@@ -43,6 +43,8 @@ async function run(lang, touch) {
   try {
     await page.addInitScript(lang=>{
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang}))localStorage.setItem('putrid-swarm.'+k,v);
+      // The game is served file by file: by default the browser forgets what was fetched after the first 250.
+      performance.setResourceTimingBufferSize(4000);
     },lang);
     await page.goto(url);
 
@@ -104,6 +106,26 @@ async function run(lang, touch) {
     await resume(start);
     await open();
     await layout('room');
+    if(!touch){
+      // The room fills the window wherever its height allows it. In a low and wide one it stays whole, and goes into the
+      // dark on its sides instead of being cut there. Looking at something changes neither.
+      const frame=()=>d.evaluate(room=>{
+        const board=room.querySelector('.room-board'),{left,right}=board.getBoundingClientRect();
+        return {left:Math.round(left),right:Math.round(innerWidth-right),soft:parseFloat(getComputedStyle(board,'::before').backgroundSize)};
+      });
+      for(const [width,height] of [[1366,768],[1920,1080],[2560,1440],[1536,730],size]){
+        await page.setViewportSize({width,height});
+        await page.waitForTimeout(450);
+        const whole=await frame(), at=width+'x'+height+' '+JSON.stringify(whole);
+        if(width>2*height)assert.ok(whole.left>60&&whole.left===whole.right&&whole.soft>40,'a bare edge '+at);
+        else assert.deepEqual([whole.left,whole.right],[0,0],'black beside the kitchen '+at);
+        await grab(0);
+        await page.waitForTimeout(450);
+        assert.deepEqual(await frame(),whole,'the kitchen changes width '+at);
+        await act('.room-wide');
+        await page.waitForTimeout(450);
+      }
+    }
     await act('.kitchen-pages');
     await layout('compare');
     assert.match(await table.locator('footer').innerText(),/19:00/);
@@ -113,6 +135,25 @@ async function run(lang, touch) {
     await shot('zoom');
     await act('.notebook-viewer footer button:first-child');
     await act('.kitchen-table .lived-leave');
+    // The table takes a moment to go, and the room under it cannot be given the focus before.
+    await table.waitFor({ state: 'detached' });
+    if(!touch){
+      // One hand, one light: the papers put back with a key keep the focus, but the mouse on something else lights that alone.
+      const pages=d.locator('.kitchen-pages');
+      const lit=()=>d.evaluate(room=>[...room.querySelectorAll('.room-shape.is-on, .kitchen-pages')]
+        .filter(n=>n.matches('.is-on')||getComputedStyle(n.firstElementChild).filter.includes('brightness(1.13)')).map(n=>n.getAttribute('class').split(' ')[0]));
+      await pages.press('Enter');
+      await table.waitFor();
+      await page.keyboard.press('Escape');
+      await table.waitFor({state:'detached'});
+      assert.deepEqual(await lit(),['kitchen-pages']);
+      await points.first().hover();
+      assert.deepEqual(await lit(),['room-shape']);
+      assert.ok(await pages.evaluate(n=>n===document.activeElement),'the mouse takes no focus');
+      await page.keyboard.press('Shift+Tab');
+      assert.deepEqual(await lit(),['room-shape'],'the thing before the papers');
+      assert.ok(await points.last().evaluate(n=>n===document.activeElement));
+    }
     await grab(0);
     const action = d.locator('.lived-choices button').first();
     await action.click();
@@ -137,6 +178,12 @@ async function run(lang, touch) {
     assert.equal(await strip.getAttribute('data-stage'),'short');
     assert.equal(await d.locator('.kitchen-marks .checked').count(),1);
     await shot('saved');
+
+    // The rod is down: it lies on the stove, the lace is on the chair and the window is bare.
+    await resume(RIG_STEPS.slice(0,3).reduce(rig,start));
+    await open();
+    assert.match(await d.locator('.room-painting > img').getAttribute('src'),/kitchen-rig-rod/);
+    await shot('rod');
 
     // With just enough daylight, the last free decision should survive a reload at 19:00.
     const last=RIG_STEPS.slice(0,4).reduce(rig,start);
@@ -169,8 +216,18 @@ async function run(lang, touch) {
     await shot('dusk');
     await act('.dusk-task[data-task=kitchen]');
     await grab(0);
+    // The stove is seen going out by the door, which falls shut on the empty room. With less motion the room only changes,
+    // as it does while the pictures of the door are still on their way.
+    await page.waitForFunction(()=>['porch','rig','empty'].every(name=>performance.getEntriesByType('resource')
+      .some(e=>new RegExp(`epic-kitchen-${name}(-[\\w-]{8})?\\.webp`).test(e.name))));
+    await page.evaluate(()=>{
+      window.went=0;
+      new MutationObserver(()=>{window.went=Math.max(window.went,document.querySelectorAll('.stove-out').length)}).observe(document.body,{childList:true,subtree:true});
+    });
     await gesture();
     await d.locator('.kitchen-progress').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>window.went),touch?0:1,'the stove goes out by the door');
+    await d.locator('.stove-out').waitFor({state:'detached'});
     assert.equal((await read()).flags['epic.stove'],1);
     assert.equal((await read()).hoursLeft,0);
     await act('.refuge-room .lived-leave');

@@ -16,6 +16,8 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : Object.keys
   // Leave the narrow ink seams on the sheet, outside the playable frames.
   const bleed = Math.round(cell * .024);
   for (const [i, key] of keys.entries()) {
+    // The siren's box has a painting of its own: tools/siren-box.py cuts its view from it.
+    if (key === 'townhall.siren') continue;
     await source.clone().extract({ left: cell * i + bleed, top: 0, width: cell - bleed * 2, height })
       .resize(304).webp({ quality: 82, effort: 6 }).toFile(`${dest}/${key}.webp`);
   }

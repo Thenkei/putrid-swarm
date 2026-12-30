@@ -35,6 +35,8 @@ function initial(which) {
   const state=concludeNight(game,sim);
   assert.equal(state.phase,day===7?which:'morning');
   if(which==='legacy')delete state.lastNight.tracks;
+  // The seventh dawn already lived: Continue opens the end screen, where the traces are read.
+  if(which==='held')delete state.flags['finale.due'];
   return state;
 }
 

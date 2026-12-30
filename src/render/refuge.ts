@@ -1,5 +1,7 @@
-import { paintMoon } from './sky';
+import deskPlank from './desk-plank.webp';
+import { shadeMoon } from './sky';
 import { contactShadow, paintProp } from './prop-paint';
+import { pictureFor, warmPictures } from '../engine/assets';
 import { doorWear, type RefugeWear } from '../core/refuge';
 import { SECTOR_IDS, type YardState } from '../core/types';
 import { DOOR_OPENINGS, DOOR_OUTWARD, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
@@ -252,18 +254,24 @@ function facade(c: Ctx, wear: RefugeWear, rot: Rot, doors: YardState['barricades
   }
 }
 
+/** To wait for before the desk shows: the board over its window is there from the first frame. */
+export const warmWatchRoom = (): Promise<void> => warmPictures([deskPlank]);
+
 /** Chair, window and batteries share the same registration on both views of Hugo. */
 export function drawWatchRoom(c: Ctx, rect: { x: number; y: number; w: number; h: number },
   wear: RefugeWear, time: number, still: boolean) {
   c.save();
   c.translate(rect.x, rect.y);
   c.scale(rect.w / 760, rect.h / 506);
-  // Replace only the moon painted between the two upper planks, before the wear layer.
-  c.save();
-  c.clip(new Path2D('M179 65 L215 52 L215 67 L179 81Z'));
-  paintMoon(c, 191, 67, 8.8, wear.day);
-  c.restore();
-  if (wear.day >= 2) c.drawImage(painting('desk', wear.day + '/' + (wear.damage > 0), 506, brush => desk(brush, wear)), 0, 0, 760, 506);
+  // The moon between the two upper planks is painted full.
+  shadeMoon(c, 191.2, 67.3, 8.1, wear.day);
+  if (wear.day >= 2) c.drawImage(painting('desk', String(wear.day), 506, brush => desk(brush, wear)), 0, 0, 760, 506);
+  if (wear.damage > 0) {
+    const board = pictureFor(deskPlank);
+    // Laid back where tools/desk-plank.py has it on the plate, which is 1280 pixels wide.
+    const unit = 760 / 1280;
+    if (board.naturalWidth) c.drawImage(board, 176 * unit, 96 * unit, board.naturalWidth * unit, board.naturalHeight * unit);
+  }
   if (wear.day >= 6) {
     // One long brownout, with the monitors still lit. Reduced motion keeps the lower light steady.
     const dim = still ? .34 : .18 + .46 * Math.pow(.5 + .5 * Math.cos(time * 1.25 - 3), 5);
@@ -276,23 +284,13 @@ export function drawWatchRoom(c: Ctx, rect: { x: number; y: number; w: number; h
   c.restore();
 }
 
+/** The mornings, counted in chalk on the bare wall between the map and the key. */
+const MORNINGS = ['M450.6 63.6 L448.6 76.8', 'M455 62.6 L453.3 77.2', 'M458.9 63.8 L456.5 76.6', 'M463.3 62.8 L461.6 77', 'M446.4 75.4 L466 64.8',
+  'M471.6 63.2 L469.4 77', 'M475.9 62.4 L474.4 76.6'];
+
 function desk(c: Ctx, wear: RefugeWear) {
   c.lineJoin = 'round';
-  // Count the mornings on the upright beside the key.
-  for (let i = 0; i < Math.min(7, wear.day - 1); i++) {
-    const x = 462 + i * 5;
-    path(c, i === 4 ? 'M457 76 l23 -12' : `M${x} 63 l-2 14`, 'transparent', '#ffe2b7', 1.65);
-  }
-  if (wear.damage > 0) {
-    // Breaks stop at the edges of the existing boards and mullions.
-    path(c, 'M199 145 L182 137 M171 147 L161 149 150 148 M214 130 L210 139 194 144 206 148 M215 85 L201 92',
-      'transparent', '#b6cfccab', .8);
-    c.save();
-    c.translate(190, 132);
-    c.scale(1, .84);
-    plank(c, 0, 0, .68, 182);
-    c.restore();
-  }
+  for (const morning of MORNINGS.slice(0, wear.day - 1)) path(c, morning, 'transparent', '#ffe2b7', 1.6);
   if (wear.day >= 4) supperTin(c, 685, 385, true, false);
   if (wear.day >= 6) {
     supperTin(c, 589, 367, false, true);

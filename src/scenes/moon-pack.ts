@@ -4,11 +4,10 @@ import { smoothstep } from '../core/math';
 import { epicFlag } from '../core/epics';
 import { wireRang } from '../core/rattle';
 import type { App } from '../engine/app';
-import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
-import { blend, closing, cubCrossing, DEN, drawAtTheDoor, drawGivenUp, drawStandoff, drawWatchers, fallingBack, framed, fronds, HAND, onScreen, PAIL, stragglers, tremor, vignette, wash, WIDE, type Body, type Shot, type Spot } from '../render/moon-hollow';
+import { blend, closing, cubCrossing, DEN, drawAtTheDoor, drawGivenUp, drawStandoff, drawWatchers, fallingBack, framed, HAND, moonlitHand, nearGrass, onScreen, PAIL, stragglers, tremor, vignette, wash, WIDE, type Body, type Shot, type Spot } from '../render/moon-hollow';
 import { drawRescue, drawReunion, PACK_GONE_AT, RESCUE, rescueBlows, rescueMoment, rescueShot, REUNION_AT, type RescueStart } from '../render/pack-rescue';
 import { cubSpoor, easeLens, lotLens, lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
 import type { Enemy } from '../core/night';
@@ -23,8 +22,10 @@ import { oneArmed } from './common';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { calmMotion } from '../render/lighting';
 import forestUrl from '../assets/moon-hollow.webp';
+import leavesUrl from '../assets/night-leaves.webp';
 import houseUrl from '../assets/moon-outside-barn.webp';
 import reunionUrl from '../render/epic-moon-reunion.webp';
+import { drawWhip } from '../render/whip';
 import { Atmosphere, drawArm } from './atmosphere';
 import { notebookButton } from './field-notebook';
 import { discover } from './scene-evidence';
@@ -64,7 +65,6 @@ interface Hunt {
 export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLElement, app: App, camera: MoonCamera, hunt: Hunt) {
   const canvas = el('canvas'); canvas.width=900; canvas.height=420;
   const ctx = canvas.getContext('2d')!;
-  const ghost = el('canvas'); ghost.width=900; ghost.height=420;
   const title = el('strong',{class:'moon-feed-id'});
   const subtitle = el('span',{class:'moon-caption'});
   subtitle.setAttribute('role','status');
@@ -84,6 +84,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   const forest = new Image(); forest.src=forestUrl;
   const house = new Image(); house.src=houseUrl;
   const reunion = new Image(); reunion.src=reunionUrl;
+  const leaves = new Image(); leaves.src=leavesUrl;
   const approach=heroApproachShot(0,oneArmed(app.state),app.state!.yard.houseHp/HOUSE_MAX_HP);
   const sill=THRESHOLDS[approach?.start==='grange'?'grange':'portail'];
   const door={x:sill.gx,y:sill.gy};
@@ -95,7 +96,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   // The doorstep, the tracks and the wagon in one frame: the three ways he can go.
   const crossroads=unproject(lotView,372,284);
   const porchLens:View={...lotView,cx:crossroads.gx,cy:crossroads.gy,zoom:1.12};
-  const air=new Atmosphere({mist:3,leaves:7});
+  const air=new Atmosphere({mist:3,leaves:7,leafSheet:leaves});
   let crowd:readonly Enemy[]=[];
   const attention=new HeroWatch();
   let nextBreath=0;
@@ -254,15 +255,8 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     return {...lens,cx:centre.gx,cy:centre.gy};
   }
   /** The run of the picture across the frame at the seam between two shots. */
-  function whip(offset:number) {
-    if(still()||Math.abs(offset)<1)return;
-    const copy=ghost.getContext('2d')!;
-    copy.clearRect(0,0,900,420); copy.drawImage(canvas,0,0);
-    ctx.fillStyle='#070b0d'; ctx.fillRect(0,0,900,420);
-    // The picture and two ghosts of itself, trailing.
-    for(const [lag,alpha] of [[.36,.3],[.18,.5],[0,1]] as const){
-      ctx.save(); ctx.globalAlpha=alpha; ctx.drawImage(ghost,offset*(1-lag),0); ctx.restore();
-    }
+  function whip(offset:number, seconds=WHIP) {
+    if(!still())drawWhip(ctx,900,420,offset,seconds);
   }
   function near(point:Point,radius:number) {
     return crowd.some(e=>canGrab(e) && Math.hypot(e.x-point.x,e.y-point.y)<=radius);
@@ -370,6 +364,8 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     yardChoice(L('Rentrer à la maison','Go back inside'),door,12,'ArrowDown',retreat,L('Rentrer','Go inside'));
   }
   const noisy=()=>route==='noise';
+  /** Seconds the clearing has been in sight: they walk into it meanwhile. With movement reduced they are there. */
+  const entered=()=>still()?Infinity:woodClock;
   const hollowLine=()=>noisy()
     ? L('Le seau est à portée. Un coup chaque fois que le premier s’arrête pour écouter. Il faut qu’ils viennent jusqu’à moi.',
       'The pail is within reach. One strike each time the leader stops to listen. I need them to come all the way to me.')
@@ -468,17 +464,17 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   }
   /** The camera of the clearing goes to a framing; with movement reduced it cuts. */
   function frameOn(to:Shot, dt:number, rate:number) { cam=still()?to:blend(cam,to,1-Math.exp(-rate*dt)); }
-  /** Mist behind, fern blades and falling leaves in front, and the dark closing with the clock. */
-  function dress(dread:number, front=true) {
+  /** Mist behind, long grass and falling leaves in front, and the dark closing with the clock. */
+  function dress(dread:number, grass=1) {
     ctx.save(); ctx.scale(AIR,AIR); air.drawBack(ctx,(WIDE.x-cam.x)*.5); ctx.restore();
-    if(front)fronds(ctx,cam,still()?0:woodClock);
+    if(grass>0)nearGrass(ctx,cam,still()?0:woodClock,grass);
     vignette(ctx,dread);
     ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx,(WIDE.x-cam.x)*.8); ctx.restore();
   }
   /** Leaves and mud thrown up where a blow lands, placed through the camera of that instant. */
   function burst(at:Spot, shot:Shot, strength:number) {
     const p=onScreen(shot,at);
-    air.spray(p.x/AIR,p.y/AIR,Math.round(16*strength),'#b9792e',{speed:360*strength,spread:5.6,size:4.4,gravity:900,life:.9});
+    air.spray(p.x/AIR,p.y/AIR,Math.round(16*strength),'#75603f',{speed:360*strength,spread:5.6,size:4.4,gravity:900,life:.9});
     air.spray(p.x/AIR,(p.y+20)/AIR,Math.round(12*strength),'#2a2019',{speed:300*strength,spread:3.2,size:3.6,gravity:1300,life:.7});
     air.puff(p.x/AIR,(p.y+26)/AIR,88*strength,'rgba(150, 160, 164, 0.42)',0,-14);
     air.gust(1.4*strength);
@@ -488,27 +484,14 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     const base=noisy()?blend({x:444,y:226,zoom:1.04},{x:440,y:236,zoom:1.14},closer):blend({x:476,y:226,zoom:1.05},{x:516,y:238,zoom:1.2},closer);
     return {...base,zoom:base.zoom+kick*Math.exp(-(woodClock-kickAt)*6)};
   }
-  /** The stand-off, and the moment it turns on him. */
-  function wood(dt:number) {
-    const cornered=phase==='warning', calling=hollow.calling;
-    const t=still()?0:woodClock, gaze=hollowGaze(hollow.time);
-    const lured=noisy()?shownGain:0;
-    const bodies=cornered?closing(cornerFrom,faced):stragglers(route,shownClock,lured);
-    const crossing=noisy()?{...DEN,scale:.72}:cubCrossing(shownGain);
-    const nearest=Math.min(...bodies.map(b=>Math.hypot(b.x-crossing.x,b.y-crossing.y)));
-    const crouch=noisy()?1-.75*shownGain:calling?0:cornered||gaze<.5?1:.4;
-    frameOn(cornered?{x:436,y:232,zoom:1.03}:standoffShot(),dt,cornered?1.8:3);
-    const since=woodClock-heardAt, hitSince=woodClock-struckAt;
-    const rattle=still()?0:5.5*Math.exp(-since*7)+(struckHeard?4:1.4)*Math.exp(-hitSince*9)+(cornered?2.6*smoothstep(3.2,CORNERED_SECONDS,faced):0);
-    framed(ctx,cam,tremor(woodClock,rattle),()=>drawStandoff(ctx,forest,{route,bodies,cub:crossing,cubFace:-1,cubMoving:calling,crouch,
-      shiver:still()?0:crouch>.5&&(nearest<170||since<.9)?1:0,clock:t,watched:cornered?0:smoothstep(2.5,5,woodClock)*.75}));
-    dress(.16+.3*smoothstep(0,HOLLOW_SECONDS,shownClock)+(cornered?.3*faced/CORNERED_SECONDS:0));
-    // His own hand comes into the frame: open towards the cub, or down on the rim of the pail.
-    const art=sprite('desk_hand_open');
+  /** His own hand in the frame: open towards the cub, or down on the rim of the pail. No longer wanted, it goes back the way it came. */
+  function hand(dt:number, wanted:boolean) {
+    const art=moonlitHand();
     if(noisy()){
+      const hitSince=woodClock-struckAt;
       const up=hitSince<.07?1-hitSince/.07:smoothstep(.16,STRIKE_RECOVERY,hitSince);
       const rim=onScreen(cam,PAIL);
-      handReach+=((cornered?0:.92)-handReach)*(1-Math.exp(-9*dt));
+      handReach+=((wanted?.92:0)-handReach)*(1-Math.exp(-9*dt));
       drawArm(ctx,art,{x:rim.x+6,y:rim.y-58*up},{height:300,lean:.72,reach:handReach,travel:340});
       if(struckHeard&&hitSince<.4&&!still()){
         ctx.save(); ctx.strokeStyle='#e9dcb4'; ctx.lineWidth=2;
@@ -520,16 +503,34 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         ctx.restore();
       }
     } else {
-      const reach=cornered?0:calling?1:hollowOpen(hollow.time)?.5:.2;
+      const calling=hollow.calling;
+      const reach=!wanted?0:calling?1:hollowOpen(hollow.time)?.5:.2;
       handReach+=(reach-handReach)*(1-Math.exp(-(calling?14:7)*dt));
       const palm=onScreen(cam,{x:HAND.x-52,y:HAND.y+8});
       const beckon=calling&&!still()?3.2*Math.sin(woodClock*10.5):0;
       drawArm(ctx,art,{x:palm.x,y:palm.y+beckon},{height:290,lean:1.02,reach:handReach,travel:330});
     }
+  }
+  /** The stand-off, and the moment it turns on him. */
+  function wood(dt:number) {
+    const cornered=phase==='warning', calling=hollow.calling;
+    const t=still()?0:woodClock, gaze=hollowGaze(hollow.time);
+    const lured=noisy()?shownGain:0;
+    const bodies=cornered?closing(cornerFrom,faced):stragglers(route,shownClock,lured,entered());
+    const crossing=noisy()?{...DEN,scale:.72}:cubCrossing(shownGain);
+    const nearest=Math.min(...bodies.map(b=>Math.hypot(b.x-crossing.x,b.y-crossing.y)));
+    const crouch=noisy()?1-.75*shownGain:calling?0:cornered||gaze<.5?1:.4;
+    frameOn(cornered?{x:436,y:232,zoom:1.03}:standoffShot(),dt,cornered?1.8:3);
+    const since=woodClock-heardAt, hitSince=woodClock-struckAt;
+    const rattle=still()?0:5.5*Math.exp(-since*7)+(struckHeard?4:1.4)*Math.exp(-hitSince*9)+(cornered?2.6*smoothstep(3.2,CORNERED_SECONDS,faced):0);
+    framed(ctx,cam,tremor(woodClock,rattle),()=>drawStandoff(ctx,forest,{route,bodies,cub:crossing,cubFace:-1,cubMoving:calling,crouch,
+      shiver:still()?0:crouch>.5&&(nearest<170||since<.9)?1:0,clock:t,watched:cornered?0:smoothstep(2.5,5,woodClock)*.75}));
+    dress(.16+.3*smoothstep(0,HOLLOW_SECONDS,shownClock)+(cornered?.3*faced/CORNERED_SECONDS:0));
+    hand(dt,!cornered);
     if(cornered){
       // In the last seconds his own arm comes up between them and him.
       const guard=smoothstep(3.1,CORNERED_SECONDS-.4,faced);
-      if(guard>0)drawArm(ctx,art,{x:236,y:286},{height:340,lean:.5,reach:guard,travel:380});
+      if(guard>0)drawArm(ctx,moonlitHand(),{x:236,y:286},{height:340,lean:.5,reach:guard,travel:380});
     }
     if(since<.5&&!still())wash(ctx,'#dfe8ee',.16*Math.exp(-since*12));
   }
@@ -694,8 +695,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       woodClock+=dt; air.update(dt);
       // In on the cub between the roots, then back to all of it: who is coming, and from where.
       frameOn(time<2.3?blend(WIDE,{x:646,y:236,zoom:1.52},smoothstep(.15,1.5,time)):noisy()?{x:444,y:226,zoom:1.04}:{x:476,y:226,zoom:1.05},dt,time<2.3?6:2);
-      const arrived=still()?1:smoothstep(.2,2.5,time);
-      const bodies=stragglers(route,0,0).map(b=>({...b,x:b.x-170*(1-arrived),stride:arrived<1?170*arrived+b.x*.13:null,eyes:0,face:1,turn:1}));
+      const bodies=stragglers(route,0,0,entered());
       once('whine',time>=.7,()=>whine(.55));
       once('steps',time>=1.5,()=>audio.play('groan',.5));
       framed(ctx,cam,{x:0,y:0},()=>drawStandoff(ctx,forest,{route,bodies,cub:{...DEN,scale:.72},cubFace:-1,cubMoving:false,crouch:1,
@@ -762,14 +762,17 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
           once('breath2',m>=RESCUE.close+2.1,()=>air.puff(452/AIR,206/AIR,46,'rgba(226, 232, 236, 0.36)',-8,-16));
           vignette(ctx,.3);
           ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx); ctx.restore();
-          whip(m<RESCUE.close+WHIP/2?900*(1-(m-RESCUE.close)/(WHIP/2))**2:m>RESCUE.wide-WHIP/2?-900*((m-RESCUE.wide+WHIP/2)/(WHIP/2))**2:0);
+          whip(m<RESCUE.close+WHIP/2?900*(1-(m-RESCUE.close)/(WHIP/2))**2:m>RESCUE.wide-WHIP/2?-900*((m-RESCUE.wide+WHIP/2)/(WHIP/2))**2:0,WHIP/2);
         } else {
           cam=shot;
           const rattle=still()?0:9*Math.exp(-(woodClock-heardAt)*6.5)+6*Math.exp(-(woodClock-struckAt)*7.5);
           framed(ctx,shot,tremor(woodClock,rattle),()=>drawRescue(ctx,forest,rescue!,m,still()?0:woodClock));
-          dress(m<RESCUE.gather?.3:.2,m>=RESCUE.second+.4);
+          // The grass goes down and his hand comes back, out of the way of what is about to leap; they rise again behind it.
+          const back=RESCUE.second+.4;
+          dress(m<RESCUE.gather?.3:.2,still()?Number(m>=back):Math.max(1-smoothstep(0,.35,time),smoothstep(back,back+.6,m)));
+          if(!still()&&handReach>.02)hand(dt,noisy()&&woodClock-struckAt<.16);
           if(!still())wash(ctx,'#dfe8ee',.34*Math.exp(-(woodClock-heardAt)*16)+.22*Math.exp(-(woodClock-struckAt)*18));
-          whip(m<RESCUE.close?-900*clamp((m-RESCUE.close+WHIP/2)/(WHIP/2),0,1)**2:900*(1-clamp((m-RESCUE.wide)/(WHIP/2),0,1))**2);
+          whip(m<RESCUE.close?-900*clamp((m-RESCUE.close+WHIP/2)/(WHIP/2),0,1)**2:900*(1-clamp((m-RESCUE.wide)/(WHIP/2),0,1))**2,WHIP/2);
         }
         if(time>=REUNION_AT && !spotted){
           spotted=true; photo(2);

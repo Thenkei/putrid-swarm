@@ -1,0 +1,15 @@
+{
+  "id": "rail_creak_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Wooden floorboard creaking once, long dry squeak of old timber. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1,
+    "prompt_influence": 0.7
+  },
+  "generatedAt": "2026-12-29T13:15:19.000Z",
+  "bytes": 17179,
+  "sha256": "57f750876b2dab975033a0bce7cf04c569205b449ab5ff81b0e14be613ea329d"
+}

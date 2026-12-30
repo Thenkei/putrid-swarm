@@ -4,6 +4,11 @@
   position:absolute; inset:0; display:block; border:0; padding:0;
   border-radius:0; box-shadow:none; background:#15201c url('../render/epic-relay-rack.webp') center / 100% 100% no-repeat;
 }
+/* Past three in the morning, it is night in the window painted behind the set (tools/relay-window.mjs). */
+#ui .relay-rack::after {
+  content:""; position:absolute; right:0; top:0; width:10%; height:32.698%; pointer-events:none;
+  background:url('../render/relay-window-night.webp') center / 100% 100% no-repeat;
+}
 #ui .relay-rack .last-watch-screen {
   position:absolute; left:17.55%; top:18.7%; width:43.85%; height:51.65%; overflow:hidden;
   border:0; border-radius:8% / 12%; background:#0b1a13; box-shadow:inset 0 0 18px #000;
@@ -14,9 +19,9 @@
   position:absolute; left:5%; right:4%; z-index:1; line-height:1.1; color:#c3dfc6;
   font-family:"Consolas",monospace; text-shadow:0 1px 2px #001b10;
 }
-#ui .relay-rack .last-watch-legend { top:6%; display:flex; gap:5%; font-size:clamp(12px,1.1vw,16px); }
+#ui .relay-rack .last-watch-legend { top:6%; display:flex; gap:5%; font-size:clamp(12px,1.1 * var(--vw),16px); }
 #ui .relay-rack .last-watch-legend span::before { width:13px; margin:0 5px 2px 0; }
-#ui .relay-rack .last-watch-state { bottom:5.5%; font-size:clamp(12px,1.2vw,16px); min-height:1.1em; gap:6px; }
+#ui .relay-rack .last-watch-state { bottom:5.5%; font-size:clamp(12px,1.2 * var(--vw),16px); min-height:1.1em; gap:6px; }
 #ui .relay-rack .last-watch-state::before { flex:none; width:6px; height:6px; }
 #ui .relay-rack label {
   position:absolute; left:66.8%; width:17.1%; height:12%; display:block;
@@ -25,7 +30,7 @@
 #ui .relay-rack label:first-of-type { top:29.8%; }
 #ui .relay-rack label:last-of-type { top:51.5%; }
 #ui .relay-rack label span, #ui .relay-rack output {
-  position:absolute; bottom:94%; font-size:clamp(12px,1.32vw,18px); line-height:1.06;
+  position:absolute; bottom:94%; font-size:clamp(12px,1.32 * var(--vw),18px); line-height:1.06;
   padding:2px 4px; background:#c1b390; box-shadow:1px 1px 2px #181c17;
 }
 #ui .relay-rack label span { left:0; transform:rotate(-2deg); }
@@ -50,7 +55,7 @@
 .relay-carrier-meter { position:absolute; left:25.5%; top:78%; width:28.2%; height:2.7%; }
 #ui .relay-rack .last-watch-screen .relay-witness { inset:0; width:100%; height:60%; }
 #ui .relay-rack .last-watch-screen:has(.relay-witness) .relay-trace { top:62%; height:27%; }
-#ui .relay-rack .last-watch-screen:has(.relay-witness) .last-watch-legend { top:59%; font-size:clamp(11px,1vw,14px); }
+#ui .relay-rack .last-watch-screen:has(.relay-witness) .last-watch-legend { top:59%; font-size:clamp(11px,1 * var(--vw),14px); }
 #ui .relay-rack .last-watch-screen:has(.relay-witness) .last-watch-state { bottom:4%; }
 .relay-carrier-meter::before { content:""; display:block; width:100%; height:100%; transform-origin:left;
   clip-path:inset(0 calc((1 - var(--strength)) * 100%) 0 0);
@@ -63,16 +68,13 @@
 #ui .relay-rack .relay-switch canvas { display:block; width:100%; height:100%; }
 #ui .relay-rack .relay-switch-tape {
   position:absolute; right:50%; top:37%; transform:rotate(-3deg); pointer-events:none;
-  font-family:"Consolas",monospace; font-weight:bold; font-size:clamp(11px,1.15vw,16px); line-height:1.06; color:#22251d;
+  font-family:"Consolas",monospace; font-weight:bold; font-size:clamp(11px,1.15 * var(--vw),16px); line-height:1.06; color:#22251d;
   padding:2px 4px; background:#c1b390; box-shadow:1px 1px 2px #181c17;
 }
 #ui .relay-rack .relay-switch[aria-checked=true] .relay-switch-tape { background:#b9d9b0; }
 #ui .relay-rack .relay-switch:focus-visible { outline:2px solid #ffe2a3; outline-offset:1px; }
 #ui .relay-rack .relay-switch[aria-checked=true] { cursor:default; }
-/* The next control follows the receiver's clock, including when the desk is paused. */
-#ui .relay-rack .relay-switch[data-want=true] {
-  box-shadow:0 0 calc(12px * var(--relay-guide, 0)) rgb(255 226 163 / var(--relay-guide, 0)), inset 0 0 0 2px #ffe2a377;
-}
+/* The next control follows the receiver's clock, including when the desk is paused. relay-switch.ts lights the lever itself. */
 #ui .relay-rack[data-want=frequency] label:first-of-type input::-webkit-slider-thumb,
 #ui .relay-rack[data-want=phase] label:last-of-type input::-webkit-slider-thumb {
   filter:drop-shadow(0 0 calc(5px * var(--relay-guide, 0)) #ffe2a3) brightness(calc(1 + .21 * var(--relay-guide, 0)));
@@ -82,18 +84,17 @@
   filter:drop-shadow(0 0 calc(5px * var(--relay-guide, 0)) #ffe2a3) brightness(calc(1 + .21 * var(--relay-guide, 0)));
 }
 #ui .relay-rack[data-want=frequency] label:first-of-type span,
-#ui .relay-rack[data-want=phase] label:last-of-type span { outline:2px solid #ffe2a3aa; }
+#ui .relay-rack[data-want=phase] label:last-of-type span,
+#ui .relay-rack .relay-switch[data-want=true] .relay-switch-tape { outline:2px solid #ffe2a3aa; }
 /* The two traces are named on the glass: the farm's dotted, the set's solid. */
 #ui .relay-rack .last-watch-legend span { white-space:nowrap; }
 /* The meter fills under the rising hum and brightens when the carrier is caught. */
 #ui .relay-rack .relay-carrier-meter[data-caught=true]::before { opacity:1; filter:drop-shadow(0 0 4px #9cf0b4); background:repeating-linear-gradient(90deg,transparent 0 2px,#b8f5c4 2px 6px); }
 #ui .relay-rack[data-carrier=false] .last-watch-state::before { background:#c9ae71; box-shadow:0 0 5px #ad945f; }
 #ui .relay-rack[data-carrier=true] .last-watch-state::before { background:#7dff8e; box-shadow:0 0 9px #57d877; }
-@media (prefers-reduced-motion: reduce) {
-  #ui .relay-rack .relay-switch[data-want=true] { box-shadow:0 0 0 2px #ffe2a3cc; }
-}
 @media (min-width:881px) and (pointer:fine) {
-  #stage:has(.relay-rack) #subtitle { top:28px; bottom:auto; left:53%; max-width:57%; font-size:18px; }
+  /* A page on its way out (engine/dom.ts, `putAway`) gives the line back to the desk at once. */
+  #stage:has(:where(.epic-night:not(.put-away, [inert])) .relay-rack) #subtitle { top:28px; bottom:auto; left:53%; max-width:57%; font-size:18px; }
 }
 @media (pointer:coarse) and (orientation:landscape) {
   #ui .relay-rack input { position:absolute; height:44px; top:50%; transform:translateY(-50%); }
@@ -106,6 +107,7 @@
   }
   #ui .relay-rack::before { content:""; position:absolute; inset:66% 0 0;
     background:url('../render/epic-relay-rack.webp') 81.9% 40.2% / 494% 226%; }
+  #ui .relay-rack::after { display:none; }
   #ui .relay-rack .last-watch-screen { left:4%; width:89%; top:12.35%; height:34.1%; }
   #ui .relay-rack .last-watch-legend, #ui .relay-rack .last-watch-state { font-size:12px; }
   #ui .relay-rack label { left:9%; width:81%; height:0; }

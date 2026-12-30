@@ -83,5 +83,12 @@
   height: 6px;
   background: #fff3ca;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .reach-scene { animation: reach-slams .24s ease-out; }
+}
+@keyframes reach-slams {
+  18% { translate: 0 4px; }
+  52% { translate: 0 -2px; }
+}
 .scene-bench[data-impact=miss] .reach-trace { background: #ff8555; }
 .scene-bench[data-impact=miss] .reach-beat i:last-child { width: 4px; background: #ff8555; transform: none; }

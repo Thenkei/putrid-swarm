@@ -61,17 +61,78 @@ export function desktopPrice(type: DeviceTypeId, name: string, cost: HTMLElement
   ]);
 }
 
+interface Spot { readonly x: number; readonly y: number }
+/** Where a quote stands round the pointer. */
+export interface Corner { readonly left: boolean; readonly above: boolean }
+export interface QuoteRoom {
+  /** Foot of every palisade of the row being drawn, or just put up. */
+  readonly row: readonly Spot[];
+  /** The corner the quote already has along that row. */
+  readonly held: Corner | null;
+  /** The house panel when it is open: nothing is read under it. */
+  readonly panel: HTMLElement | null;
+  /** The label, in the yard, of the thing the quote speaks of. */
+  readonly label: HTMLElement | null;
+}
+
+// Distance from the pointer to the quote (`.info-card.by-pointer` has the same), and the paint of a palisade above its foot.
+const ASIDE = 25, AWAY = 22, POST = 26;
+
+/** Along a row the quote keeps off the palisades already laid out. It leaves its corner only for one that hides fewer of
+ * them, so that it does not hop about while the row grows. */
+export function quoteCorner({ x, y }: Spot, { w, h }: { readonly w: number; readonly h: number }, row: readonly Spot[],
+  held: Corner | null, right = 1268): Corner {
+  // The maximum card width is 420 in the game's 1280 × 720 coordinate system.
+  const left = x > 825 || (x > 325 && x < 640) || x + ASIDE + w > right;
+  const usual: Corner = { left, above: y > 410 };
+  const edges = (at: Corner) => ({ x: at.left ? x - ASIDE - w : x + ASIDE, y: at.above ? y - AWAY - h : y + AWAY });
+  const fits = (at: Corner) => { const e = edges(at); return e.x >= 12 && e.x + w <= right && e.y >= 66 && e.y + h <= 580; };
+  const hidden = (at: Corner) => {
+    const e = edges(at);
+    return row.filter(foot => foot.x > e.x && foot.x < e.x + w && foot.y > e.y && foot.y - POST < e.y + h).length;
+  };
+  let best = held && fits(held) ? held : usual;
+  for (const at of [usual, { left, above: !usual.above }, { left: !left, above: usual.above }, { left: !left, above: !usual.above }]) {
+    if (hidden(at) < hidden(best) && (at === usual || fits(at))) best = at;
+  }
+  return best;
+}
+
+/** At its place above the hotbar, the quote steps aside from the label of what it speaks of. */
+function keepOff(card: HTMLElement, label: HTMLElement | null): void {
+  card.style.removeProperty('--aside');
+  if (!label) return;
+  const quote = card.getBoundingClientRect(), name = label.getBoundingClientRect();
+  if (quote.left >= name.right || quote.right <= name.left || quote.top >= name.bottom || quote.bottom <= name.top) return;
+  const right = name.right - quote.left, left = quote.right - name.left;
+  // Measured on the screen, moved on the stage, which may be drawn larger.
+  const off = (right <= left ? right : -left) * card.offsetWidth / quote.width;
+  card.style.setProperty('--aside', off + 10 * Math.sign(off) + 'px');
+}
+
 /** Ground quotes follow the pointer. Keyboard and toolbar previews stay above the hotbar.
  * Cards containing an action must stay still so a pointer can reach them. */
-export function positionYardQuote(card: HTMLElement, pointer: Pointer, anchor: boolean) {
+export function positionYardQuote(card: HTMLElement, pointer: Pointer, anchor: boolean, { row, held, panel, label }: QuoteRoom): Corner | null {
   const floating = pointer.overCanvas && !anchor && !card.querySelector('button');
+  // What Hugo says is written at the head of the yard. It leaves it to what is aimed at there, until the hand is well
+  // down again or something is read at the foot (yard-desktop.css).
+  const aimsHigh = card.classList.contains('aims-high');
+  card.classList.toggle('aims-high', card.hasChildNodes() ? floating && pointer.y < (aimsHigh ? 300 : 215) : aimsHigh);
+  // From one corner to another it goes round the pointer. It does not travel from its place above the hotbar.
+  card.classList.toggle('goes-round', floating && card.classList.contains('by-pointer'));
   card.classList.toggle('by-pointer', floating);
-  if (!floating) return;
-  const { x, y } = pointer;
-  // The maximum card width is 420 in the game's 1280 × 720 coordinate system.
-  const left = x > 825 || (x > 325 && x < 640);
-  card.classList.toggle('to-left', left);
-  card.classList.toggle('above-pointer', y > 410);
-  card.style.setProperty('--tip-x', (x + (left ? -25 : 25)) + 'px');
-  card.style.setProperty('--tip-y', (y + (y > 410 ? -22 : 22)) + 'px');
+  if (!floating) {
+    keepOff(card, label);
+    return null;
+  }
+  // Reading its size makes the browser lay the card out: only when something is in its way.
+  const size = row.length || panel ? { w: card.offsetWidth, h: card.offsetHeight } : { w: 0, h: 0 };
+  // The panel shrinks towards its right edge.
+  const right = panel ? panel.offsetLeft + panel.offsetWidth * (1 - (parseFloat(getComputedStyle(panel).scale) || 1)) - 8 : undefined;
+  const corner = quoteCorner(pointer, size, row, held, right);
+  card.classList.toggle('to-left', corner.left);
+  card.classList.toggle('above-pointer', corner.above);
+  card.style.setProperty('--tip-x', pointer.x + 'px');
+  card.style.setProperty('--tip-y', pointer.y + 'px');
+  return row.length ? corner : null;
 }

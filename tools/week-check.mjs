@@ -57,11 +57,12 @@ try {
   await page.mouse.up();
   assert.deepEqual(await sample(),moved);
   await page.mouse.wheel(0,-100);
-  await page.waitForFunction(()=>window.__app.scene.view.zoom>=.75);
+  // The picture glides to a notch of the wheel: the branches leave on the way.
+  await page.waitForFunction(()=>window.__app.scene.view.zoom>=.75&&!window.__app.scene.glide);
   assert.equal(await sample(),undefined);
   await shot('yard-zoom');
   await page.mouse.wheel(0,-450);
-  await page.waitForFunction(()=>window.__app.scene.view.zoom>=1.2);
+  await page.waitForFunction(()=>window.__app.scene.view.zoom>=1.2&&!window.__app.scene.glide);
   assert.equal(await sample(),undefined);
   await shot('yard-close');
   await day('parcel');

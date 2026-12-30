@@ -1,4 +1,5 @@
 import { epicFlag } from './epics';
+import { convoyLeg, type ConvoyRoad } from './escape';
 import { hasLeftArm } from './orchard';
 import type { GameState } from './types';
 
@@ -50,6 +51,11 @@ function reflection(s: GameState): Thought | undefined {
   if (!trip.shells && !Object.values(trip.trunk).some(Boolean) && fresh('empty')) return 'empty';
 }
 
+/** How long the stretches of the last day are driven for: the more minutes one takes, the longer it is on screen. The first has the radio to play (`leavingValley`), except in the old saves. */
+export const CONVOY_SECONDS: Readonly<Record<ConvoyRoad, number>> = {
+  siding: 3.6, round: 3.8, valley: 4, river: 4.2, ruts: 4.4, orchards: 4.6, pines: 5, main: 5.4,
+};
+
 export function journey(s: GameState, outbound: boolean, approach?: Approach) {
   const first = outbound && s.flags['fm:day'] !== s.day;
   const chapter = first ? week[s.day - 1] : undefined;
@@ -68,7 +74,8 @@ export function journey(s: GameState, outbound: boolean, approach?: Approach) {
         ? preset
         : 'off';
   const story = chapter && chapter !== 'quiet' && (station !== 'off' || chapter === 'hum' || chapter === 'fading');
-  const seconds = approach ? (story ? 9 : 5.2) : story ? 8.4 : thought ? 7 : 3.6;
+  const leg = convoyLeg(s);
+  const seconds = leg ? CONVOY_SECONDS[leg.road] : approach ? (story ? 9 : 5.2) : story ? 8.4 : thought ? 7 : 3.6;
   return { chapter, thought, station, seconds, approach };
 }
 export type Journey = ReturnType<typeof journey>;

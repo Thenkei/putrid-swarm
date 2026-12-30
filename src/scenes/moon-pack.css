@@ -55,7 +55,7 @@
 .moon-prompt-label {
   position:absolute; left:50%; top:calc(50% + 11px); transform:translateX(-50%); white-space:nowrap;
   padding:2px 7px; border-radius:2px; background:#1e1b16e8; color:#f7e8cc;
-  font:700 clamp(12px,1.2vw,17px)/1.2 var(--hud-font);
+  font:700 clamp(12px,1.2 * var(--vw),17px)/1.2 var(--hud-font);
   text-shadow:0 1px 2px #000;
 }
 .moon-prompt-label::after {
@@ -99,10 +99,10 @@
 #ui .moon-screen:has(.moon-picture) .moon-caption { top:36px;bottom:auto;left:10px;right:auto; max-width:68%; }
 .moon-line { position:absolute;left:50%;bottom:2.5%;transform:translateX(-50%);width:max-content;max-width:82%;
   padding:5px 12px;color:#ffeecd;background:#19150ee8;text-align:center;pointer-events:none;
-  font:500 clamp(16px,1.55vw,22px)/1.25 Georgia,serif; }
+  font:500 clamp(16px,1.55 * var(--vw),22px)/1.25 Georgia,serif; }
 .moon-line:empty {display:none;}
 .moon-picture .moon-material { width:6%;height:10%; }
-#ui .moon-picture .moon-prompt-label { font-size:clamp(13px,1.3vw,18px); }
+#ui .moon-picture .moon-prompt-label { font-size:clamp(13px,1.3 * var(--vw),18px); }
 #ui .moon-picture .moon-prompt[data-key] .moon-prompt-label kbd { display:inline; }
 @media (hover:none) and (pointer:coarse) {
   #ui .moon-picture .moon-prompt[data-key=Space] .moon-prompt-label kbd { display:none; }

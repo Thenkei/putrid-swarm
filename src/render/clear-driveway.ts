@@ -3,6 +3,7 @@ import type { DrivewayChoice } from '../core/clear-driveway';
 import type { WagonPlan } from '../core/driveway';
 import type { Cell, GameState } from '../core/types';
 import { hasLeftArm } from '../core/orchard';
+import { magnified } from '../engine/dom';
 import { drivewayDevices } from './driveway-devices';
 import type { Particle } from './world';
 import { carDepartureShot, departingCar, drawDrivewayImpacts } from './car-departure';
@@ -48,21 +49,23 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
   drawYardPicture(ctx, view, state, { ...scene, drivewayPreview: plan.route, drivewayTargets });
   drawDrivewayImpacts(ctx, view, plan.impacts);
   const start = at(origin);
-  const radius = Math.max(10, Math.min(16 * scale, 16 * view.zoom));
+  // What is drawn over the picture is as large as the words beside it.
+  const ink = scale * magnified(canvas);
+  const radius = Math.max(10, Math.min(16 * ink, 16 * view.zoom));
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const stroke = (colour: string) => {
     ctx.strokeStyle = '#23150f';
-    ctx.lineWidth = 5 * scale;
+    ctx.lineWidth = 5 * ink;
     ctx.stroke();
     ctx.strokeStyle = colour;
-    ctx.lineWidth = 2 * scale;
+    ctx.lineWidth = 2 * ink;
     ctx.stroke();
   };
   // The parked wagon can hide the next obstacle. Keep it distinct from
   // the solid ring around the selected piece and the red collision marks.
-  ctx.setLineDash([5 * scale, 4 * scale]);
+  ctx.setLineDash([5 * ink, 4 * ink]);
   for (const piece of plan.frontBlockers) {
     if (piece.x === origin.x && piece.y === origin.y) continue;
     const p = at(piece);
@@ -79,7 +82,7 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     ctx.quadraticCurveTo((start.x + end.x) / 2, Math.min(start.y, end.y) - 25 * view.zoom, end.x, end.y);
-    ctx.setLineDash([6 * scale, 5 * scale]);
+    ctx.setLineDash([6 * ink, 5 * ink]);
     stroke('#e2ffa1');
     ctx.setLineDash([]);
   }
@@ -106,7 +109,7 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
       ctx.ellipse(point.x, point.y, 23 * view.zoom, 11 * view.zoom, 0, 0, Math.PI * 2);
       stroke('#c7f07b');
       const below = point.y + radius + 12 * view.zoom;
-      const pin = { x: point.x, y: Math.min(base.h - radius - 4 * scale, below) };
+      const pin = { x: point.x, y: Math.min(base.h - radius - 4 * ink, below) };
       if (spots.every(other => {
         if (other === spot) return true;
         const p = at(other);

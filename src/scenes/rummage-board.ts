@@ -52,6 +52,8 @@ const LIFT = 7;
 const HEADROOM = 0.09;
 /** Seconds a test takes when it is asked for rather than done by shaking. */
 const TESTING = 0.42;
+/** The wrong one: over the bag, turned out, thrown back. When it is upside down, when it lands, and the whole of it (seconds). */
+const TURNED_OUT = { over: 0.24, back: 0.68, all: 0.78 } as const;
 /** A deliberate pause at the top of a lift, or pressing down to feel through a packet. */
 const STEADY = 0.55;
 
@@ -223,12 +225,13 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     inHand = null;
     testing = null;
     if (result === 'wrong') {
+      const from = box.at;
       box.at = { x: 0, y: 0 };
       draw(0);
       box.root.classList.add('missed-choice');
       box.mark.textContent = '✕';
       say(box, said(box), 'junk');
-      return desk.miss(fmt(s.rummageWrong, { item: box.name, what: said(box) }), field);
+      return desk.miss(fmt(s.rummageWrong, { item: box.name, what: said(box) }), field, { after: still ? undefined : turnOut(box, from) });
     }
     audio.play('ready');
     last = box;
@@ -237,6 +240,30 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     if (result === 'done') return desk.succeed();
     save();
     onwards();
+  };
+
+  /** From wherever it was let go of, it is turned over above the bag, gives nothing worth having, and is thrown back. */
+  const turnOut = (box: Box, from: { x: number; y: number }): ((dt: number) => void) => {
+    const thing = box.art.getBoundingClientRect(), mouth = bag.getBoundingClientRect();
+    const factor = scene.clientWidth / scene.getBoundingClientRect().width;
+    const x = (mouth.x + (mouth.width - thing.width) / 2 - thing.x) * factor, y = (mouth.y + mouth.height * .12 - thing.y) * factor;
+    const pose = (offset: number, dx: number, dy: number, turn: number, easing = 'ease-in-out') => ({ offset, translate: `${dx}px ${dy}px`, rotate: `${turn}deg`, easing });
+    const { over, back, all } = TURNED_OUT;
+    box.root.classList.add('held');
+    box.art.animate([
+      pose(0, from.x, from.y, 0, 'ease-out'), pose(over / all, x, y, 145),
+      pose(.4, x, y - 9, 168), pose(.49, x, y + 5, 158), pose(.58, x, y - 9, 172, 'ease-in'),
+      pose(back / all, 0, 0, 368, 'ease-out'), pose((back + .05) / all, 0, -4, 362), pose(1, 0, 0, 360),
+    ], { duration: all * 1000 }).onfinish = () => box.root.classList.remove('held');
+    const inside = pile.reveal(box.item);
+    const [gesture] = HEARD[spot]![!inside.good && inside.found === 0 ? 1 : 2];
+    let since = 0;
+    return dt => {
+      const was = since;
+      since += dt;
+      if (was < over && since >= over) audio.play(gesture, .6);
+      if (was < back && since >= back) audio.play('hand', .7, .7);
+    };
   };
 
   /** Into the bag from wherever it was: up over the rim, then down behind the front. */
@@ -249,9 +276,10 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     if (!seen) return;
     const from = box.art.getBoundingClientRect(), to = thing.getBoundingClientRect();
     if (!to.height) return;
+    const factor = scene.clientWidth / scene.getBoundingClientRect().width;
     thing.animate([
-      { transform: `translate(${from.x + from.width / 2 - to.x - to.width / 2}px, ${from.bottom - to.bottom}px) scale(${from.height / to.height})` },
-      { transform: `translate(0, ${-0.75 * to.height}px) scale(1.1)`, offset: 0.62, easing: 'ease-in' },
+      { transform: `translate(${(from.x + from.width / 2 - to.x - to.width / 2) * factor}px, ${(from.bottom - to.bottom) * factor}px) scale(${from.height / to.height})` },
+      { transform: `translate(0, ${-0.75 * to.height * factor}px) scale(1.1)`, offset: 0.62, easing: 'ease-in' },
       { transform: 'none' },
     ], { duration: 300, easing: 'ease-out' });
   };

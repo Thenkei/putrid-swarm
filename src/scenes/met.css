@@ -12,16 +12,34 @@
 .modal.met .card.met img.portrait { width:auto; height:min(400px, calc(100% - 30px)); aspect-ratio:21 / 25; object-fit:contain; object-position:50% 100%;
   transform-origin:50% 100%; filter:drop-shadow(0 8px 16px rgba(0,0,0,.8)); }
 .modal.met .card.met img.portrait.pale { filter:var(--pallor) drop-shadow(0 8px 16px rgba(0,0,0,.8)); }
+/* A bust ends in a cut that climbs to its sleeves, the letter carrier's highest of all. It is set deep enough for the foot to be dark
+   there, and what is left of it melts before the cut, as the figures of the encounters do (meeting.css). */
+@media (min-width:681px), (orientation:landscape) {
+  .modal.met .card.met > img.portrait:is([src*='por_mayor'], [src*='por_mower']) { height:min(460px, calc(100% + 28px)); margin-bottom:-110px;
+    mask-image:linear-gradient(#000 82%, transparent 88.5%); }
+  .modal.met .card.met > img.portrait[src*='por_mail'] { height:min(460px, calc(100% + 54px)); margin-bottom:-136px;
+    mask-image:linear-gradient(#000 77%, transparent 84%); }
+}
+/* Those met in the street come with it (location.ts, `showFamily`): it is the screen until they have gone, and it comes out of the black as a place does. */
+.modal.met .card.met > .street { position:absolute; inset:0; width:100%; height:100%; }
+.modal.met:not(.put-away):has(> .card[data-motion=enter] > .street) { animation:none; }
 /* What his hands do at his pocket is seen beside him. */
 .modal.met .card.met > .camper-study { display:flex; flex:none; flex-direction:row; align-items:flex-end; gap:30px; width:auto; height:min(400px, calc(100% - 30px)); }
 .modal.met .card.met > .camper-study img.portrait { height:100%; }
 .modal.met .card.met > .camper-study .camper-pocket { flex:none; width:210px; margin-bottom:22px; }
 .modal.met .card.met .camper-pocket figcaption { color:#f1e6cb; text-shadow:0 1px 4px #000, 0 0 10px #000; }
+@media (min-width:1101px) and (min-height:621px) {
+  /* The words stand above the shade of the foot, on two lines whatever is said: the close-up does not hop when they change.
+     They are given more room than the close-up, and he is not moved aside for it. */
+  .modal.met .card.met > .camper-study .camper-pocket { width:290px; margin:0 -80px 58px 0; }
+  .modal.met .card.met .camper-pocket-window { width:210px; }
+  .modal.met .card.met .camper-pocket figcaption { min-height:2lh; text-wrap:balance; }
+}
 
 .modal.met .card.met .body { grid-area:2 / 1; position:relative; display:block; min-height:0; max-height:590px; padding:52px 84px 18px; overflow-y:auto;
-  background:linear-gradient(180deg, transparent, rgba(11,8,6,.84) 46px, #0b0806 120px); }
+  --foot:#0b0806; background:linear-gradient(180deg, transparent, rgba(11,8,6,.84) 46px, var(--foot) 120px); }
 .modal.met .card.met h2 { margin:0 0 4px; padding:0; border:0; font:400 23px/1.15 var(--hud-font); letter-spacing:.09em; color:var(--amber); }
-.modal.met .card.met p { margin:5px 0; font:19px/1.42 Georgia,'Times New Roman',serif; color:#f1e6cb; text-wrap:pretty; }
+.modal.met .card.met p { margin:5px 0; font:19px/1.42 Georgia,'Times New Roman',serif; color:#f1e6cb; text-wrap:balance; }
 .modal.met .card.met p.note { color:#cdbd97; }
 .modal.met .card.met p.memory { color:#ff9d8a; }
 .modal.met .card.met p.stance { font-size:21px; }
@@ -54,7 +72,7 @@
   /* A phone held upright has no room for the place and the story side by side: the story is a dark sheet over it. */
   #stage:has(.modal.met) { overflow:visible; }
   .modal.met { align-items:center; justify-content:center; background:rgba(6,4,2,.6); }
-  .modal.met .card.met, .modal.met .card.met.wide { display:block; flex:none; width:min(94vw, 460px); max-height:91dvh; padding:12px; overflow-y:auto; border-radius:8px;
+  .modal.met .card.met, .modal.met .card.met.wide { display:block; flex:none; width:min(94 * var(--vw), 460px); max-height:calc(91 * var(--vh)); padding:12px; overflow-y:auto; border-radius:8px;
     transform:scale(calc(1 / var(--stage-scale,1)));
     background:#120e0a; box-shadow:0 12px 34px rgba(0,0,0,.8); }
   .modal.met .card.met .body, .modal.met .card.met.wide .body { display:block; max-height:none; margin:0; padding:0; overflow:visible; background:none; }
@@ -74,14 +92,35 @@
 /* What Hugo can do is the next line of the story, as in the scenes of the house: a line to press, not a button on a card. */
 .modal.met .card.met .actions .btn { display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:4px 2px 2px; border:0; border-radius:0; background:none; box-shadow:none;
   color:#f3e8ca; font:600 20px/1.25 var(--hud-font); letter-spacing:.04em; text-transform:none; text-shadow:none; }
-.modal.met .card.met .actions .btn::before { content:'›'; content:'›' / ''; color:var(--amber); font-size:24px; line-height:1; }
+.modal.met .card.met .actions .btn::before { content:'›'; content:'›' / ''; color:var(--amber); font-size:24px; line-height:1; clip-path:inset(0 0 .16em); } /* no dash under the sign (lived-scene.css) */
 .modal.met .card.met .actions .btn:hover:not(:disabled), .modal.met .card.met .actions .btn:focus-visible { filter:none; color:#ffd98a; outline:none; text-decoration:underline;
   text-decoration-thickness:1px; text-underline-offset:5px; }
 .modal.met .card.met .actions .btn:disabled { opacity:.45; cursor:default; }
 .modal.met .card.met .actions .btn small { color:#cdbd97; font-size:14px; letter-spacing:.08em; }
 .modal.met .card.met .actions { gap:4px 34px; flex-wrap:wrap; }
 /* What Hugo says aloud is heard above them while they speak: the foot is theirs. */
-#stage:has(.modal.met) #subtitle { top:88px; bottom:auto; }
+#stage:has(.modal.met:not(.put-away)) #subtitle { top:var(--line-head); bottom:auto; }
+
+/* They come and they go: never there, or gone, from one picture to the next (engine/dom.ts, `putAway`). */
+@media (prefers-reduced-motion:no-preference) {
+  .modal.met:not(.put-away):has(> .card[data-motion=enter]) { animation:met-comes .22s ease-out; }
+  .modal.met.put-away { animation:met-goes .15s ease-in forwards; }
+  .modal.met.put-away .card.met > :is(img.portrait, .camper-study) { animation:met-turns-away .15s ease-in forwards; }
+}
+@keyframes met-comes { from { opacity:0; } }
+@keyframes met-goes { to { opacity:0; } }
+@keyframes met-turns-away { to { translate:-14px 0; } }
+
+/* What is told may take less room than what was: the foot comes down over its own shade (meeting-flow.ts). */
+.modal.met .card.met:not(.wide) .body { box-shadow:0 120px 0 var(--foot), 0 240px 0 var(--foot); }
+
+/* A blow taken goes through the whole place. */
+.modal.met:has(> .card[data-motion=hit])::before { content:''; position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse at 50% 44%, transparent 42%, #6d140bb8); }
+@media (prefers-reduced-motion:no-preference) {
+  .modal.met:has(> .card[data-motion=hit])::before { animation:met-struck .5s ease-out; }
+}
+@keyframes met-struck { 12% { opacity:1; } }
 
 /* A visitor with a single reply doesn't need a full-width answer row. */
 .place-hud[inert]:has(~ div .greeting) :is(.place-marker,.place-noise,.location-readouts,.loc-leave,.loc-title) { visibility:hidden; }

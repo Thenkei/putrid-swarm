@@ -10,8 +10,9 @@ import { answerIncident, decision, incidentIds, incidents, offers, today, tonigh
 import { missingFor } from '../core/yard';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, magnified, putAway } from '../engine/dom';
 import { durationLabel, line as L, S } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { costLine } from './common';
 import './week.css';
 
@@ -79,15 +80,19 @@ const story = (id: Incident): Story => {
 // Cells of week-clues.webp, with the point of interest in local percentages.
 const photographs: Record<Incident, [tile: number, x: number, y: number]> = {
   visitor: [0,74,37], parcel: [1,62,38], tow: [2,55,67], fuse: [3,40,52],
-  toll: [4,39,68], tracks: [5,39,76], rail: [6,64,70], flood: [7,49,33],
+  toll: [4,34,64], tracks: [5,38,83], rail: [6,65,75], flood: [7,49,33],
 };
+
+// Where the photograph is of the very thing Hugo mends or shuts, it is shown so once he has (week.css).
+const repaired: readonly Incident[] = ['tow','fuse','tracks'];
 
 export const incidentTitle = (id: Incident) => story(id)[1];
 
-function photograph(id: Incident) {
+function photograph(id: Incident, mended: boolean) {
   const [tile,x,y] = photographs[id];
   const photo = el('span', { class:'case-photo' }, [
     el('span', { class:'case-print', style:{ backgroundPosition: (tile%2)*100+'% '+Math.floor(tile/2)*100/3+'%' } }),
+    mended && repaired.includes(id) && el('span', { class:'case-print case-mended', data:{ mended:id } }),
     el('span', { class:'case-ring', style:{ left:x+'%', top:y+'%' } }),
   ]);
   photo.setAttribute('aria-hidden','true');
@@ -190,40 +195,56 @@ function option(s: GameState, id: Incident, answer: Answer, label: string, commi
   ]);
 }
 
-function question(s: GameState, id: Incident, commit: (next: GameState) => void) {
+/** One page from the question to its outcome. What comes later has its place on it from the start, so nothing in it moves. */
+function question(s: GameState, id: Incident, commit: (next: GameState) => boolean) {
   const [inspect,name,scene,clue,help,keep] = story(id);
-  const detail = el('p',{class:'case-detail'});
+  const detail = el('p',{class:'case-detail',text:clue});
   detail.setAttribute('role','status');
+  const decide = (next: GameState) => {
+    if (!commit(next)) return;
+    page.dataset.entry = id;
+    page.classList.add('decided');
+    page.classList.toggle('mended',decision(next,id)==='help');
+    // Written where the two answers were, in as much room (to the fraction: the card is centred, and would shift).
+    foot.style.minHeight = foot.getBoundingClientRect().height / magnified(foot)+'px';
+    foot.append(el('div',{class:'case-outcome'},outcome(next,id)));
+    putAway(answers);
+  };
   const answers = el('div',{class:'week-answers'},[
-    option(s,id,'help',help,commit),option(s,id,'keep',keep,commit),
+    option(s,id,'help',help,decide),option(s,id,'keep',keep,decide),
   ]);
-  answers.hidden = true;
+  const foot = el('div',{class:'case-foot'},[answers]);
   const picture = el('button',{class:'week-picture',onClick:()=>{
     audio.play('rummage');
     picture.disabled = true;
-    detail.textContent = clue;
-    answers.hidden = false;
     page.classList.add('examined');
     // Keep repeated Enter presses off both irreversible actions and the yard shortcuts.
     detail.tabIndex = -1;
     detail.focus({preventScroll:true});
-  }},[photograph(id),el('span',{class:'case-inspect',text:inspect})]);
+  }},[photograph(id,true),el('span',{class:'case-inspect',text:inspect})]);
   const page = el('div',{class:'case-page'},[
     picture,el('div',{class:'case-copy'},[
-      el('h2',{text:name}),el('p',{class:'case-intro',text:scene}),detail,answers,
+      el('h2',{text:name}),el('p',{class:'case-intro',text:scene}),detail,foot,
     ]),
   ]);
   return page;
 }
 
-function entry(s: GameState, id: Incident) {
+/** What was decided, its price and what came of it. */
+function outcome(s: GameState, id: Incident) {
   const row = story(id);
   const answer = decision(s,id)!;
+  return [
+    el('div',{class:'case-action'},[row[answer==='help'?4:5],price(id,answer)]),
+    el('p',{text:result(s,id)}),
+  ];
+}
+
+function entry(s: GameState, id: Incident) {
   return el('article',{class:'case-entry',data:{entry:id}},[
-    photograph(id), el('div',{},[
-      el('b',{},[el('span',{text:S().weekday[weekdayOf(incidents[id])]}),' · '+row[1]]),
-      el('div',{class:'case-action'},[row[answer==='help'?4:5],price(id,answer)]),
-      el('p',{text:result(s,id)}),
+    photograph(id,decision(s,id)==='help'), el('div',{},[
+      el('b',{},[el('span',{text:S().weekday[weekdayOf(incidents[id])]}),' · '+incidentTitle(id)]),
+      ...outcome(s,id),
     ]),
   ]);
 }
@@ -245,7 +266,7 @@ export function weekButton(app: App, refresh: () => void) {
     if (!current) return;
     const opener = document.activeElement;
     const dialog = el('dialog',{class:'week-paper case-book'});
-    const close = el('button',{class:'week-close',text:L('Fermer','Close'), onClick:()=>dialog.close()});
+    const close = el('button',{class:'week-close',text:L('Fermer','Close'), onClick:()=>closeSoftly(dialog)});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('close',()=>{
       dialog.remove();
@@ -253,26 +274,25 @@ export function weekButton(app: App, refresh: () => void) {
       else if (opener instanceof HTMLElement && opener.matches('.yard-mark')) opener.focus({preventScroll:true});
       else button.focus();
     },{once:true});
-    const draw = (s: GameState) => {
-      const waiting = pending && !decision(s,pending);
-      const title = waiting ? L('Et si… ?', 'What if…?') : notebook;
+    const header = el('header');
+    const head = (s: GameState, title: string) => {
       dialog.setAttribute('aria-label',title);
-      dialog.replaceChildren(el('header',{},[
-        el('b',{text:title}),
-        el('span',{text:S().weekday[weekdayOf(s.day)]+' · '+clockLabel(s.hoursLeft)}),close,
-      ]));
-      if (waiting) dialog.append(question(s,pending,next=>{
-        if (app.state !== s) return;
-        app.state = next;
-        app.save();
-        audio.play('letter_fold');
-        draw(next);
-        close.focus();
-      }));
-      for (const past of log(s)) dialog.append(entry(s,past));
-      dialog.scrollTop = 0;
+      header.replaceChildren(el('b',{text:title}),
+        el('span',{text:S().weekday[weekdayOf(s.day)]+' · '+clockLabel(s.hoursLeft)}),close);
     };
-    draw(current);
+    const waiting = pending && !decision(current,pending);
+    head(current,waiting ? L('Et si… ?', 'What if…?') : notebook);
+    dialog.append(header);
+    if (waiting) dialog.append(question(current,pending,next=>{
+      if (app.state !== current) return false;
+      app.state = next;
+      app.save();
+      audio.play('letter_fold');
+      head(next,notebook);
+      close.focus();
+      return true;
+    }));
+    for (const past of log(current)) dialog.append(entry(current,past));
     document.body.append(dialog);
     dialog.showModal();
     audio.play(pending==='visitor'?'vhs_knock':'letter_fold');

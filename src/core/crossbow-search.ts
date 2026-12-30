@@ -79,6 +79,13 @@ export const sealHours = (state: Pick<GameState, 'day'>): number => (chiefKeeps(
 export const wrongSeals = (state: Pick<GameState, 'flags'>): number => state.flags[WRONG] ?? 0;
 export const brokenSeals = (state: Pick<GameState, 'flags'>): number => state.flags[BROKEN] ?? 0;
 export const parcelBroken = (state: Pick<GameState, 'flags'>, index: number): boolean => (brokenSeals(state) & (1 << index)) !== 0;
+/** The place on the rack that stands empty: the crossbow's, once it is out of its seal. The decoys stay on it, opened or not. */
+export function emptyPlace(state: Pick<GameState, 'flags' | 'seed'>): number | null {
+  const place = rackParcels(state.seed).findIndex(parcel => parcel.content === 'crossbow');
+  return parcelBroken(state, place) ? place : null;
+}
+/** How many of the four seals nobody has broken. */
+export const sealsLeft = (state: Pick<GameState, 'flags'>): number => [0, 1, 2, 3].filter(index => !parcelBroken(state, index)).length;
 /** The day the crossbow came out of its seal, 0 if it has not. */
 export const crossbowTakenDay = (state: Pick<GameState, 'flags'>): number => state.flags[TAKEN_DAY] ?? 0;
 

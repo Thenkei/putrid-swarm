@@ -1,0 +1,15 @@
+{
+  "id": "wagon_gravel",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One short close foley gesture, under one second. The tyres of an old small estate car take up the weight of the car and roll half a turn on a dry gravel driveway: small stones crackle and shift under the rubber, a few grains spit out, then it settles. Starts immediately, dry, close to the ground. No engine, horn, skid or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:15.168Z",
+  "bytes": 18433,
+  "sha256": "07a5cfbc75e34e256a2624c595e0f80d9dcc76f603d9e4307d19ab674409285a"
+}

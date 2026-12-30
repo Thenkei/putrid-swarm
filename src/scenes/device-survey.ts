@@ -9,7 +9,9 @@ import type { Work } from '../core/yard-history';
 import { dayInput, dayKey } from '../engine/bindings';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
+import { closeOnAnswer, closeSoftly, type Under } from '../engine/shade';
 import { paintDevice } from '../render/device-survey';
+import { PhotoCamera } from '../render/photo-camera';
 import { sectorRotation } from '../render/projection';
 import { trapEffect } from './trap-result';
 import { resourceChip } from './common';
@@ -60,13 +62,16 @@ export function deviceRecord(device: DeviceInstance, tally: TrapTally): string {
     { n: sighting.targets }) + why;
 }
 
+/** Inside the lot. The arrows cross the house and the wagon on their way to a free tile. */
+const inLot = ({ x, y }: Cell): boolean => x >= 2 && y >= 2 && x <= GRID_W - 3 && y <= GRID_H - 3;
+
 type Action = 'move' | 'turn' | 'repair' | 'dismantle';
 type Change = { state: GameState; work: Work };
 
 /** No changes leave the workbench until confirmed. The pointer and the arrow
  * keys move a tile cursor, never a live device or the underlying day camera. */
 export function openDeviceSurvey(start: GameState, id: number | undefined, errorText: (error: YardError) => string,
-  leave: (change?: Change) => void, remove = false, desktop = false) {
+  yard: Under<Change>, remove = false, desktop = false) {
   const s = S();
   const devices = start.yard.devices;
   const before = desktop ? undefined : yardForecast(devices);
@@ -79,6 +84,7 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   let history = !desktop;
   let pending: Change | undefined;
   let pick: ReturnType<typeof paintDevice>;
+  let pointed: { cell: Cell; id: number | undefined } | undefined;
   const root = el('dialog', { class: 'device-survey' });
   root.setAttribute('aria-label', L('Examiner les défenses', 'Inspect defenses'));
   const name = el('strong');
@@ -97,11 +103,18 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   flip.setAttribute('aria-keyshortcuts', dayKey('flip'));
   flip.title = `${flip.textContent} (${dayKey('flip')})`;
   const traces = el('button', { class: 'device-trace', onClick: () => { history = !history; refresh(); } });
+  // One arrow, turned the way the tile lies on the picture: a tile is twice as wide as it is high.
   const directions = {
-    ArrowLeft: [-1, 0, '↖'], ArrowUp: [0, -1, '↗'], ArrowDown: [0, 1, '↙'], ArrowRight: [1, 0, '↘'],
+    ArrowLeft: [-1, 0, L('En haut à gauche', 'Up and left')], ArrowUp: [0, -1, L('En haut à droite', 'Up and right')],
+    ArrowDown: [0, 1, L('En bas à gauche', 'Down and left')], ArrowRight: [1, 0, L('En bas à droite', 'Down and right')],
   } as const;
-  const arrows = el('div', { class: 'device-arrows' }, Object.values(directions).map(([dx, dy, arrow]) =>
-    el('button', { text: arrow, onClick: () => nudge(dx, dy) })));
+  const arrows = el('div', { class: 'device-arrows' }, Object.values(directions).map(([dx, dy, label]) => {
+    const arrow = el('i', { text: '→' });
+    arrow.style.rotate = `${Math.atan2(dx + dy, 2 * (dx - dy))}rad`;
+    const button = el('button', { onClick: () => nudge(dx, dy) }, [arrow]);
+    button.setAttribute('aria-label', label);
+    return button;
+  }));
   const actions = { move: L('Déplacer', 'Move'), turn: L('Tourner', 'Turn'), repair: L('Réparer', 'Repair'), dismantle: s.day.dismantle };
   const buttons = (Object.keys(actions) as Action[]).map(action => {
     const button = el('button', { text: actions[action], data: { action }, onClick: () => choose(action) });
@@ -126,15 +139,22 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     el('div', { class: 'device-picture' }, [canvas, legend]),
     el('div', { class: 'device-tools' }, [zoom, flip, traces, arrows]),
     detail, footer);
-  const observer = new ResizeObserver(paint);
+  let photo: Parameters<typeof paintDevice>[1];
+  const camera = new PhotoCamera(canvas, seen => { pick = paintDevice(canvas, photo, seen); });
+  const observer = new ResizeObserver(() => camera.show());
   function dispose() {
     observer.disconnect();
+    camera.stop();
     root.close();
     root.remove();
   }
   function finish(change?: Change) {
-    dispose();
-    leave(change);
+    const gone = () => {
+      dispose();
+      yard.gone();
+    };
+    if (change) closeOnAnswer(root, () => yard.decided(change), gone);
+    else closeSoftly(root, gone);
   }
   function select(step: number) {
     origin = devices[(devices.indexOf(origin) + step + devices.length) % devices.length]!;
@@ -172,10 +192,30 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     setCell({ x: cursor.x + dx * sign, y: cursor.y + dy * sign });
   }
   function setCell({ x, y }: Cell) {
-    if (x < 2 || y < 2 || x > GRID_W - 3 || y > GRID_H - 3) return;
+    if (!inLot({ x, y })) return;
     cursor = { x, y };
     refresh();
   }
+  /** What the pointer is over, and what a click would do there: the defence as it would stand, or the other one it opens. */
+  function underPointer(): Pick<typeof photo, 'ghost' | 'lit'> {
+    const { cell, id } = pointed ?? {};
+    const there = (at: Cell) => cell?.x === at.x && cell.y === at.y;
+    if (mode === 'move' && cell && inLot(cell) && !there(cursor) && !there(origin)) {
+      return { lit: undefined, ghost: { type: origin.type, ...cell, facing, ok: moveDevice(start, origin.id, cell, facing).ok } };
+    }
+    return { ghost: undefined, lit: mode || id === origin.id ? undefined : id };
+  }
+  function point(at: typeof pointed) {
+    if (at?.cell.x === pointed?.cell.x && at?.cell.y === pointed?.cell.y && at?.id === pointed?.id) return;
+    pointed = at;
+    const now = underPointer();
+    if (!now.ghost && !photo.ghost && now.lit === photo.lit) return;
+    photo = { ...photo, ...now };
+    canvas.classList.toggle('answers', !!now.ghost || now.lit !== undefined);
+    camera.show();
+  }
+  canvas.addEventListener('pointermove', event => { if (event.pointerType !== 'touch') point(pick?.(event)); });
+  canvas.addEventListener('pointerleave', () => point(undefined));
   canvas.addEventListener('click', event => {
     const hit = pick?.(event);
     if (!hit) return;
@@ -186,8 +226,6 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     }
   });
 
-  let photo: Parameters<typeof paintDevice>[1];
-  function paint() { pick = paintDevice(canvas, photo); }
   function refresh() {
     const { type, id } = origin;
     const def = DEVICES[type];
@@ -240,10 +278,10 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       button.disabled = action === 'repair' && !origin.broken && origin.hp >= def.maxHp;
       button.setAttribute('aria-pressed', String(mode === action));
     }
-    note.textContent = moving ? L('Choisis une case dans la cour ou utilise les flèches.', 'Pick a tile in the yard or use the arrows.')
+    note.textContent = moving ? L('Choisissez une case dans la cour ou utilisez les flèches.', 'Pick a tile in the yard or use the arrows.')
       : mode === 'dismantle' ? L('Retirer cette défense de la cour.', 'Remove this defense from the yard.')
       : mode === 'repair' ? L('Remettre cette défense à neuf.', 'Restore this defense to full health.')
-      : mode === 'turn' ? L('Tourne encore pour changer le sens.', 'Turn again to change direction.')
+      : mode === 'turn' ? L('Tournez encore pour changer le sens.', 'Turn again to change direction.')
       : tally ? deviceRecord(origin, tally) : s.device[type].desc;
     const loss = !mode && deviceLossText(start, origin);
     if (loss) note.prepend(origin.broken && tally ? loss : L('Hier · ', 'Last night · ') + loss, el('br'));
@@ -278,18 +316,21 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       if (Math.abs(hours) > 1e-8) price.append((hours < 0 ? '+' : '−') + durationLabel(Math.abs(hours)));
       for (const r of RESOURCE_IDS) {
         const change = state.inventory[r] - start.inventory[r];
-        if (change) price.append(resourceChip(r, (change > 0 ? '+' : '') + change));
+        if (change) price.append(resourceChip(r, (change > 0 ? '+' : '−') + Math.abs(change)));
       }
       if (!price.childNodes.length) price.append(mode === 'dismantle' ? L('Aucune récupération', 'No salvage') : L('Gratuit', 'Free'));
       if (risk) price.append(el('span', { class: 'risk', text: risk }));
-    } else price.append(L('Choisis une autre case.', 'Choose another tile.'));
+    } else price.append(L('Choisissez une autre case.', 'Choose another tile.'));
     // A selected control can disappear on the next device (e.g. no footprints)
     // or when cancelling a quote. Keep arrow keys inside the open dialog.
     const focused = document.activeElement;
+    // Seen from elsewhere, what was under a still pointer is not there any more: nothing is lit until the mouse moves.
+    if (photo?.origin !== origin || photo.rot !== rot || photo.close !== close) pointed = undefined;
     if (root.open && (!root.contains(focused) || focused?.closest('[hidden], :disabled'))) root.focus({ preventScroll: true });
     photo = { state, origin, subject, cursor, rot, close, editing: moving || mode === 'repair', invalid: !!error,
-      preview, hornBlocked: coverage?.blocked ?? false, impacts, footprints };
-    paint();
+      preview, hornBlocked: coverage?.blocked ?? false, impacts, footprints, ...underPointer() };
+    canvas.classList.toggle('answers', !!photo.ghost || photo.lit !== undefined);
+    camera.show();
   }
 
   root.addEventListener('keydown', e => {

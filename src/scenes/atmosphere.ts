@@ -11,6 +11,9 @@ export interface AtmosphereOptions {
   readonly mist?: number;
   /** Leaves coming down. */
   readonly leaves?: number;
+  /** Painted leaves for a picture the daylight ones have no place in: a leaf a row, a cel for each step of its roll
+   * (tools/night-leaves.py). */
+  readonly leafSheet?: HTMLImageElement;
   /** Dust or pollen hanging in the light. */
   readonly motes?: number;
   /** Sparks rising from a fire. */
@@ -44,6 +47,7 @@ interface Bit {
 }
 
 const LEAF_COLORS = ['#d98a2b', '#c9561f', '#e0b23a', '#a8662a', '#8f3b1c'] as const;
+const LEAF_SHEET = { cels: 24, w: 40, h: 26 } as const;
 const STEP = 1 / 60;
 const hazeStamps = new Map<string, HTMLCanvasElement>();
 
@@ -74,6 +78,7 @@ export class Atmosphere {
   private readonly random = seeded(19373);
   private readonly mist: Drifter[] = [];
   private readonly leaves: Drifter[] = [];
+  private readonly leafSheet: HTMLImageElement | undefined;
   private readonly motes: Drifter[] = [];
   private readonly embers: Drifter[] = [];
   private readonly bits: Bit[] = [];
@@ -84,6 +89,7 @@ export class Atmosphere {
 
   constructor(options: AtmosphereOptions = {}) {
     const rand = (lo: number, hi: number) => this.between(lo, hi);
+    this.leafSheet = options.leafSheet;
     for (let i = 0; i < (options.mist ?? 0); i++) this.mist.push({ x: rand(-200, STAGE_W), y: rand(STAGE_H * 0.3, STAGE_H * 0.78), vx: rand(6, 20), vy: 0, size: rand(360, 720), phase: rand(0, 6), spin: 0, hue: rand(0.09, 0.17) });
     for (let i = 0; i < (options.leaves ?? 0); i++) this.leaves.push(this.newLeaf(rand(-STAGE_H, STAGE_H)));
     for (let i = 0; i < (options.motes ?? 0); i++) this.motes.push({ x: rand(0, STAGE_W), y: rand(0, STAGE_H), vx: rand(-6, 6), vy: rand(-10, -2), size: rand(1, 2.6), phase: rand(0, 6), spin: rand(0.6, 1.8), hue: 0 });
@@ -185,6 +191,14 @@ export class Atmosphere {
     ctx.restore();
   }
 
+  /** A painted leaf rolls about its own rib as it comes down. */
+  private paintedLeaf(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, leaf: Drifter): void {
+    if (!sheet.naturalWidth) return;
+    const { cels, w, h } = LEAF_SHEET, rows = sheet.naturalHeight / h, width = leaf.size * 2.5, height = width * h / w;
+    ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(sheet, Math.floor(leaf.phase * 4.2) % cels * w, leaf.hue % rows * h, w, h, -width / 2, -height / 2, width, height);
+  }
+
   /** Everything in the air between the eye and the picture. */
   drawFront(ctx: CanvasRenderingContext2D, shift = 0, alpha = 1): void {
     if (alpha <= 0) return;
@@ -207,6 +221,11 @@ export class Atmosphere {
         ctx.globalAlpha = alpha * Math.min(1, 0.45 + leaf.size / 20);
         ctx.translate(leaf.x + shift * (0.6 + leaf.size / 14), leaf.y);
         ctx.rotate(leaf.phase * leaf.spin * 0.5);
+        if (this.leafSheet) {
+          this.paintedLeaf(ctx, this.leafSheet, leaf);
+          ctx.restore();
+          continue;
+        }
         // Seen edge-on half the time, as a tumbling leaf is.
         ctx.scale(1, 0.35 + Math.abs(Math.sin(leaf.phase * 1.3)) * 0.65);
         ctx.fillStyle = LEAF_COLORS[leaf.hue] ?? LEAF_COLORS[0];
@@ -253,6 +272,9 @@ export class Atmosphere {
   }
 }
 
+/** How far back along its own length an arm is that reaches for nothing: out of the picture. */
+export const ARM_TRAVEL = 760;
+
 /**
  * A forearm reaching into the picture, seen by its owner or by whoever it is reaching for.
  * The sprite has its fingertips at the top and the sleeve running down: `tip` is where the fingers
@@ -265,7 +287,7 @@ export function drawArm(
   options: { height: number; lean?: number; reach?: number; mirror?: boolean; travel?: number; alpha?: number; contact?: { x: number; y: number } },
 ): void {
   if (!art) return;
-  const { height, lean = 0, reach = 1, mirror = false, travel = 760, alpha = 1 } = options;
+  const { height, lean = 0, reach = 1, mirror = false, travel = ARM_TRAVEL, alpha = 1 } = options;
   if (reach <= 0 || alpha <= 0) return;
   const width = (art.w / art.h) * height;
   ctx.save();

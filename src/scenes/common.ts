@@ -4,6 +4,7 @@ import { boltsLeft, hasCrossbow } from '../core/crossbow';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { DAY_HOURS } from '../core/data/locations';
 import { dayPeriod } from '../core/day-rhythm';
+import { smoothstep } from '../core/math';
 import { refugeWear } from '../core/refuge';
 import { drawWatchRoom } from '../render/refuge';
 import { calmMotion } from '../render/lighting';
@@ -20,10 +21,16 @@ import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import './shells.css';
 
+/**
+ * How far the closing card of a scene has come over it, from 0 to 1, so many seconds after it was called. The picture
+ * behind sinks, or comes back from the dark, at the pace of the card.
+ */
+export const cardLaid = (seconds: number): number => smoothstep(0, 0.4, seconds);
+
 // ───────────────────────────── The protagonist as he is ─────────────────────────────
 
 /** Pictures the protagonist is in that have a twin with his left sleeve empty and knotted, `<key>_one_arm`. */
-const ONE_ARMED_TWINS: ReadonlySet<string> = new Set([
+export const ONE_ARMED_TWINS: ReadonlySet<string> = new Set([
   'plate_control_room',
   'plate_loc_garage',
   'plate_town',
@@ -31,7 +38,7 @@ const ONE_ARMED_TWINS: ReadonlySet<string> = new Set([
   'plate_return',
   'plate_village',
   'plate_van',
-  'plate_finale_swarmed',
+  'plate_finale_swarmed_dawn',
 ]);
 
 /** Whether the run on screen has lost the arm. No run (title, menus) is two arms. */
@@ -115,6 +122,10 @@ export function drawPlate(ctx: CanvasRenderingContext2D, key: string | Picture, 
   ctx.globalAlpha = 1;
   return { x, y, w, h };
 }
+
+/** The files `drawPlate` takes that picture from: what a scene names to `warmArt` so that it is decoded before it is seen. */
+export const plateArt = (key: string | Picture, armless = false): string[] =>
+  typeof key === 'string' ? [heroArt(key, armless)] : [key.plate, ...key.over];
 
 export function drawControlRoom(ctx: CanvasRenderingContext2D, state: GameState, zoom: number, time: number) {
   const rect = drawPlate(ctx, 'plate_control_room', { zoom, focusY: .42, oneArmed: oneArmed(state) });

@@ -1,5 +1,5 @@
 .key-guide {
-  padding:0; margin:auto; width:min(440px,95vw); max-height:96dvh; pointer-events:auto;
+  padding:0; margin:auto; width:min(440px,95 * var(--vw)); max-height:calc(96 * var(--vh)); pointer-events:auto;
   color:var(--cream); background:linear-gradient(#2c2118,#150f0a);
   border:1px solid #b8894b; border-radius:8px; box-shadow:0 12px 40px #000b;
   font:20px/1.1 var(--hud-font);
@@ -15,9 +15,9 @@
   color:#ffd585; border:1px solid #997448; border-radius:4px; background:#392819; text-align:center; }
 .key-guide header kbd { color:#261b0e; background:#ffc55d; }
 .key-guide footer { font-size:.9em; justify-content:center; color:var(--cream-dim); }
-:root[data-text-size=large] .key-guide { font-size:23px; width:min(496px,96vw); }
+:root[data-text-size=large] .key-guide { font-size:23px; width:min(496px,96 * var(--vw)); }
 :root[data-high-contrast] .key-guide { background:#090602; color:white; border-color:white; }
 @media (max-height:550px) {
-  .key-guide, :root[data-text-size=large] .key-guide { font-size:clamp(15px,3.55vh,19px); }
+  .key-guide, :root[data-text-size=large] .key-guide { font-size:clamp(15px,3.55 * var(--vh),19px); }
   .key-guide :is(dt,dd) { padding-block:.12em; }
 }

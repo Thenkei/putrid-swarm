@@ -4,12 +4,12 @@
   "provider": "elevenlabs",
   "endpoint": "/v1/sound-generation",
   "request": {
-    "text": "Battery clamps unclipped with two metallic snaps, then a heavy block dragged across concrete. Short, dry.",
+    "text": "Heavy object set down on concrete with a metallic clunk. No voice, music or ambience.",
     "model_id": "eleven_text_to_sound_v3",
-    "duration_seconds": 0.9,
+    "duration_seconds": 1.1,
     "prompt_influence": 0.45
   },
-  "generatedAt": "2026-11-17T11:18:39.750Z",
-  "bytes": 15089,
-  "sha256": "d51f94f2eb3a600f18f39cf3054f9ef79da0842247dce708f01a7e3201c43683"
+  "generatedAt": "2026-12-29T14:05:08.000Z",
+  "bytes": 18433,
+  "sha256": "6c70a25f9bccb29b90155dfd5bbb2d7c543d2403e77757ce6344250ed1b3fae1"
 }

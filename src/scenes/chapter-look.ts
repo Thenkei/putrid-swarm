@@ -4,6 +4,9 @@ import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { epicFlag, markEpic } from '../core/epics';
 import { audio } from '../engine/audio';
+import { closeSoftly } from '../engine/shade';
+import { calmMotion } from '../engine/motion';
+import { smoothstep } from '../core/math';
 import './epic-finds.css';
 
 import { observations, type Chapter, type Look } from './chapter-observations';
@@ -47,7 +50,7 @@ export function chapterLook(app: App, chapter: Chapter) {
     }
     dialog.setAttribute('aria-label', point.label);
     dialog.replaceChildren(el('header', { class: 'find-heading' }, [el('h2', { text: point.label }), notebookButton(app, chapter)]), frame, el('p', { text: point.evidence }),
-      el('button', { class: 'btn', text: L('Revenir à la scène', 'Back to the scene'), onClick: () => dialog.close() }));
+      el('button', { class: 'btn', text: L('Revenir à la scène', 'Back to the scene'), onClick: () => closeSoftly(dialog) }));
     dialog.showModal();
   }
   dialog.addEventListener('keydown', e => e.stopPropagation());
@@ -69,8 +72,14 @@ export function chapterLook(app: App, chapter: Chapter) {
   return { layer, dialog };
 }
 
-/** Let the player put the written report down and look at the final shot again. */
-export function chapterReport(card: HTMLElement, label: string) {
+/** Seconds the shade over the final shot takes to lift, and to come back with the report. */
+const LIFTS = .4;
+
+/**
+ * Let the player put the written report down and look at the final shot again. Gives how much of its shade the scene lays
+ * over the shot, from 1 under the report to 0 while it is down.
+ */
+export function chapterReport(card: HTMLElement, label: string): () => number {
   const summary = el('summary', {}, [
     el('span', { class: 'chapter-see', text: label }),
     el('span', { class: 'chapter-back', text: L('Revenir au bilan', 'Back to the report') }),
@@ -83,5 +92,16 @@ export function chapterReport(card: HTMLElement, label: string) {
       review.open = false;
     }
   });
+  let down = false, before = 1, turned = -Infinity;
+  const shade = () => {
+    const after = down ? 0 : 1;
+    return calmMotion() ? after : before + (after - before) * smoothstep(0, LIFTS, (performance.now() - turned) / 1000);
+  };
+  review.addEventListener('toggle', () => {
+    before = shade();
+    turned = performance.now();
+    down = review.open;
+  });
   card.append(review);
+  return shade;
 }

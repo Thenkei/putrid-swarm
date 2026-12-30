@@ -1,105 +1,130 @@
-import type { DaySign } from '../core/day-signs';
-import { callerPainting } from './road-paint';
-import type { Point, View } from './projection';
+import type { DaySign, YardSign } from '../core/day-signs';
+import { smoothstep } from '../core/math';
+import type { SectorId } from '../core/types';
+import { sprite } from '../engine/assets';
+import { hash2 } from './noise';
+import { project, TH, TW, type Point, type View } from './projection';
+import { carrier, neighbourStanding, RUN_STRIDE, type Neighbour } from './roadside-people';
 
 type Pen = CanvasRenderingContext2D;
 
-function oval(c: Pen, color: string, x: number, y: number, w: number, h: number, angle = 0) {
-  c.fillStyle = color;
-  c.beginPath();
-  c.ellipse(x, y, w, h, angle, 0, Math.PI * 2);
-  c.fill();
+/** A grown-up of the neighbourhood, in pixels of the yard at its own size. */
+const HEIGHT = 86;
+
+/** Pixels covered on the screen by whoever goes from one cell to the next. */
+const CELL = Math.hypot(TW, TH) / 2;
+const WALK = { pace: 1.45, step: .56 } as const;
+/** How each of them goes: cells covered in a second, and in one step. La Factrice runs, here as on the road. */
+export const GAITS: Readonly<Record<Neighbour, { readonly pace: number; readonly step: number }>> = {
+  mail: { pace: 3.1, step: HEIGHT * RUN_STRIDE / 2 / CELL }, camper: WALK, mechanic: WALK,
+};
+
+/** How far someone is into their walk. */
+export interface Going {
+  /** 0 to 1: from standing to their full stride. */
+  readonly stride: number;
+  /** Cells gone over since they were first seen: their legs go by it. */
+  readonly trodden: number;
+  /** Pixels down the screen for each pixel ahead of them. */
+  readonly slope: number;
 }
 
-/** The same coat and face Hugo can see from the road, here on foot at the gate. */
-export function gateCaller(c: Pen, view: View, at: Point, mail: boolean, t: number) {
+/** The same painted neighbours as on the road, here on foot in the yard, looking at the house. Nothing of them moves while `t` is 0. */
+export function gateCaller(c: Pen, view: View, at: Point, who: Neighbour, t: number, { stride, trodden, slope }: Going) {
+  const height = HEIGHT * view.zoom, { step } = GAITS[who];
   c.save();
   c.translate(at.x, at.y + 8 * view.zoom);
-  c.scale((view.rot ? -1 : 1) * view.zoom * .218, view.zoom * .218);
-  oval(c, '#27190c65', 14, -3, 92, 23, -.09);
-  c.translate(-106, -395);
-  c.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    const wave = side < 0 && t > 0 ? Math.max(0, Math.sin(t * .95)) ** 4 : 0;
-    c.save();
-    c.translate(108 + side * 33, 115);
-    c.rotate(-side * (.28 + wave * (2.05 + .2 * Math.sin(t * 11))));
-    for (const [width, ink] of [[36, '#281911'], [29, mail ? '#554e47' : '#9a4921']] as const) {
-      c.strokeStyle = ink;
-      c.lineWidth = width;
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(3, 91); c.stroke();
-    }
-    oval(c, '#331d10', 3, 111, 14, 21);
-    oval(c, '#cf9764', 2, 110, 11, 18);
-    c.restore();
-  }
-  callerPainting(c, mail);
+  // All are painted looking to the right. From the gate the house is on that side, from the wagon it is on the other.
+  if ((who === 'mechanic') === (view.rot === 0)) c.scale(-1, 1);
+  if (who === 'mail') carrier(c, { x: 0, y: 0, running: stride, facing: -1, covered: trodden * CELL * view.zoom, lean: 0 }, t, height);
+  else neighbourStanding(c, who, height, t, 1 - stride, stride > 0 ? { steps: trodden / step, stride, reach: step * TW / 4 / HEIGHT, slope } : undefined);
   c.restore();
 }
 
-/** Leave the prints on the ground, independent of the screen-space label. */
-export function groundSign(c: Pen, view: View, at: Point, sign: DaySign, age: number) {
+/** Pixels of `yard_signs` and `yard_flock` to one of the yard at its own size (tools/yard-signs.py). */
+const DENSITY = 2.25;
+/** The signs as they follow one another on their sheet. */
+const PAINTED: readonly DaySign['id'][] = ['shutters', 'mower', 'birds', 'tyres', 'crowd', 'moon', 'bridge'];
+
+/** On each approach, where a sign lies: open grass seen from both sides of the house. And the way to the house from there. */
+export const SIGN_AT: Readonly<Record<SectorId, { readonly x: number; readonly y: number; readonly inward: Point }>> = {
+  portail: { x: 8.3, y: 19.5, inward: { x: 0, y: -1 } },
+  grange: { x: 19.7, y: 9.1, inward: { x: -1, y: 0 } },
+  arriere: { x: 10.3, y: 2.1, inward: { x: 0, y: 1 } },
+  verger: { x: 5.2, y: 14.4, inward: { x: 1, y: 0 } },
+};
+
+export interface GroundSign {
+  readonly id: DaySign['id'];
+  readonly sector: SectorId;
+  /** 0 to 1: how much of it is seen. */
+  readonly presence: number;
+  /** When it came to the grass under Hugo's eyes, on the clock of the frame; none when nothing is to move. */
+  readonly since?: number | undefined;
+}
+
+/** Seconds for a sign to come out of the grass, and to go back into it when the hour is taken back. */
+const SIGN_SECONDS = .7;
+
+/**
+ * What is seen of the day's sign `dt` seconds later. Never one in place of another at once: what is there goes first.
+ */
+export function signSeen(seen: GroundSign | null, day: YardSign | undefined, dt: number): GroundSign | null {
+  const step = dt / SIGN_SECONDS;
+  if (seen && (seen.id !== day?.sign.id || seen.sector !== day.sector)) {
+    return seen.presence > step ? { ...seen, presence: seen.presence - step } : null;
+  }
+  return day ? { id: day.sign.id, sector: day.sector, presence: Math.min(1, (seen?.presence ?? 0) + step) } : null;
+}
+
+/** What the day has left on the grass of an approach, flat on the ground: whatever stands before it hides it. */
+export function groundSign(c: Pen, view: View, { id, sector, presence }: GroundSign): void {
+  const art = sprite('yard_signs');
+  if (!art || presence <= 0) return;
+  // Each is painted with the house beyond it, then with the house before it. On the barn's side and the orchard's, the
+  // ground runs the other way across the screen: they are the mirror of the gate's and the back garden's.
+  const beyond = (sector === 'portail' || sector === 'grange') === (view.rot === 0);
+  const w = art.w / PAINTED.length, h = art.h / 2, scale = view.zoom / DENSITY;
+  const at = project(view, SIGN_AT[sector].x, SIGN_AT[sector].y);
   c.save();
-  c.translate(at.x, at.y + 7 * view.zoom);
-  c.scale(view.zoom, view.zoom);
-  if (sign.id === 'birds' && age >= 0 && age < 3) {
-    // One flock lifts as the branches break. Only the feathers stay behind.
-    c.fillStyle = '#271b17';
-    for (let i = 0; i < 9; i++) {
-      const t = age - i * .09;
-      if (t <= 0) continue;
-      const x = t * (70 + i * 7) - i * 9, y = -t * (108 + (i % 3) * 22);
-      const wing = Math.sin(t * 16 + i) * 6;
-      c.beginPath(); c.moveTo(x - 9, y + wing); c.quadraticCurveTo(x, y - 5, x + 9, y + wing);
-      c.lineTo(x, y + 2); c.fill();
-    }
-  }
-  if (sign.id === 'moon') {
-    const gleam = c.createRadialGradient(0, 0, 4, 0, 0, 65);
-    gleam.addColorStop(0, '#adc7e780'); gleam.addColorStop(1, '#8799b500');
-    oval(c, '#91adda1f', 0, 0, 55, 24);
-    c.fillStyle = gleam; c.fillRect(-65, -65, 130, 130);
-  }
-  c.scale(1, .53);
-  c.rotate((view.rot ? Math.PI : 0) + (sign.sector === 'grange' || sign.sector === 'verger' ? .78 : -.78));
-  c.fillStyle = '#362213a8';
-  switch (sign.id) {
-    case 'tyres':
-      for (const y of [-20, -14, 14, 20]) {
-        c.fillStyle = '#2c1a124f'; c.fillRect(-50, y, 100, 5);
-        for (let x = -50; x < 50; x += 7) {
-          c.fillStyle = '#361e17a1'; c.fillRect(x, y, 3, 4);
-          c.fillStyle = '#e2a8618a'; c.fillRect(x, y + 4, 4, 1);
-        }
-      }
-      break;
-    case 'bridge':
-      c.fillStyle = '#372116'; c.fillRect(-32, -4, 64, 5);
-      c.fillStyle = '#d7a260'; c.fillRect(-32, -4, 62, 2);
-      c.beginPath(); c.moveTo(-26, -5); c.lineTo(-7, -5); c.lineTo(19, -42); c.closePath();
-      c.fillStyle = '#c04520'; c.fill(); c.strokeStyle = '#52220e'; c.stroke();
-      c.fillStyle = '#ffd891'; c.fillRect(-17, -16, 11, 3);
-      break;
-    case 'mower':
-      c.fillStyle = '#4d371a95'; c.fillRect(-46, -15, 92, 30);
-      for (let i = 0; i < 38; i++) {
-        oval(c, i % 2 ? '#a99945' : '#e5c769', 40 * Math.sin(i * 5), (i % 2 ? -1 : 1) * (12 + i % 11), 5, 1, i);
-      }
-      break;
-    case 'birds':
-      for (let i = 0; i < 7; i++) {
-        const x = Math.sin(i * 4) * 33, y = Math.cos(i * 3) * 18;
-        oval(c, '#412d20', x, y, 11, 3.8, i);
-        oval(c, '#e8cea2', x, y - 2, 10, 2.7, i);
-      }
-      break;
-    default:
-      for (let i = 0; i < (sign.id === 'crowd' ? 23 : 5); i++) {
-        const x = (i % 5) * 17 - 34 + Math.sin(i) * 6, y = (i % 2 ? 6 : -6) + Math.floor(i / 5) * 11 - (sign.id === 'crowd' ? 20 : 0);
-        oval(c, '#ceaa69a6', x, y + 2, 7, 4, .11);
-        oval(c, '#2f1e15bb', x, y, 7, 4, .11);
-        if (sign.id === 'moon') for (let j = -1; j <= 1; j++) oval(c, '#281c18', x - 8, y + 3 * j, 2, 1.4);
-      }
-  }
+  c.globalAlpha *= presence;
+  c.translate(at.x, at.y);
+  c.scale(sector === 'grange' || sector === 'verger' ? -scale : scale, scale);
+  c.drawImage(art.img, PAINTED.indexOf(id) * w, beyond ? 0 : h, w, h, -w / 2, -h / 2, w, h);
   c.restore();
+}
+
+/** Birds in the flock, pictures to a beat of their wings, and seconds until the last of them is out of sight. */
+const FLOCK = 9, BEATS = 10, FLIGHT = 5.6;
+/** Where the body is on each picture of the bird, whatever the wings do. */
+const BREAST = { x: .55, y: .6 };
+
+/** One flock leaves the hedge as its branches break, and goes over the house. Only the feathers stay behind. */
+export function liftingFlock(c: Pen, view: View, { id, sector, presence, since = Infinity }: GroundSign, time: number): void {
+  const age = time - since;
+  const art = id === 'birds' && age > 0 && age < FLIGHT ? sprite('yard_flock') : null;
+  if (!art) return;
+  const { x, y, inward } = SIGN_AT[sector];
+  const w = art.w / BEATS, scale = view.zoom / DENSITY;
+  // They are painted facing left.
+  const facing = (inward.x - inward.y) * (view.rot ? -1 : 1) < 0 ? 1 : -1;
+  for (let i = 0; i < FLOCK; i++) {
+    const own = hash2(i, 3, 907), t = age - i * .06 - own * .06;
+    if (t <= 0) continue;
+    // From a standing start: the wings bite before the bird goes anywhere.
+    const away = (t - .5 * (1 - Math.exp(-t / .5))) * (3.1 + .7 * own);
+    // Spread so that no two are taken for one, on any approach and from either side of the house.
+    const across = ((i * .3 + .1) % 1 - .5) * (4.2 + .5 * t);
+    const out = away - .9 + .4 * ((FLOCK - 1) / 2 - i);
+    const ground = project(view, x + inward.x * out - inward.y * across, y + inward.y * out + inward.x * across);
+    const beat = t * (5.4 - .9 * smoothstep(0, 2.4, t)) + own;
+    const height = 14 + 26 * own + (t - .3 * (1 - Math.exp(-t / .3))) * (112 + 24 * hash2(i, 8, 907)) - 2.2 * Math.cos(beat * 2 * Math.PI);
+    c.save();
+    c.globalAlpha *= presence * smoothstep(0, .16, t) * (1 - smoothstep(FLIGHT - 1.5, FLIGHT - .1, age));
+    c.translate(ground.x, ground.y - height * view.zoom);
+    c.scale(facing * scale, scale);
+    c.rotate(.16 * smoothstep(0, .5, t));
+    c.drawImage(art.img, Math.floor(beat * BEATS) % BEATS * w, 0, w, art.h, -w * BREAST.x, -art.h * BREAST.y, w, art.h);
+    c.restore();
+  }
 }

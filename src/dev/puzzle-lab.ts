@@ -109,7 +109,9 @@ function roundInfo(run: BeforeDark): string {
 
 function open(spot: Spot, deal = round?.seed ?? fresh(), withHint = false): void {
   if (!ready || round && (!round.left || round.earned(spot.key) || spot.id !== round.place)) return;
-  panel?.close();
+  // One board takes the place of another: the room stays in the shade, and the new sheet is laid on it.
+  const turned = !!panel;
+  panel?.close(true);
   const s = S();
   const { id, index } = spot;
   const def = LOCATIONS[id];
@@ -177,6 +179,7 @@ function open(spot: Spot, deal = round?.seed ?? fresh(), withHint = false): void
     },
   );
   panel = current;
+  current.root.classList.toggle('turned', turned);
   ui.append(current.root);
   render();
   current.focus(withHint);

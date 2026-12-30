@@ -1,12 +1,14 @@
 import { wagonPlan } from '../core/driveway';
 import { clockLabel } from '../core/game';
 import { healthAt, repairEstimate, repairPlan, repairStep, type RepairKey, type RepairSite } from '../core/repairs';
-import { RESOURCE_IDS, SECTOR_IDS, type GameState } from '../core/types';
+import { RESOURCE_IDS, SECTOR_IDS, type Cost, type GameState } from '../core/types';
 import { missingFor } from '../core/yard';
 import { yardForecast } from '../core/yard-forecast';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
+import { closeOnAnswer, closeSoftly, type Under } from '../engine/shade';
+import { PhotoCamera } from '../render/photo-camera';
 import { paintRepair } from '../render/repairs';
 import { costLine, resourceChip } from './common';
 import { drivewayNote } from './driveway';
@@ -19,10 +21,13 @@ export function repairName(site: RepairSite) {
   return site.type ? s.device[site.type].name + ' · ' + sector : fmt(s.day.door, { sector });
 }
 
+const timesCost = (cost: Cost, times: number): Cost =>
+  Object.fromEntries(Object.entries(cost).map(([resource, n]) => [resource, n * times]));
+
 /** Only an accepted list of actions leaves this screen. The morning report can
  * use tomorrow's actual opening stock without advancing the campaign on cancel. */
 export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean, initial: RepairKey | undefined,
-  leave: (steps?: RepairKey[]) => void) {
+  scene: Under<readonly RepairKey[]>) {
   const title = L('Tour des dégâts', 'Damage survey');
   const root = el('dialog', { class: 'repairs' });
   root.setAttribute('aria-label', title);
@@ -60,8 +65,8 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     refresh();
   } });
   const photo = el('div', { class: 'repair-photo' }, [canvas, caption, add]);
-  const paint = () => { if (root.open) paintRepair(canvas, preview, selected.key); };
-  const observer = new ResizeObserver(paint);
+  const camera = new PhotoCamera(canvas, seen => { if (root.open) paintRepair(canvas, preview, selected.key, seen); });
+  const observer = new ResizeObserver(() => camera.show());
   const rows = sites.map(site => {
     const name = repairName(site);
     const hp = el('span');
@@ -69,14 +74,13 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     const more = el('button', { class: 'repair-more', text: '+', onClick: () => change(site, 1) });
     less.setAttribute('aria-label', L('Retirer une réparation · ', 'Remove one repair · ') + name);
     more.setAttribute('aria-label', L('Ajouter une réparation · ', 'Add one repair · ') + name);
-    const meter = el('i');
+    const meter = el('i'), bill = el('small');
     const view = el('button', { class: 'repair-site', onClick: () => select(site) }, [
-      el('b', { text: name }), hp, el('span', { class: 'repair-track' }, [meter]),
-      el('small', {}, [costLine(site.cost), durationLabel(site.hours)]),
+      el('b', { text: name }), hp, el('span', { class: 'repair-track' }, [meter]), bill,
     ]);
     const row = el('div', { class: 'repair-row', data: { site: String(site.key) } }, [less, view, more]);
     list.append(row);
-    return { row, site, less, more, view, hp, meter };
+    return { row, site, less, more, view, hp, meter, bill };
   });
   const count = el('span');
   list.append(el('div', { class: 'repair-rest' }, [remaining, fill, reset]));
@@ -87,12 +91,17 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
   );
   function dispose() {
     observer.disconnect();
+    camera.stop();
     root.close();
     root.remove();
   }
-  function close(result?: RepairKey[]) {
-    dispose();
-    leave(result);
+  function close(result?: readonly RepairKey[]) {
+    const gone = () => {
+      dispose();
+      scene.gone();
+    };
+    if (result) closeOnAnswer(root, () => scene.decided(result), gone);
+    else closeSoftly(root, gone);
   }
   function select(site: RepairSite) {
     if (site !== selected) audio.play('camera');
@@ -123,7 +132,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
   }
   function refresh() {
     let full = 0;
-    for (const { site, view, row, less, more, hp, meter } of rows) {
+    for (const { site, view, row, less, more, hp, meter, bill } of rows) {
       const now = healthAt(preview.yard, site.key);
       const done = now >= site.max;
       if (done) full++;
@@ -135,6 +144,9 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
       hp.textContent = (now > site.hp ? healthLabel(site.hp) + ' → ' : '') + healthLabel(now) + ' / ' + site.max;
       meter.style.setProperty('--before', 100 * site.hp / site.max + '%');
       meter.style.setProperty('--after', 100 * now / site.max + '%');
+      // What is planned for it, or what one go at it would take.
+      const times = Math.max(1, steps.filter(step => step === site.key).length);
+      bill.replaceChildren(costLine(timesCost(site.cost, times)), durationLabel(site.hours * times));
     }
     const rest = repairEstimate(preview.yard);
     const missing = missingFor(preview.inventory, rest.cost);
@@ -199,7 +211,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     accept.textContent = dawn
       ? fmt(L('Commencer le jour {n} et réparer', 'Start day {n} and repair'), { n: start.day })
       : L('Valider les réparations', 'Confirm repairs');
-    paint();
+    camera.show();
   }
   function reveal() {
     const current = rows[sites.indexOf(selected)]!;

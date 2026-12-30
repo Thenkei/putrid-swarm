@@ -1,4 +1,5 @@
 import gateUrl from '../assets/baker-gate.webp';
+import groundUrl from '../assets/baker-bundle-ground.webp';
 import thresholdUrl from '../assets/baker-threshold.webp';
 import reachUrl from '../assets/baker-reach.webp';
 import bowlUrl from '../assets/baker-bowl.webp';
@@ -21,11 +22,20 @@ function painting(src: string) {
 }
 
 const WIDTH = 720, HEIGHT = 405;
+/** The scene fills the screen, and its paintings are finer than the measures it is laid out in. */
+const DENSITY = 2;
 const CONTACT = .74, RELEASE = 1.49;
+/** Where the lane lends the bundle its ground (tools/baker-bundle-ground.py): what lies under it, then what lies over its foot. */
+const GROUND = { x: 120, y: 220, w: 360, h: 155 } as const;
 const eased = (t: number) => {
   const x = Math.max(0, Math.min(1, t));
   return x * x * (3 - 2 * x);
 };
+
+function drawGround(ctx: CanvasRenderingContext2D, ground: HTMLImageElement, over: boolean) {
+  const { naturalWidth: w, naturalHeight: h } = ground;
+  ctx.drawImage(ground, 0, over ? h / 2 : 0, w, h / 2, GROUND.x, GROUND.y, GROUND.w, GROUND.h);
+}
 
 /** Wind bends the free end of the flour sack around the knot. The wrapped part and the logs hold. */
 function drawBundle(ctx: CanvasRenderingContext2D, bundle: HTMLImageElement, age: number, still: boolean) {
@@ -155,7 +165,7 @@ export function bakerMorning(state: GameState) {
     'The knot is still tight. On the strip of flour sack, a wheat ear and the bakery stamp.')
     : line('Il pousse le bol vide jusqu’au seuil et retire sa main.', 'He pushes the empty bowl over to the sill and draws his hand back.');
   const canvas = el('canvas');
-  canvas.width = WIDTH; canvas.height = HEIGHT;
+  canvas.width = WIDTH * DENSITY; canvas.height = HEIGHT * DENSITY;
   canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', description);
   /** Whether he is standing in front of it: the picture only moves while it is looked at. */
   let looking = false;
@@ -179,35 +189,31 @@ export function bakerMorning(state: GameState) {
   const thing = lyingThing(label, open);
   const background = painting(freed ? gateUrl : thresholdUrl);
   const bundle = freed ? bakerKindling() : null;
+  const ground = freed ? painting(groundUrl) : null;
   const hand = freed ? null : painting(reachUrl);
   const bowl = freed ? null : painting(bowlUrl);
   if (!freed) void audio.prepareSample('baker_bowl_slide');
   if (key || (freed && signal)) void audio.prepareSample('shop_keys');
   const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
   const ctx = canvas.getContext('2d');
+  ctx?.scale(DENSITY, DENSITY);
   let age = 0, finished = false;
   function update(dt: number) {
     if (!looking || document.hidden || !ctx || finished || !loaded(background)) return;
-    if ((bundle && !loaded(bundle)) || (hand && !loaded(hand)) || (bowl && !loaded(bowl))) return;
+    if ([bundle, ground, hand, bowl].some(img => img && !loaded(img))) return;
     const before = age;
     age += dt;
     const still = calmMotion();
-    if (bundle) {
+    if (bundle && ground) {
       ctx.save();
-      // Move the gate, its shadow and the bundle as one shot so it stays planted.
+      // Move the gate, its ground and the bundle as one shot so it stays planted.
       const zoom = 1 + (still ? 0 : .065 * eased(age / .86));
       ctx.translate(295 * (1 - zoom), 270 * (1 - zoom));
       ctx.scale(zoom, zoom);
       ctx.drawImage(background, 0, 0, WIDTH, HEIGHT);
-      ctx.save();
-      ctx.translate(257, 299);
-      ctx.scale(1, .32);
-      const shadow = ctx.createRadialGradient(0, 0, 2, 0, 0, 129);
-      shadow.addColorStop(0, '#21170fce'); shadow.addColorStop(1, '#21170f00');
-      ctx.fillStyle = shadow;
-      ctx.fillRect(-129, -129, 258, 258);
-      ctx.restore();
+      drawGround(ctx, ground, false);
       drawBundle(ctx, bundle, age, still);
+      drawGround(ctx, ground, true);
       if (signal) drawNotches(ctx, age, still);
       ctx.restore();
       if ((signal || key) && before < .8 && age >= .8) audio.play('shop_keys', .72);

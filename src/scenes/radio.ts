@@ -8,7 +8,7 @@ import { chapterLook, chapterReport } from './chapter-look';
 // except `settle`, once, at the very end.
 
 import { PauseMenu } from './pause';
-import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
+import { bindPromptButton, promptLayer, replaceAnswers, replacePrompts } from './prompt-pointer';
 import { calmMotion } from '../render/lighting';
 import HANDS from '../render/fp-hands.json';
 import './orchard.css';
@@ -60,7 +60,7 @@ import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { endingsTally, rememberEnding as remember } from '../engine/progress';
 import { hush, say, sayAny, type VoiceId } from '../engine/voice';
 import { Atmosphere, drawArm } from './atmosphere';
-import { describeCost } from './common';
+import { cardLaid, describeCost } from './common';
 import { goDay, goTitle } from './flow';
 
 // ───────────────────────────── Framing ─────────────────────────────
@@ -304,6 +304,8 @@ export class RadioScene implements Scene {
   private nextLost = 0;
   private readonly said = new Set<string>();
   private ending: Ending | null = null;
+  /** How much of its shade lies over the last picture: none while the report is put down to look at it. */
+  private shade: () => number = () => 1;
   private shown: Shown | null = null;
   private previous: Shown | null = null;
 
@@ -604,7 +606,7 @@ export class RadioScene implements Scene {
         el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : fmt(s.radio.next, { n: state.day + 1 }), onClick: () => this.settle() }),
       ]),
     ]);
-    chapterReport(card, line('Revoir le poste', 'Look at the set'));
+    this.shade = chapterReport(card, line('Revoir le poste', 'Look at the set'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
     record.tabIndex = -1;
     record.focus({ preventScroll: true });
@@ -875,7 +877,7 @@ export class RadioScene implements Scene {
       const controls: HTMLElement[] = [], answers: HTMLElement[] = [];
       for (const prompt of prompts) (SPEC[prompt.id].ask ? answers : controls).push(this.buildPrompt(prompt));
       replacePrompts(this.promptsEl, controls, this.root, false);
-      replacePrompts(this.answersEl, answers, this.root, false);
+      replaceAnswers(this.answersEl, answers, this.root);
     }
     const held = this.held();
     for (const prompt of prompts) {
@@ -1373,7 +1375,7 @@ export class RadioScene implements Scene {
     }
     if (this.phase === 'intro') flat('#000', 1 - this.phaseTime / 1.4);
     if (this.phase === 'outro') flat('#000', clamp01((this.phaseTime - (OUTRO_SECONDS - 1.6)) / 1.4) * 0.6);
-    if (this.phase === 'card') flat('#0a0806', 0.5);
+    if (this.phase === 'card') flat('#0a0806', (0.6 - 0.1 * cardLaid(this.phaseTime)) * this.shade());
   }
 
   render(ctx: CanvasRenderingContext2D): void {

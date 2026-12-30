@@ -6,10 +6,10 @@
 import { nightTraces, type TraceSpot } from './night-traces';
 import { sectorRotation } from '../render/projection';
 import './end.css';
-import { drawLastMenu } from '../render/last-menu';
+import { drawLastMenu, prepareLastMenu } from '../render/last-menu';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { hush, say } from '../engine/voice';
-import { drawWindscreen } from '../render/windscreen';
+import { drawWindscreen, WINDSCREEN_ART } from '../render/windscreen';
 import { openRewind, rewindLabel } from './rewind';
 import { daybreakOf, legacyEvening, lostNight, offersDayAgain, replayState } from './day-retry';
 import { stoveReserved } from '../core/stove';
@@ -18,25 +18,28 @@ import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
 import { SHED_TIME } from '../core/shed-time';
 import { shedWhen } from './shed-clock';
-import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
+import { dawnSongOf, fallenHouseOf, finaleOf, wholeSongGiven, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
 import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
-import { fallenGardenPicture } from '../core/pictures';
+import { fallenGardenPicture, type Picture } from '../core/pictures';
 import { hasLeftArm } from '../core/orchard';
 import { allyOf, epilogueOf } from '../core/radio';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
+import { warmArt } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, line as L } from '../engine/i18n';
+import { unasked } from '../engine/unasked';
 import { calmMotion } from '../render/lighting';
-import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
+import { drawLiftEnding, LIFT_ART, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
 import { bandPhotosButton } from './band-credits';
 import { endingsTally } from '../engine/progress';
+import { closeOnAnswer, closeSoftly } from '../engine/shade';
 import { albumButton } from './ending-album';
-import { drawPlate, oneArmed } from './common';
+import { drawPlate, oneArmed, plateArt } from './common';
 import { SWARMED } from './finale';
 import { chapterEndPlate, goChapter, goDay, goFinale, goNightfall, goTitle } from './flow';
 
@@ -90,9 +93,37 @@ export class EndScene implements Scene {
 
   private readonly moonLane = new Image();
 
-  enter(): void {
-    if (this.app.state?.fate === 'outside' || this.app.state?.fate === 'werewolves') this.moonLane.src = moonPorchUrl;
+  /** The last picture is there as soon as the black lifts. */
+  prepare(): Promise<void> {
+    const state = this.app.state, fate = state?.fate ?? null;
+    switch (fate) {
+      case 'charred': return prepareLastMenu();
+      case 'outside': case 'werewolves': return this.loadMoonLane().decode().catch(() => undefined);
+      case 'horn': return warmArt(WINDSCREEN_ART);
+      case 'lift': return warmArt(LIFT_ART);
+      case null:
+        if (this.kind === 'desk' || this.kind === null) return warmArt(plateArt(this.fallenGarden()));
+        return warmArt(state && dawnSongOf(state) === 'unplayed' ? plateArt('plate_victory') : plateArt(SWARMED.plate, oneArmed(state)));
+      default: return warmArt(plateArt(chapterEndPlate(chapterOfFate(fate))));
+    }
+  }
+
+  private loadMoonLane(): HTMLImageElement {
+    if (!this.moonLane.src) this.moonLane.src = moonPorchUrl;
+    return this.moonLane;
+  }
+
+  /** The garden of the night it fell on: her lectern only once she has come, his mower only if he was stopped. */
+  private fallenGarden(): Picture {
     const state = this.app.state;
+    return fallenGardenPicture(state?.lastNight?.night ?? state?.day ?? 1, {
+      stopped: state ? neighborsStopped(state) : [], arrived: state?.lastNight?.bossArrived ?? null,
+    });
+  }
+
+  enter(): void {
+    const state = this.app.state;
+    if (state?.fate === 'outside' || state?.fate === 'werewolves') this.loadMoonLane();
     const fate = state?.fate ?? null;
     const dawn = this.kind === 'dawn';
     audio.setAmbience(dawn || fate ? 'day' : 'night');
@@ -147,14 +178,14 @@ export class EndScene implements Scene {
     // Left before its first note, the song was never played: the same action plays it, not again.
     const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
     if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
-    if (dawn && state && this.options.song?.result.full) buttons.push(bandPhotosButton(this.app, state));
+    if (dawn && state && (this.options.song?.result.full || wholeSongGiven(state))) buttons.push(bandPhotosButton(this.app, state));
     if (state && this.app.history(state).length) {
       buttons.push(primary(rewindLabel(), () => openRewind(this.app, state)));
     }
     buttons.push(
       primary(s.end.newGame, () => this.confirm(
         L('Remplacer cette partie ?', 'Replace this run?'),
-        L('Tu repartiras au jour 1. Les points de reprise de cette partie seront effacés. Tu garderas tes fins et tes records.',
+        L('Vous repartirez au jour 1. Les points de reprise de cette partie seront effacés. Vous garderez vos fins et vos records.',
           'You’ll start on day 1 and lose the checkpoints for this run. Your endings and records will stay.'),
         s.end.newGame, () => {
           this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
@@ -192,12 +223,9 @@ export class EndScene implements Scene {
         this.confirm(
           L(`Reprendre le jour ${morning.day} à ${hour} ?`, `Retry day ${morning.day} at ${hour}?`),
           target.label + ' · ' + target.detail + '. ' +
-            L('Tu retrouveras ces pas en blanc dans le jardin. La suite de cette partie sera remplacée.',
+            L('Vous retrouverez ces pas en blanc dans le jardin. La suite de cette partie sera remplacée.',
               'You’ll see these steps in white in the yard. Progress after this point will be replaced.'),
-          s.end.retryDay, () => {
-            dialog.close();
-            this.retryDay(morning, target);
-          },
+          s.end.retryDay, () => closeOnAnswer(dialog, () => this.retryDay(morning, target)),
         );
       },
     } : undefined);
@@ -218,7 +246,7 @@ export class EndScene implements Scene {
     if (this.collapse) {
       this.skip = el('button', { class: 'btn ending-skip', text: s.end.recap, onClick: () => this.showRecap() });
       this.app.ui.append(this.skip);
-    }
+    } else unasked(this.recap);
   }
 
   /** A marked step is a visual aid only. Both ways back restore the exact same checkpoint. */
@@ -236,11 +264,8 @@ export class EndScene implements Scene {
   }
 
   private confirm(title: string, text: string, label: string, proceed: () => void): void {
-    const back = el('button', { class: 'btn', text: S().title.back, onClick: () => dialog.close() });
-    const accept = el('button', { class: 'btn btn-primary', text: label, onClick: () => {
-      dialog.close();
-      proceed();
-    } });
+    const back = el('button', { class: 'btn', text: S().title.back, onClick: () => closeSoftly(dialog) });
+    const accept = el('button', { class: 'btn btn-primary', text: label, onClick: () => closeOnAnswer(dialog, proceed) });
     const dialog = el('dialog', { class: 'end-confirm' }, [
       el('h2', { text: title }), el('p', { text }), el('footer', {}, [back, accept]),
     ]);
@@ -343,6 +368,7 @@ export class EndScene implements Scene {
     this.collapse = false;
     this.recapAt = this.time;
     this.recap.hidden = false;
+    unasked(this.recap);
     if (focused) this.recap.querySelector('h1')?.focus({ preventScroll: true });
   }
 
@@ -377,9 +403,7 @@ export class EndScene implements Scene {
       return;
     }
     if (this.kind === 'desk' || this.kind === null) {
-      // The garden of the night it fell on: her lectern only once she has come, his mower only if he was stopped.
-      const garden = fallenGardenPicture(state?.lastNight?.night ?? state?.day ?? 1, { stopped: state ? neighborsStopped(state) : [], arrived: state?.lastNight?.bossArrived ?? null });
-      drawPlate(ctx, garden, { zoom: 1.02 + settle * .012, focusY: 0.45 });
+      drawPlate(ctx, this.fallenGarden(), { zoom: 1.02 + settle * .012, focusY: 0.45 });
       return;
     }
     // Left before the first note: the garden where they wait, never the picture of a concert he has not seen.
@@ -388,7 +412,7 @@ export class EndScene implements Scene {
     else {
       const last = still ? SWARM_SECONDS : this.options.swarmTime ?? SWARM_SECONDS;
       const coast = still ? 0 : .4 * (1 - Math.exp(-this.time / .4));
-      drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(last + coast), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+      drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(last + coast), focusY: 0.5, oneArmed: oneArmed(state) });
     }
     ctx.globalAlpha = SWARMED.veil;
     ctx.fillStyle = '#0a0604';

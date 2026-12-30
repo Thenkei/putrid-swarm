@@ -289,7 +289,8 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     },
     tick(dt: number) {
       elapsed += dt;
-      toggle.tick(dt);
+      const guide = still ? 1 : .5 - .5 * Math.cos(elapsed * 2 * Math.PI / 1.3);
+      toggle.tick(dt, guide);
       let dirty = witness.tick(dt);
       if (on >= 0) {
         // The call waits for the set to be on: the queue is only let through once the carrier is caught.
@@ -313,7 +314,7 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
       } else {
         lines.tick();
         if (!still) {
-          receiver.style.setProperty('--relay-guide', String(.5 - .5 * Math.cos(elapsed * 2 * Math.PI / 1.3)));
+          receiver.style.setProperty('--relay-guide', String(guide));
           if (options.explain && !locked()) dirty = true;
         }
       }

@@ -29,10 +29,10 @@ export interface FieldOptions {
 }
 
 /**
- * Dijkstra from `target` outward. `field[i]` is the walking distance from cell i to the target,
- * or Infinity when unreachable. Diagonal steps never cut the corner of a blocked cell.
+ * Dijkstra from `target` outward. `field[i]` is the walking distance from cell i to the target, or to the nearest of
+ * several, or Infinity when unreachable. Diagonal steps never cut the corner of a blocked cell.
  */
-export function computeField(target: Cell, options: FieldOptions = {}): Field {
+export function computeField(target: Cell | readonly Cell[], options: FieldOptions = {}): Field {
   const field = new Float32Array(GRID_W * GRID_H).fill(Infinity);
   const blocked = options.blocked;
   const costly = options.costly;
@@ -40,9 +40,12 @@ export function computeField(target: Cell, options: FieldOptions = {}): Field {
   const solid = (x: number, y: number): boolean => isStaticBlocked(x, y) || (blocked?.has(idx(x, y)) ?? false);
 
   // The grid is 22x22: a simple array-backed frontier is faster than a heap here.
-  const open: number[] = [idx(target.x, target.y)];
-  field[idx(target.x, target.y)] = 0;
+  const open: number[] = ('length' in target ? target : [target]).map(cell => idx(cell.x, cell.y));
   const queued = new Uint8Array(GRID_W * GRID_H);
+  for (const start of open) {
+    field[start] = 0;
+    queued[start] = 1;
+  }
 
   while (open.length > 0) {
     let best = 0;

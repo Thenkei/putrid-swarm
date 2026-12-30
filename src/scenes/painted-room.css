@@ -1,7 +1,10 @@
 .room-mat { position:absolute; inset:0; display:grid; place-items:center; container-type:size; background:#161510; }
-.room-board { width:min(100cqw,calc(100cqh * var(--ratio))); aspect-ratio:var(--ratio); position:relative; overflow:hidden; }
+.room-board { --board-wide:min(100cqw,calc(100cqh * var(--ratio))); width:var(--board-wide); aspect-ratio:var(--ratio); position:relative; overflow:hidden; }
 .room-painting,.room-painting img { width:100%; height:100%; }
 .room-painting img { display:block; }
+/* What was on screen before a gesture: under the painting that comes, or over the picture that takes its place (`showRoom`, `giveWay`). */
+.room-before { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.room-before + img { position:relative; }
 /*
  * A thing of the room. Nothing is laid on the picture to mark it: the thing has its outline, as it is painted
  * (`shape` in painted-room.ts), drawn under the points. It shows next to nothing while the hand is away, a little as
@@ -13,7 +16,9 @@
 .room-shapes { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .room-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1px; stroke-linejoin:round; vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 2px #ffdc9c66); }
 @media (pointer:coarse) { .room-shape { --rest:.3; } }
+[data-keys-lead] .room-shape { --heat:0 !important; }
 .room-shape.is-on { --lit:1; }
+.room-shape.is-gone:not(.is-focus) { visibility:hidden; }
 .room-shape.is-focus { stroke:#f2a531; stroke-opacity:.9; stroke-width:1.5px; }
 @media (prefers-reduced-motion:no-preference) { .room-shape { transition:stroke-opacity .25s ease-out; } }
 .is-close .room-shapes { visibility:hidden; }
@@ -36,8 +41,9 @@
 }
 /* A gesture with what it would come to written under its button. */
 .room-act { display:grid; gap:3px; justify-items:stretch; max-width:min(100%,300px); }
-.room-act small { color:#d9c391; font-size:clamp(13px,2vw,15px); line-height:1.25; }
-@media(prefers-reduced-motion:no-preference) { .room-painting { transition:transform .22s ease-out; } }
+.room-act small { color:#d9c391; font-size:clamp(13px,2 * var(--vw),15px); line-height:1.25; }
+/* From one thing straight to another the middle of the enlargement goes along, or the painting would jump there. */
+@media(prefers-reduced-motion:no-preference) { .room-painting { transition:transform .22s ease-out, transform-origin .22s ease-out, translate .22s ease-out; } }
 
 /* Something drawn over the whole painting in its own coordinates: the film stuck in the recorder of the television corner. */
 .room-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -52,7 +58,7 @@
 @keyframes window-stir { to { transform:translateX(10%); opacity:.32; } }
 
 /* The hour, in the heading of a room whose work is paid in daylight. */
-.room-clock { margin-left:auto; color:#d9c391; font-size:clamp(14px,2.2vw,17px); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.room-clock { margin-left:auto; color:#d9c391; font-size:clamp(14px,2.2 * var(--vw),17px); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .room-clock[hidden] { display:none; }
 .room-clock-spent { color:#f2c261; }
 

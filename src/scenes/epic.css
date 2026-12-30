@@ -4,12 +4,12 @@
   #stage:has(.epic-night:not(.lived)) { position:fixed; inset:0; width:100%; height:100%; transform:none !important; }
   #stage #ui .epic-night:not(.lived) { overflow:auto; align-content:center; grid-template-rows:auto minmax(145px,1fr) auto auto; gap:8px;
     padding:max(9px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
-  #ui .epic-night:not(.lived) h2 { padding-right:52px; font-size:clamp(21px,4vw,30px); line-height:1.05; }
+  #ui .epic-night:not(.lived) h2 { padding-right:52px; font-size:clamp(21px,4 * var(--vw),30px); line-height:1.05; }
   #ui .epic-night:not(.lived) p { min-height:0; font-size:16px; line-height:1.24; }
   #ui .epic-actions { gap:5px; }
   #ui .epic-night:not(.lived) .btn { min-height:44px; padding:5px 9px; font-size:15px; }
   #ui .epic-pause { right:max(12px,env(safe-area-inset-right)); top:4px; min-width:44px; }
-  #stage:has(.epic-night) #subtitle { bottom:auto; top:44px; width:max-content; max-width:88%; font-size:15px; }
+  #stage:has(.epic-night:where(:not(.put-away, [inert]))) #subtitle { bottom:auto; top:44px; width:max-content; max-width:88%; font-size:15px; }
   #ui .moon-feed-id, #ui .moon-evidence, #ui .moon-caption { font-size:13px; padding:3px 6px; }
   #ui .moon-caption { bottom:3px; left:4px; max-width:96%; }
 }
@@ -20,30 +20,33 @@
   #ui .epic-field:has(.last-watch-scope) .last-watch-scope { inset:2%; padding:8px; }
   #ui .last-watch-screen canvas { height:95px; }
 }
-#ui .epic-night:not(.lived) { position:absolute; inset:0; z-index:15; pointer-events:auto; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; gap:12px; padding:32px 76px; background:#13130ffb; color:#e2d7bf; }
+#ui .epic-night:not(.lived) { position:absolute; inset:0; z-index:15; pointer-events:auto; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; gap:12px; padding:32px 76px; background:#13130f; color:#e2d7bf; }
+@media (prefers-reduced-motion:no-preference) {
+  #ui .epic-night:not(.lived) { animation:window-opens .2s ease-out; }
+  #ui .epic-night.put-away { animation:window-goes .15s ease-in forwards; }
+}
 .epic-night:not(.lived) h2 { font-size:34px; margin:0; letter-spacing:.03em; }
-.epic-night:not(.lived) p { font-size:19px; margin:0; min-height:46px; }
+.epic-night:not(.lived) p { font-size:19px; margin:0; min-height:46px; text-wrap:pretty; }
 .epic-field { position:relative; overflow:hidden; background-size:cover; background-position:center; border:1px solid #736547; box-shadow:inset 0 0 54px #0009; }
 .epic-actions { display:flex; flex-wrap:wrap; gap:9px; }
-.btn.porch-call { position:absolute; z-index:2; bottom:176px; left:370px; font-size:17px; min-height:42px; }
+/* The foot of the feed is laid in lanes: at the very bottom the strip that says who is in the house (.desk-intruders), above it
+   what he has at hand that night, and above that his words and the desk's notes (--gear-top, night-desk.css). */
+.btn.porch-call { position:absolute; z-index:2; bottom:204px; left:370px; font-size:17px; min-height:42px; }
 .btn.porch-call:disabled { opacity:.76; }
 .night-frozen .porch-call { visibility:hidden; }
 @media (pointer:coarse) and (orientation:portrait) {
   #stage:has(.porch-call) { overflow:visible; }
   .btn.porch-call { bottom:calc(100% + 65px / var(--stage-scale,1)); left:10px; transform-origin:bottom left; transform:scale(calc(1 / var(--stage-scale,1))); min-height:44px; }
 }
-.btn.epic-launch { position:absolute; right:396px; bottom:176px; z-index:2; flex-direction:column; align-items:flex-start; gap:0; text-align:left; }
+.btn.epic-launch { position:absolute; right:396px; bottom:204px; z-index:2; flex-direction:column; align-items:flex-start; gap:0; text-align:left; }
 /* The whistle takes the moped's place on the desk, or sits above it when both are there. */
-.btn.epic-launch:not(.epic-whistle) ~ .btn.epic-whistle { bottom:236px; }
+.btn.epic-launch:not(.epic-whistle) ~ .btn.epic-whistle { bottom:264px; }
 .btn.moped-illustrated { padding-left:68px; }
 .moped-illustrated::before { content:''; position:absolute; left:6px; top:0; bottom:0; width:55px; background:var(--moped-art) center / contain no-repeat; }
 .epic-launch small { display:block; margin-top:2px; font-size:14px; line-height:1.1; text-transform:none; letter-spacing:.02em; }
 .btn.epic-launch[data-stage=letter] { background:#521f14; color:#ffe2b7; border-color:#ffa276; }
 .btn.epic-launch[data-stage=crowd] { background:#eac37c; color:#251d13; border-color:#ffdda0; }
 .btn.epic-launch:disabled { opacity:1; color:#e3d4b5; background:#26221cec; border-color:#726348; }
-.bolts-after { position:relative; height:120px; }
-.bolts-after .kitchen-door-detail { gap:4px; padding:8px 16%; }
-.bolts-after .kitchen-bolt { height:35px; }
 .epic-field canvas { width:100%; height:100%; object-fit:cover; }
 .last-watch-scope { position:absolute; inset:6% 12%; display:grid; align-content:center; gap:12px; padding:18px 26px; border:4px ridge #696554; background:#302f28f5; color:#f5dfba; }
 .last-watch-scope canvas { width:100%; height:160px; object-fit:fill; }
@@ -62,32 +65,16 @@
 .last-watch-state[data-locked=true]::before { background:#b5e0bd; box-shadow:0 0 9px #92c8a1; }
 @media (prefers-reduced-motion: reduce) { .last-watch-screen::after { animation:none; } }
 
-.kitchen-door-detail { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; gap:30px; align-content:center; padding:6% 16%; background:
-  linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen.webp') right 68% / 210% auto; }
 .epic-field canvas.kitchen-door-watch, .epic-night .room-painting canvas.kitchen-door-watch { position:absolute; top:0; width:17.5%; height:84.074%; object-fit:fill; pointer-events:none; }
-.kitchen-bolt { position:relative; width:100%; max-width:465px; height:70px; margin:auto; border-radius:7px; border:4px ridge #80755d; background:linear-gradient(160deg,#585245,#272a24 60%,#524a39); box-shadow:1px 4px 7px #100d09; }
-.kitchen-bolt::before,.kitchen-bolt::after { position:absolute; content:""; width:9px; height:9px; border-radius:50%; top:8px; left:8px; background:linear-gradient(128deg,#a89976 40%,#37372e 44% 57%,#81765b 60%); }
-.kitchen-bolt::after { top:auto; left:auto; right:8px; bottom:8px; }
-.bolt-rail { position:absolute; left:9%; right:20%; top:26%; height:44%; background:#171a16; border:2px groove #77735b; }
-.bolt-shaft { position:absolute; top:33%; left:10%; width:54%; height:30%; border-radius:6px; background:linear-gradient(#5b5d4f,#999780 18%,#c1bba0 31%,#817c66 49%,#41483c 86%); transform:translateX(calc(var(--slide,0%) * .42 - var(--rail-play,0px))); box-shadow:0 3px 2px #131510aa; }
-.bolt-shaft::after { content:""; position:absolute; top:-14px; left:28%; width:18px; height:31px; border-radius:40%; background:linear-gradient(90deg,#5c5b48,#b3a886,#6c674f); box-shadow:0 2px 3px #191913; }
-.bolt-catch { position:absolute; left:73%; width:17%; top:16%; height:65%; border-radius:4px; border:3px ridge #756e57; background:linear-gradient(100deg,#474a3d,#716f59,#45483d); }
-.kitchen-bolt[data-active=true] { outline:2px solid #d4c393; }
-.kitchen-door-detail[data-pressure=true] .kitchen-bolt[data-active=true] { outline-style:dashed; outline-color:#c59867; }
-.kitchen-bolt[data-active=true] { --rail-play:var(--bolt-recoil,0px); }
-.kitchen-bolt { transform:translateX(calc(var(--bolt-recoil,0px) * .35)); }
-@media (prefers-reduced-motion:no-preference) {
-  .kitchen-bolt[data-seated=true] .bolt-catch { animation:bolt-seat .3s ease-out; }
-}
-@keyframes bolt-seat {
-  0% { translate:3px 0; box-shadow:inset 4px 0 #e1be8370; }
-  32% { translate:-1px 0; }
-  100% { translate:0 0; box-shadow:none; }
-}
-.epic-night progress { width:148px; height:12px; vertical-align:middle; margin-left:18px; accent-color:#e2c481; }
+/* How far home a bolt is: a line of brass filling up, not the browser's own bar. */
+.epic-night progress { appearance:none; width:148px; height:6px; margin-left:18px; vertical-align:middle; border:0; border-radius:3px; overflow:hidden; background:#43301d; box-shadow:0 0 0 1px #0a0705, 0 0 0 2px #7d5d35; }
+.epic-night progress::-webkit-progress-bar { background:#43301d; }
+.epic-night progress::-webkit-progress-value { background:linear-gradient(#f5dc9c, #c59343); }
+.epic-night progress::-moz-progress-bar { background:linear-gradient(#f5dc9c, #c59343); }
 .epic-actions button[aria-pressed=true] { box-shadow:inset 0 -3px #e1bb78; }
 .epic-field canvas.garden-feed { object-fit:contain; display:block; background:#101815; }
 .epic-night :is(button,input,canvas):focus-visible { outline:3px solid #ffe0a2; outline-offset:-3px; }
+.epic-night canvas.has-keys:focus-visible { outline:none; }
 .last-watch-legend { display:flex; align-items:center; gap:24px; font-size:15px; }
 .last-watch-legend span::before { content:""; display:inline-block; width:25px; border-top:3px dashed #9ad4c2; margin:0 7px 3px 0; }
 .last-watch-legend span+span::before { border-top:3px solid #e6aa61; }
@@ -98,8 +85,6 @@
   .last-watch-scope input { min-height:56px; }
 }
 @media (max-width:880px), (pointer:coarse) {
-  .kitchen-door-detail { padding:6px 10%; gap:8px; }
-  .kitchen-bolt { height:clamp(36px,8vh,58px); }
   .last-watch-scope label { grid-template-columns:minmax(62px,24%) 1fr 23px; gap:7px; }
   .last-watch-legend { gap:12px; }
 }
@@ -136,7 +121,7 @@
   display:grid; grid-template-columns:44px 44px 1fr max-content; gap:4px; padding:5px;
   border:1px solid #62533d; border-radius:5px; background:#17140eef;
 }
-.crossbow-actions .btn { min-width:0; min-height:44px; padding:4px 8px; font-size:clamp(14px, 2.6vw, 19px); }
+.crossbow-actions .btn { min-width:0; min-height:44px; padding:4px 8px; font-size:clamp(14px, 2.6 * var(--vw), 19px); }
 .night-desk:has(button:focus:not(.crossbow-actions .btn-primary)) .crossbow-shortcut { display:none; }
 .crossbow-shortcut { padding:2px 6px; border:1px solid currentColor; border-radius:4px; font-size:14px; }
 @media (pointer:coarse), (max-width:740px), (max-height:420px) {
@@ -186,30 +171,29 @@
 /* The notebook and the pause are a thumb high at the top of the screen. */
 .lived.epic-night .epic-pause { position:static; min-width:44px; min-height:44px; padding:4px 10px 2px; }
 .lived.epic-night .lived-top :is(.notebook-open, .lived-leave) { min-height:44px; }
-/* A page that explains before it lets him act, and the count kept under a mechanism, run to several lines: the story takes them and the picture gives them up. */
+/* A page that explains before it lets him act, and the count kept under a mechanism, run to several lines: the story takes them. */
 @media (orientation:landscape) {
-  .lived.epic-night .lived-story { height:auto; min-height:clamp(92px,23dvh,190px); max-height:58dvh; }
+  .lived.epic-night { --told:clamp(92px,23 * var(--vh),190px); }
+  .lived.epic-night .lived-story { height:auto; max-height:calc(58 * var(--vh)); }
 }
 @media (orientation:landscape) and (max-height:480px) {
-  .lived.epic-night .lived-story { min-height:clamp(74px,24dvh,112px); max-height:66dvh; }
+  .lived.epic-night .lived-story { min-height:clamp(74px,24 * var(--vh),112px); max-height:calc(66 * var(--vh)); }
 }
 /* The picture of a page that is not a painting (the yard from the porch, a mechanism, the film): the field, on a board of its own shape. */
 .epic-board > .epic-field { position:absolute; inset:0; border:0; box-shadow:none; }
 /* The keys of a mechanism or of the film follow the story. */
 .lived-story > .epic-actions { margin-top:10px; }
-/* The two bolts keep to the left of their close view: the hand that pushes them is at their right. */
-.epic-board .kitchen-door-detail { padding:6% 52% 6% 5%; }
 /* What Hugo says aloud is subtitled along the foot of the picture, just above the story. */
 #ui .lived.epic-night > #subtitle { position:relative; inset:auto; transform:none; grid-row:2; grid-column:1; align-self:end; justify-self:center; z-index:5;
-  width:fit-content; max-width:min(720px,92vw); margin:0 10px 62px; font-size:clamp(15px,3.2vh,22px); }
+  width:fit-content; max-width:min(720px,92 * var(--vw)); margin:0 10px calc(62px + var(--grown,0px)); font-size:clamp(15px,3.2 * var(--vh),22px); }
 /* On a phone held upright such a picture is not looked around in: it is aimed at, and stays where it is. The yard and
    the lock are brought nearer there, and give up their edges for it. */
 @media (orientation:portrait) {
-  .lived.epic-night .lived-picture.epic-whole { height:calc(100vw / var(--room-ratio) * var(--nearer,1)); overflow:hidden; mask-image:none; }
+  .lived.epic-night .lived-picture.epic-whole { height:calc(100 * var(--vw) / var(--room-ratio) * var(--nearer,1)); overflow:hidden; mask-image:none; }
   .lived.epic-night .epic-whole .room-mat { width:100%; }
   .lived.epic-night .epic-whole .room-board { width:calc(100cqh * var(--ratio)); justify-self:start; translate:calc((100cqw - 100%) * var(--toward,.5)) 0; }
   /* A way out with many words folds under itself and leaves the notebook and the pause their place. */
-  .lived.epic-night .lived-leave { max-width:calc(100vw - 168px); text-align:left; line-height:1.15; }
+  .lived.epic-night .lived-leave { max-width:calc(100 * var(--vw) - 168px); text-align:left; line-height:1.15; }
   #ui .lived.epic-night > #subtitle { margin-bottom:8px; }
 }
 /* What comes at him while his hands are busy is written on the picture's own corner, whatever part of it is in view. */

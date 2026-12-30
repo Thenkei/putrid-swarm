@@ -4,6 +4,7 @@ import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, line as L } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { papers, story } from './find-notes';
 import { enlargeable } from './notebook-print';
 import './kitchen-table.css';
@@ -24,7 +25,7 @@ function prints() {
 function readPapers(host: HTMLDialogElement, state: GameState, work: Work, origin: HTMLElement) {
   const title = L('Les papiers du snack', 'Papers from the snack counter');
   const words = story('menu');
-  const back = el('button', { class: 'lived-leave', text: L('Revenir à la cuisine', 'Back to the kitchen'), onClick: () => dialog.close() });
+  const back = el('button', { class: 'lived-leave', text: L('Revenir à la cuisine', 'Back to the kitchen'), onClick: () => closeSoftly(dialog) });
   const sheets = prints().map((print, index) => {
     const label = index ? L('Dessin du cuistot', 'Cook’s drawing') : L('Page de magazine', 'Magazine page');
     print.alt = index ? words.clue : words.other;

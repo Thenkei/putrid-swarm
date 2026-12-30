@@ -41,7 +41,7 @@ export class YardLoupe {
     if (!cell) {
       this.name.textContent = L('Hors de la cour', 'Outside the yard');
       this.spot.textContent = '';
-      this.cue.textContent = L('Relâche pour annuler', 'Release to cancel');
+      this.cue.textContent = L('Relâchez pour annuler', 'Release to cancel');
       return;
     }
     this.color = problem ? (ghost?.ok ? '#ffb248' : '#ff8264') : ghost ? '#c1f693' : '#ffe59e';
@@ -50,11 +50,11 @@ export class YardLoupe {
     this.name.textContent = ghost ? s.device[ghost.type].name : device
       ? s.device[device.type].name + ' · ' + healthLabel(device.hp) + ' / ' + DEVICES[device.type].maxHp
       : L('Aucune défense', 'No defense');
-    this.cue.textContent = problem ? problem + (ghost?.ok ? L(' · Sors pour annuler', ' · Slide out to cancel') : '')
-      : ghost ? L('Relâche pour poser · Sors pour annuler', 'Release to build · Slide out to cancel')
-      : !device ? L('Glisse vers une défense', 'Slide to a defense')
-      : removing ? L('Relâche pour vérifier le démontage', 'Release to review removal')
-      : L('Relâche pour examiner', 'Release to inspect');
+    this.cue.textContent = problem ? problem + (ghost?.ok ? L(' · Sortez pour annuler', ' · Slide out to cancel') : '')
+      : ghost ? L('Relâchez pour poser · Sortez pour annuler', 'Release to build · Slide out to cancel')
+      : !device ? L('Glissez vers une défense', 'Slide to a defense')
+      : removing ? L('Relâchez pour vérifier le démontage', 'Release to review removal')
+      : L('Relâchez pour examiner', 'Release to inspect');
 
     const w = this.canvas.width, h = this.canvas.height;
     const focus = { x: cell.x + .5, y: cell.y + .5 };

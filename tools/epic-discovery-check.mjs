@@ -124,7 +124,7 @@ async function refuge(day, phone) {
     assert.match(await plain.locator('.refuge-room').innerText(), /elle crache une flamme.*cuistot du snack/s);
     assert.equal(await plain.locator('.refuge-room .btn-primary').count(), 0);
     // Nothing here is a gesture yet: Hugo says so himself, and points at what is left to look at.
-    assert.equal(await plain.locator('.refuge-room .find-said').innerText(), 'Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?');
+    assert.equal(await plain.locator('.refuge-room .find-said').innerText(), 'Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table\u00a0?');
     await plain.getByText('Vue d’ensemble').click();
     await plain.getByRole('button', { name: 'Examiner la table' }).press('Enter');
     assert.match(await plain.locator('.refuge-room').innerText(), /cornet du snack.*suite page 14/s);
@@ -201,7 +201,8 @@ async function refuge(day, phone) {
     assert.match(await d.locator('[role=status]').innerText(), /Il te faut un tube en fer\./);
     await d.getByText('Vue d’ensemble').click();
     await gesture('Regarder l’évier', 'Dévisser le col de cygne · 45 min', 'stoveWrong.tap', .75, false);
-    await gesture('Regarder la fenêtre', 'Décrocher la tringle · 15 min', 'stoveRod', .25, false);
+    // The rod is no longer over the window it was taken from.
+    await gesture('Regarder la fenêtre', 'Décrocher la tringle · 15 min', 'stoveRod', .25);
     // The rod found, the other tubes are no longer offered.
     assert.equal(await apart(), 2);
     await gesture('Soulever le couvercle', 'Monter un brûleur au bout de la tringle · 30 min', 'stoveLance', .5);

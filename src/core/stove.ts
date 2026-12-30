@@ -83,10 +83,11 @@ export const strayHours = (state: GameState): number =>
   WRONG_TURNS.reduce((hours, turn) => hours + (strayed(state, turn) ? WRONG[turn].hours : 0), 0);
 
 /** How far the kitchen has been taken apart, which is also the picture it shows. */
-export type KitchenStage = 'untouched' | 'pulled' | 'bottle' | 'lance' | 'gone';
+export type KitchenStage = 'untouched' | 'pulled' | 'bottle' | 'rod' | 'lance' | 'gone';
 export function kitchenStage(state: GameState): KitchenStage {
   if (stoveReserved(state)) return 'gone';
   if (rigDone(state, 'burner')) return 'lance';
+  if (rigDone(state, 'rod')) return 'rod';
   if (rigDone(state, 'bottle')) return 'bottle';
   return rigDone(state, 'pull') ? 'pulled' : 'untouched';
 }

@@ -22,6 +22,8 @@ export interface SearchDesk {
   hint(rule: string, stakes: string | HTMLElement, onToggle?: (shown: boolean) => void): void;
   retireHint(): void;
   status(text: string, fumbling: boolean): void;
+  /** Lays the next step of the work on the sheet: it grows or shrinks to it instead of jumping. */
+  turn(lay: () => void): void;
   progress(move: SearchMove): void;
   /** Loses daylight; answers with the minutes the day really had left to lose. */
   fumble(minutes: number): number;
@@ -32,6 +34,18 @@ export interface SearchDesk {
   /** Escape first backs out of an uncommitted gesture. Return false to leave the search. */
   onEscape(cancel: () => boolean): void;
   succeed(): void;
-  /** Ends the attempt; `struck` takes the blow before the results are shown. */
-  miss(message: string, struck: HTMLElement, advice?: string): void;
+  /**
+   * Ends the attempt; `struck` takes the blow before the results are shown. The player sees what their gesture has done
+   * before they read what it costs: the board stops there, or plays `after` for as long as it stays up.
+   */
+  miss(message: string, struck: HTMLElement, ending?: MissEnding): void;
+}
+
+export interface MissEnding {
+  /** What to do better next time, when it is not the spot's usual advice. */
+  readonly advice?: string | undefined;
+  /** How what was moving comes to its end. Called with the seconds since the last frame, never with reduced motion. */
+  readonly after?: ((dt: number) => void) | undefined;
+  /** Puts back what `after` has moved: « Revoir le geste » shows the instant of the miss, not what came of it. */
+  readonly before?: (() => void) | undefined;
 }

@@ -143,6 +143,25 @@ try {
     assert.equal(await score(),'32');
     await strike(await nextNote(.12));
     assert.equal(await score(),'34');
+    // A note nobody plays takes the streak with it and is seen to go: its colour leaves it on the lane, where it was.
+    assert.equal(await page.locator('.jam-combo b').innerText(),'2');
+    const gone=await page.evaluate(async()=>{
+      const scene=window.__app.scene,{time}=scene.chart[scene.jam.next];
+      window.frame(time+.15,.02);
+      const before=scene.jam.missed;
+      window.frame(time+.17,.02);
+      window.frame(time+.3,.13);
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const lane=document.querySelector('canvas'),scale=lane.width/1280,ink=lane.getContext('2d');
+      // The corner of the key as it slips, clear of its letter.
+      const [r,g,b]=ink.getImageData((scene.fallen[0].x-41-13)*scale,(112-10)*scale,1,1).data;
+      return {before,after:scene.jam.missed,left:scene.fallen.length,light:Math.max(r,g,b),colour:Math.max(r,g,b)-Math.min(r,g,b)};
+    });
+    assert.deepEqual([gone.before,gone.after,gone.left],[0,1,1]);
+    if(!phone)assert.ok(gone.light>60&&gone.colour<40,JSON.stringify(gone));
+    assert.equal(await page.locator('.jam-combo b').innerText(),'0');
+    assert.equal(await score(),'34');
+    await shot('let-go');
     await tap(page.locator('.jam-swap'));
     assert.equal(await page.locator('.jam-keys button').count(),3);
     assert.equal(await score(),'34');

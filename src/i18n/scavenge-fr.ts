@@ -42,7 +42,7 @@ export const scavengeFr = {
     haul: 'Laissez retomber la tension avant chaque accroc.',
     howl: 'Suivez la pointe, puis lâchez dès que le larsen cesse.',
   },
-  liftWarning: 'Le cliquet grince. À chaque secousse, la caisse du haut glisse un peu plus.',
+  liftWarning: 'Le cliquet du pont grince. S’il lâche, la voiture vous tombe dessus.',
   benchHint: 'Profitez du premier essai amorti pour tester le fer. Gardez les deux boîtes où les ressorts cliquettent.',
   benchAfter: 'Surveillez les points de bruit. Gardez les boîtes qui cliquettent. Une erreur et tout est perdu.',
   benchListen: 'Secouez au « Top ». Le moteur réduit le premier bruit à ●.',
@@ -101,7 +101,7 @@ export const scavengeFr = {
     lampElbow: 'Entrez par le haut ou le bas sur la pièce {n}.',
     gap: 'Pièce {n} · passez par une case voisine.',
   },
-  circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
+  circuitAllowance: 'Après {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
   catch: {
@@ -209,7 +209,7 @@ export const scavengeFr = {
     byHand: 'Sur l’image, tirez {arrow} par à-coups. T pour tirer, Espace pour lâcher.',
     draw: 'Tirez', step: 'Tirer (T) · Lâcher (Espace)', reset: 'Revenez',
     hold: 'Maintenir pour tirer', heave: 'Prise forte', fast: 'Tenir pour tirer fort', keep: 'Tenez bon', release: 'Relâchez !',
-    pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs : {n} / {total}',
+    pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs passés : {n} / {total}',
     gauge: { wire: 'Tension', reel: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
     snapped: {
       wire: 'Le fil a cassé net.', reel: 'Le fil a cassé net.', string: 'La ficelle a cassé.', copper: 'Le tube s’est fendu. Un demi-serpentin ne vaut plus rien.',

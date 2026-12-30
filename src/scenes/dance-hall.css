@@ -1,157 +1,134 @@
-/* Keep the hall in view while operating the rack or listening to a take. */
-dialog.hall-room[open] {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  width: min(96vw, 1220px);
-  height: min(94dvh, 58vw, 594px);
-  min-height: min(94dvh, 475px);
-  overflow: hidden;
+/*
+ * The village hall, lived in (scenes/dance-hall.ts, over lived-scene.css): its painting is the screen, the mixing desk
+ * and the lamp stand are gone up to, and what hangs on the wall is held in the hand.
+ */
+/* The picture keeps its size from one moment to the next: what is told grows over it when it needs a line more. */
+@media (orientation:landscape) {
+  .hall-room { --told:clamp(104px,27 * var(--vh),220px); --over:56px; grid-template-rows:auto minmax(0,1fr) calc(var(--told) - var(--over)); }
+  .hall-room .lived-story { grid-row:2 / 4; grid-column:1; align-self:end; height:auto; min-height:var(--told); max-height:calc(62 * var(--vh)); margin-top:0; }
+  /* Clipped rather than hidden: the few pixels it goes over would let the keyboard's focus shift it. */
+  .hall-room .lived-picture { overflow:clip; }
 }
-.hall-room header { gap: 12px; }
-.hall-room h2 { text-align: center; }
-.hall-room .band-exit { min-height: 44px; flex: none; }
-.hall-budget { display: grid; text-align: right; font: 18px/1.1 var(--hud-font); font-variant-numeric: tabular-nums; }
-.hall-warning { font-size: 16px; color: #ff9a76; }
-.hall-room .band-body {
-  display: grid;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  padding: 0;
+.hall-room .lived-story { display:flex; flex-direction:column; }
+.hall-room .lived-story > * { box-sizing:border-box; width:100%; flex:none; }
+@media (orientation:landscape) and (max-height:480px) {
+  .hall-room { --told:clamp(74px,24 * var(--vh),112px); --over:40px; }
 }
-.hall-scene {
-  position: relative;
-  display: grid;
-  place-items: center;
-  container-type: size;
-  overflow: hidden;
-  height: 100%;
-  width: 100%;
-  background: #100d0b;
+/* The ticket has the most to say: on the smallest phones its picture leaves room for both of its choices. */
+@media (orientation:portrait) and (max-height:600px) {
+  .hall-room[data-section=dance] .lived-picture { height:calc(33 * var(--vh)); }
 }
-.hall-room .band-view {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(100cqw, 150cqh);
-  max-width: none;
-  aspect-ratio: 1.5;
-  translate: -50% -50%;
-}
-.hall-room .band-view img { width: 100%; height: 100%; }
-.hall-room [data-section=mix] .band-view,
-.hall-room [data-section=take] .band-view { width: max(175cqw, 215cqh); translate: 0 -100%; top: 100%; left: 0; }
-.hall-room [data-section=rack] .band-view {
-  width: clamp(820px, min(440cqh, 420cqw), 1900px);
-  translate: -76% -61%;
-}
-.hall-targets { position: absolute; inset: 0; }
-.hall-room .band-point { min-width: 44px; min-height: 44px; }
-.hall-lens {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  width: max(44px, 5.3%);
-  aspect-ratio: 1;
-  background: none;
-  border: 2px solid #fff4bb44;
-  border-radius: 50%;
-  color: #1a1208;
-  font: bold clamp(22px, 6cqw, 38px)/1 var(--hud-font);
-  touch-action: manipulation;
-}
-.hall-lens:hover { box-shadow: 0 0 15px var(--bulb); border-color: var(--bulb); }
-.hall-lens.lit { border-color: #fff3cc; text-shadow: 0 1px 5px white; }
-/* Look to the stage once the lamp stand has gone to the wagon. Keep its old
-   corner off camera on every shot, including a return to the poster. */
-.hall-room .hall-cleared:is([data-section=overview],[data-section=feedback]) .band-view {
-  width: max(156cqw, 156cqh);
-  left: 0;
-  top: 76%;
-  translate: 0 -76%;
-}
-.hall-room .hall-cleared .band-point { max-height: 36cqh; max-width: 75cqw; }
-.hall-room [data-section=packed] .band-view {
-  width: max(322cqw, 550cqh);
-  translate: -55% -32%;
-}
-.hall-room [data-section=poster] .band-view {
-  width: max(210cqw, 305cqh);
-  top: 0;
-  left: 100%;
-  translate: -100% 0;
-}
-.hall-room [data-section=poster] .band-poster { font-size: clamp(14px, 5cqw, 36px); }
-.hall-room .band-body article {
-  gap: clamp(10px, 2dvh, 18px);
-  font-size: clamp(16px, 1.42vw, 20px);
-  padding: clamp(14px, 2vw, 26px);
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  max-height: 100%;
-  overflow: auto;
-}
-.hall-room .band-body article .btn {
-  min-height: 46px;
-  padding: 7px 10px;
-  min-width: 0;
-  font-size: clamp(16px, 1.6vw, 20px);
-  line-height: 1.15;
-  touch-action: manipulation;
-}
-.hall-room [data-station] { justify-content: space-between; text-align: left; }
-.hall-room [data-station] small { text-align: right; font-size: .9em; }
-.hall-room .hot { color: #ff9a76; }
-.hall-room .band-strips label { grid-template-columns: 4.7em minmax(0, 1fr) 1.25em; }
-.hall-room .band-strips input { min-width: 0; height: 44px; touch-action: pan-y; }
-.hall-room .band-strips input:focus-visible { outline: 2px solid #f5cb91; }
-.hall-room .band-strips .at-mark output { color: #b6e997; }
-.hall-room .band-strips .at-mark input { accent-color: #92cd76; }
-.hall-room .band-strips .at-mark input::-webkit-slider-thumb { border: 2px solid #ace483; }
-.hall-room .band-strips label { color: #f9dfbb; }
-.hall-room .band-strips + button:enabled,
-.hall-room [data-section=rack] article > button:last-child:enabled {
-  background: linear-gradient(#ffd28b,#e5a84c);
-  border-color: #ffcf78;
-  color: #24160d;
-}
-.hall-room .band-strips.hot + button:enabled { color: #ffe8d9; background: #772517; border-color: #ffa488; }
-.hall-room [role=status]:is(p) { min-height: 2.6em; line-height: 1.3; }
-.hall-room .band-lamps button { min-width: 0; }
-.hall-room .band-lamps .lit::before { content: '✓'; }
-.hall-sequence { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; padding: 0; margin: 0; gap: 5px; }
-.hall-sequence li { border-top: 6px solid var(--bulb); padding-top: 3px; text-align: center; font: 18px/1.15 var(--hud-font); }
+.hall-budget { display:grid; text-align:right; color:#d9c391; font:clamp(15px,2.3 * var(--vh),18px)/1.15 var(--hud-font); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hall-budget strong { font-weight:600; }
+.hall-warning { font-size:.92em; color:#ff9a76; }
+.hall-warning:empty { display:none; }
+/* Before the story, the day or the place; after it, the thing under the pointer or the keyboard's focus. */
+.lived .lived-story > :is(.hall-lead, .hall-over) { margin:0 auto; color:#d9c391; font:600 clamp(15px,2.4 * var(--vh),18px)/1.3 var(--hud-font); letter-spacing:.08em; text-transform:uppercase; }
+.lived .lived-story > .hall-over { order:1; min-height:1.3em; margin-top:6px; }
+.hall-room:not([data-section=overview], [data-section=rack]) .hall-over, .hall-lead:empty, .hall-more:empty { display:none; }
+.hall-room .hot { color:#ff9a76; }
 
-@media (orientation: portrait) {
-  dialog.hall-room[open] { width: min(100vw, 850px); height: min(100dvh, 65vw + 438px); max-height: 100dvh; }
-  .hall-room header { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; padding: 0 12px 6px; }
-  .hall-room h2 { text-align: right; }
-  .hall-budget { grid-column: 1 / -1; text-align: center; }
-  .hall-room .band-body { grid-template-columns: 1fr; grid-template-rows: min(64vw, 38dvh) minmax(0, 1fr); }
-  .hall-room .band-body article { padding: 10px 14px; }
+/* --- The picture --- */
+/* From edge to edge: it gives up a little of its sides, or of the strip the story is told over, before it leaves a margin. */
+.hall-room .room-board { --board-wide:max(100cqw,min(100cqh * var(--ratio),107cqw)); }
+/* Its foot goes into the dark: where a tall window leaves room under it, it ends on no line. */
+.hall-room .room-board::before { content:''; position:absolute; inset:88% 0 -60%; z-index:1; pointer-events:none; background:linear-gradient(#0c0a0800,#0c0a08 16.7%); transition:opacity .2s; }
+/* The desk is played with: in a flat window it keeps its lowest fader above the words, and leaves a margin on both sides.
+   It goes into the dark there as every painting does (`--melt-sides`, lived-scene.css), and at its foot as the hall does. */
+.hall-room .hall-console .room-board { --board-wide:min(max(100cqw,min(100cqh * var(--ratio),107cqw)),(117.8cqh - 75px) * var(--ratio)); }
+.hall-room .hall-console .room-board::before { inset:0 0 -60%; background:
+  linear-gradient(90deg,#0c0a08,#0c0a08d9 40%,#0c0a0800) 0 0 / var(--melt-sides,0px) 100% no-repeat,
+  linear-gradient(270deg,#0c0a08,#0c0a08d9 40%,#0c0a0800) 100% 0 / var(--melt-sides,0px) 100% no-repeat,
+  linear-gradient(#0c0a0800 55%,#0c0a08 62.5%); }
+/* Unlike the rooms of the house, a press beside its faders or its lamps does not step back. */
+.lived.hall-room.lived-close .room-board { cursor:auto; }
+/* The one that is being left lies over the one that comes, and goes: its painting alone, past the part of it that was in sight. */
+.hall-room .hall-gone { position:absolute; inset:0; z-index:1; background:none; pointer-events:none; }
+.hall-gone .room-board { overflow:visible; }
+.hall-room .hall-gone .room-board::before { opacity:0; }
+/* The one that comes does the same until it lies in its place, where its foot has gone into the dark. */
+.hall-comes .room-board { overflow:visible; }
+.hall-comes .room-board::before { animation:hall-foot .42s ease-in; }
+@keyframes hall-foot { from, 30% { opacity:0; } }
+.hall-laid { position:absolute; pointer-events:none; }
+/* What a lit lamp adds to the picture, on its glass, about it and on the boards. */
+.hall-light { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; mix-blend-mode:screen; }
+.hall-light.is-out { opacity:0; }
+/* The dance's poster on its wall: its print, its word, and the wall itself while he has it in his hands. */
+.hall-ink { mix-blend-mode:multiply; }
+.hall-bare { opacity:0; }
+.hall-holding .hall-bare { opacity:1; }
+.hall-bal { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; mix-blend-mode:multiply; }
+.hall-bal text { fill:#7c2817; font:bold 34px var(--slab-font); }
+/* After the feedback the hall is dark, and what pushes at its door is heard through it. */
+.hall-dark .room-board { filter:brightness(.36) saturate(.7); }
+
+/* --- The mixing desk (scenes/hall-desk.ts) --- */
+.hall-desk { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.hall-grip { fill:none; stroke:transparent; stroke-width:92; stroke-linecap:round; pointer-events:stroke; cursor:grab; touch-action:none; }
+.hall-grip:active { cursor:grabbing; }
+.hall-grip.is-locked { pointer-events:none; }
+/* The faders' own controls: under the painted caps, for the keyboard and for a screen reader. */
+.hall-range { position:absolute; width:44px; height:44px; margin:-22px 0 0 -22px; opacity:0; pointer-events:none; }
+.hall-tape { fill:#33291f; font:400 25px Kalam,'Segoe Print','Bradley Hand',cursive; text-anchor:middle; }
+.hall-needle { stroke:#1d120c; stroke-width:3.4; stroke-linecap:round; }
+.hall-needle-shadow { stroke:#5c2f10; stroke-opacity:.34; stroke-width:4; stroke-linecap:round; }
+.hall-peak { fill:#ff3214; opacity:0; mix-blend-mode:hard-light; }
+.hall-peak.is-hot { opacity:.42; }
+.hall-settings { align-items:center; }
+.hall-levels { display:flex; flex-wrap:wrap; gap:0 clamp(16px,2.4 * var(--vw),30px); margin:0; color:#d9c391; font:600 clamp(16px,2.6 * var(--vh),20px)/1.25 var(--hud-font); letter-spacing:.04em; font-variant-numeric:tabular-nums; }
+.hall-levels b { color:#f2c261; }
+.hall-levels .is-over { color:#ffd98a; }
+.hall-levels .at-mark b { color:#b6e997; }
+.hall-levels .over b { color:#ff8059; }
+/* The machine's own red button. */
+.hall-record::before { content:''; flex:none; width:13px; height:13px; border-radius:50%; background:radial-gradient(circle at 36% 30%,#ff9b7d,#d43b22 46%,#8a1d10); }
+
+/* --- The lamps --- */
+.hall-lens { position:absolute; translate:-50% -50%; padding:0; border:0; border-radius:50%; background:none; outline:none; cursor:pointer; touch-action:manipulation; }
+.hall-lens[aria-disabled=true] { cursor:default; }
+
+/* --- The papers, held over the hall, which falls back behind them --- */
+.hall-room .lived-picture::after { content:''; position:absolute; inset:0; z-index:2; pointer-events:none; background:#0c0a08; opacity:0; }
+.hall-room.hall-holding .lived-picture::after { opacity:.7; }
+.hall-held { position:absolute; inset:0; z-index:3; display:grid; place-items:center; padding:12px 12px 66px; container-type:size; cursor:zoom-out; }
+.hall-room[data-section=dance] .hall-held { padding-bottom:92px; }
+.hall-held > * { cursor:default; }
+
+/* The dance's poster, printed in one colour. Its back was only good for a list. The sheet casts its shadow alone, under what is on it. */
+.hall-poster { --high:min(100cqh,122cqw); position:relative; display:grid; justify-items:center; box-sizing:border-box; height:var(--high); aspect-ratio:3 / 4; font-size:calc(var(--high) / 32); color:#701e0eeb; rotate:-1.2deg; }
+.hall-poster::before { content:''; position:absolute; inset:0; background:url('../assets/hall-poster.webp') center / 100% 100% no-repeat; filter:drop-shadow(0 18px 26px #000b); }
+.hall-poster > :not(button) { position:absolute; margin:0; text-align:center; pointer-events:none; }
+.hall-poster small { top:1.7em; font:700 1.2em/1 var(--slab-font); letter-spacing:.2em; white-space:nowrap; }
+.hall-poster h3 { top:1.2em; width:min-content; font:700 3.5em/.94 var(--slab-font); letter-spacing:.03em; text-transform:uppercase; }
+.hall-poster b { top:12.3em; font:700 1.66em/1 var(--slab-font); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+.hall-poster p { top:18.6em; width:15em; font:italic 1.24em/1.35 Georgia,serif; text-wrap:balance; }
+/* The whole paper turns over under a press: its own button, laid under what is on it. */
+.hall-turn { position:absolute; inset:0; padding:0; border:0; background:none; cursor:pointer; }
+.hall-turn:focus-visible { outline:1px solid #f2a53199; outline-offset:4px; }
+.hall-poster-back { rotate:.8deg; }
+.hall-poster-back::before { background-image:url('../assets/hall-poster-back.webp'); }
+.hall-poster .hall-sequence { top:3.2em; left:3.6em; display:grid; gap:.3em; padding:0; list-style:none; counter-reset:lamp; }
+.hall-sequence li { display:grid; grid-template-columns:.8em 3.4em auto; align-items:center; gap:.5em; font:400 1.9em/1.24 Kalam,'Segoe Print','Bradley Hand',cursive; color:#33312f; text-align:left; counter-increment:lamp; rotate:-1.4deg; }
+.hall-sequence li::before { content:counter(lamp); grid-area:1 / 1; }
+.hall-sequence li::after { content:''; grid-area:1 / 2; height:1.2em; background:var(--bulb); mask:url('../assets/hall-crayon.webp') center / 100% 100% no-repeat; opacity:.88; }
+.hall-sequence li:nth-child(even)::after { scale:-1 1; }
+.hall-folded { position:absolute; right:3.1em; bottom:3.4em; width:13.4em; aspect-ratio:34 / 25; padding:0; font-size:inherit; border:0; background:none; outline:none; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; rotate:4deg; }
+.hall-folded > i { position:absolute; background-position:center; background-size:100% 100%; }
+.hall-quarter { inset:0; background-image:url('../assets/hall-folded.webp'); filter:drop-shadow(0 3px 4px #2a140a8c); }
+.hall-pink { right:-1.05em; bottom:-1.3em; width:8.6em; aspect-ratio:25 / 24; background-image:url('../assets/hall-stub.webp'); rotate:-9deg; filter:drop-shadow(0 2px 3px #2a140a8c); }
+/* A paper lights up along its own edges, soberly, under the pointer or with the keyboard. */
+:root:not([data-keys-lead]) :is(.hall-folded, .stub-corner):hover { filter:brightness(1.07) drop-shadow(0 0 1px #fff0cc) drop-shadow(0 0 3px #ffdc9c99); }
+[data-keys-lead] :is(.hall-folded, .stub-corner):focus-visible { filter:brightness(1.07) drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 2px #f2a531); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .hall-light { transition:opacity .16s ease-out; }
+  .hall-dark .room-board { transition:filter .5s ease-in; }
+  .hall-cap { transition:transform .1s ease-out; }
+  .hall-peak { transition:opacity .18s ease-out; }
+  .hall-room .lived-picture::after { transition:opacity .3s ease-out; }
+  .hall-held > * { animation:hall-paper-comes .34s cubic-bezier(.2,.7,.3,1); }
+  .hall-held > .hall-turns { animation:hall-paper-turns .34s ease-out; }
 }
-@media (max-width: 850px), (max-height: 580px) {
-  .hall-room header { font-size: 15px; }
-  .hall-room .band-body article { gap: 7px; padding: 8px 12px; font-size: 15px; line-height: 1.22; }
-  .hall-room .band-body article .btn { padding: 4px 7px; min-height: 44px; font-size: 16px; letter-spacing: .03em; }
-  .hall-room .band-strips { padding: 3px 8px; gap: 0; }
-  .hall-room .band-strips label { grid-template-columns: 4.4em minmax(0, 1fr) 1em; gap: 7px; }
-  .hall-room .band-flyer { padding: 8px 12px; font-size: 15px; }
-  .hall-room .band-flyer p { margin-top: 4px; }
-  .hall-sequence li { font-size: 16px; }
-}
-@media (orientation: landscape) and (max-height: 580px) {
-  dialog.hall-room[open] { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; }
-  .hall-room .band-body { grid-template-columns: minmax(0, 1fr) max(46%, 280px); }
-  .hall-room header { padding: 0 10px; gap: 5px; }
-  .hall-room .hall-budget { font-size: 16px; }
-  .hall-room .hall-warning { font-size: 14px; }
-  .hall-room .band-flyer { padding: 6px 10px; font-size: 14px; }
-  .hall-room .band-body article { gap: 6px; }
-}
-@media (orientation: portrait) and (max-height: 650px) {
-  .hall-room .band-body { grid-template-rows: min(62vw, 34dvh) minmax(0, 1fr); }
-  .hall-room .hall-warning { font-size: 14px; }
-}
+@keyframes hall-paper-comes { from { opacity:0; translate:0 30px; scale:.94; } }
+@keyframes hall-paper-turns { from { transform:perspective(900px) rotateY(88deg); } }

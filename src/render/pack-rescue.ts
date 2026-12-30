@@ -1,8 +1,6 @@
 import { clamp01, smoothstep } from '../core/math';
-import { blend, FRAME, glints, moveStride, parent, plate, pup, straggler, WIDE, type Body, type Shot, type Spot, STRUCK, type Struck } from './moon-hollow';
+import { blend, felledCel, FRAME, glints, moveStride, ownGround, parent, plate, pup, risingCel, runningCel, straggler, thrownCel, WIDE, type Body, type Cel, type Shot, type Spot } from './moon-hollow';
 import { wolfLeapCel } from './moon-pack';
-import { calmMotion } from './lighting';
-import { sprite } from '../engine/assets';
 
 // The parents take the three stragglers apart, the family meets, and goes. One clock runs it all:
 // two blows each hold the picture for an instant, then the wide shot, a close one, and the wide shot again.
@@ -25,8 +23,6 @@ const along = (a: Spot, b: Spot, t: number): Spot => ({ x: mix(a.x, b.x, t), y: 
 const apart = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.y - a.y);
 const hop = (p: number) => Math.sin(Math.PI * clamp01(p));
 const SECOND_STOP = RESCUE.stop * .65;
-/** Whether the struck go down on their painted falls (see straggler). */
-const straggling = () => !calmMotion() && !!sprite(STRUCK.felled.sheet);
 export const PACK_GONE_AT = RESCUE.gone + RESCUE.stop + SECOND_STOP;
 
 /** The moment of the staging shown after `elapsed` seconds: each blow holds its frame. */
@@ -68,6 +64,9 @@ function behindOak(ctx: CanvasRenderingContext2D) {
   ctx.clip();
 }
 
+/** The left edge of the picture the rescue ends on, in the painting: the fallen lie whole on this side of it. */
+const LAST_LEFT = 300;
+
 /** The camera of the wide shots: it throws itself at each blow, breathes out, then leans towards the arch. */
 export function rescueShot(start: RescueStart, moment: number, from: Shot): Shot {
   const blows = rescueBlows(start), met = meeting(start);
@@ -85,6 +84,49 @@ export function rescueShot(start: RescueStart, moment: number, from: Shot): Shot
   return blend(shot, onFamily, smoothstep(RESCUE.gather + .2, RESCUE.close, moment));
 }
 
+/** A straggler of the rescue: where it is, the cel of its fall or its flight once it is in one, how far off the ground
+ * it is, and how near the eye, for the order they are drawn in. */
+interface Scattered { readonly body: Body; readonly cel: Cel | undefined; readonly lift: number; readonly y: number }
+
+/** The three stragglers as the parents take them apart, down to the two who stay on the ground. */
+export function takenApart(start: RescueStart, t: number): Scattered[] {
+  const cast = roles(start.bodies);
+  // Something rustles behind the trunk: all three look round, the one by the roots too late.
+  const heard = clamp01((t - RESCUE.leap + .3) / .25);
+  const lookingRound = (body: Body, round: number): Body =>
+    ({ ...body, round: Math.max(body.round, round), away: false, stride: null, eyes: Math.max(body.eyes, clamp01(round * 2 - 1)) });
+
+  // The one struck first is thrown on his back, nearer to the eye, and stays where he lands.
+  const first = lookingRound(start.bodies[cast.first]!, heard);
+  const flung = clamp01((t - RESCUE.hit) / .55), thrown = 1 - (1 - flung) ** 2, settling = clamp01((t - RESCUE.hit - .55) / .3);
+  const tossed = { ...first, x: mix(first.x, Math.max(first.x + 80, LAST_LEFT + .52 * first.height), thrown), y: first.y + 20 * thrown };
+
+  // The one nearest the roots is bowled over by whatever comes out of the arch, and pitches forward behind him.
+  const second = lookingRound(start.bodies[cast.second]!, smoothstep(RESCUE.hit, RESCUE.hit + .22, t));
+  const down = 1 - (1 - clamp01((t - RESCUE.second) / .5)) ** 2;
+  const bowled = { ...second, x: mix(second.x, Math.max(second.x - 130, LAST_LEFT + .6 * second.height), down), y: second.y - 4 * down };
+
+  // The last one gets up as his mates go down, and makes for the wood he came from, behind the trunk.
+  const runner = lookingRound(start.bodies[cast.runs]!, heard), wood = { x: -60, y: 284, height: 86 };
+  const breaks = RESCUE.second + .08, since = Math.max(0, t - breaks), fled = clamp01(since * since / (since + .25) / 1.9);
+  const fleeing = { ...runner, ...along(runner, wood, fled), height: mix(runner.height, wood.height, fled) };
+
+  const all: Scattered[] = [{
+    body: tossed, lift: 44 * hop(flung), y: tossed.y - (flung > 0 ? 4 : 0),
+    cel: t < RESCUE.hit ? undefined
+      : thrownCel(flung < .1 ? 1 : flung < .3 ? 2 : flung < .75 ? 3 : flung < 1 ? 4 : settling < .4 ? 5 : settling < .8 ? 6 : 7),
+  }, {
+    body: bowled, lift: 0, y: bowled.y - (down > 0 ? 4 : 0),
+    cel: t < RESCUE.second ? undefined : felledCel(Math.floor((t - RESCUE.second) / .84 * 14)),
+  }];
+  if (fled < 1) all.push({
+    body: fleeing, lift: 0, y: fleeing.y,
+    cel: t < RESCUE.hit + .12 ? undefined : t < breaks ? risingCel(Math.min(3, Math.floor((t - RESCUE.hit - .12) / .09)))
+      : since < .12 ? risingCel(4 + Math.floor(since / .06)) : runningCel(ownGround(apart(runner, wood), runner.height, wood.height, fled)),
+  });
+  return all;
+}
+
 /** The wide shots of the rescue, in the units of the painting. */
 export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElement, start: RescueStart, moment: number, clock: number) {
   plate(ctx, image);
@@ -92,35 +134,8 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
   const leaving = t >= RESCUE.wide, d = t - RESCUE.wide;
   const figures: { y: number; draw: () => void }[] = [];
 
-  // The one struck first is thrown towards the others and stays where he lands.
-  const first = start.bodies[cast.first]!;
-  const flung = clamp01((t - RESCUE.hit) / .55), thrown = 1 - (1 - flung) ** 2;
-  const firstAt = { x: first.x + 118 * thrown, y: first.y - 44 * hop(flung) + 9 * thrown };
-  // Painted, he is thrown on his back: struck, lifted, level in the air, down, sprawled, still.
-  const sprawl = clamp01((t - RESCUE.hit - .55) / .3);
-  const throw_: Struck | undefined = t < RESCUE.hit ? undefined
-    : { sheet: 'thrown', cel: flung < .1 ? 1 : flung < .3 ? 2 : flung < .75 ? 3 : flung < 1 ? 4 : sprawl < .4 ? 5 : sprawl < .8 ? 6 : 7 };
-  figures.push({ y: firstAt.y - (flung > 0 ? 4 : 0), draw: () => straggler(ctx, { ...first, ...firstAt, face: t < RESCUE.leap - .2 ? first.face : -1,
-    turn: 1, stride: null, eyes: t < RESCUE.hit ? 1 : 0, lean: 1.6 * thrown }, flung >= 1 ? .86 : 1, throw_) });
-
-  // The one nearest the roots is bowled over by whatever comes out of the arch.
-  const second = start.bodies[cast.second]!;
-  const felled = clamp01((t - RESCUE.second) / .5), down = 1 - (1 - felled) ** 2;
-  const turnedRound = smoothstep(RESCUE.hit, RESCUE.hit + .22, t);
-  // Painted, he pitches forward on the shambler's own fall, bowled along the ground rather than over it.
-  const pitched: Struck | undefined = t < RESCUE.second ? undefined : { sheet: 'felled', cel: Math.floor((t - RESCUE.second) / .74 * 14) };
-  const secondAt = { x: second.x - 86 * down, y: second.y - (pitched && straggling() ? 0 : 30 * hop(felled)) + 8 * down };
-  figures.push({ y: secondAt.y - (felled > 0 ? 4 : 0), draw: () => straggler(ctx, { ...second, ...secondAt, face: turnedRound > .5 ? -1 : second.face,
-    turn: Math.max(.4, Math.abs(1 - 2 * turnedRound)), stride: null, eyes: t < RESCUE.second ? turnedRound : 0, lean: -1.56 * down }, felled >= 1 ? .86 : 1, pitched) });
-
-  // The last one breaks for the wood he came from.
-  const runner = start.bodies[cast.runs]!;
-  const fled = smoothstep(RESCUE.second + .08, RESCUE.second + 1.55, t);
-  if (fled < 1) {
-    const at = { x: runner.x - (runner.x + 130) * fled, y: runner.y + 10 * fled };
-    figures.push({ y: at.y, draw: () => straggler(ctx, { ...runner, ...at, face: t < RESCUE.leap - .2 ? runner.face : -1, turn: 1,
-      stride: fled > 0 ? (runner.x + 130) * fled * 2.1 : null, eyes: fled > 0 ? 0 : 1, lean: -.22 * Math.min(1, fled * 6) + .5 * hop((t - RESCUE.hit) / .3) * (fled > 0 ? 0 : .3) }) });
-  }
+  for (const { body, cel, lift, y } of takenApart(start, t)) figures.push({ y, draw: () => straggler(ctx, body, cel, lift) });
+  const first = start.bodies[cast.first]!, second = start.bodies[cast.second]!;
 
   // The father comes from the left in one bound, sees the last one off, then stands guard.
   const landing = { x: first.x - 36, y: first.y + 5 }, lair = { x: -90, y: first.y + 22 };

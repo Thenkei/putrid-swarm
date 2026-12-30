@@ -143,7 +143,7 @@ Montré par `src/styles.css` (`.wire-casing`), devant le comptoir, les chargeurs
 | --- | --- | --- | --- | --- | --- |
 | `casing` | 160×160 | O | dessin | Mallette du détecteur | A square steel enclosure seen exactly face on, chipped grey-green enamel, one slotted screw in each corner, rust along the edges, a flat empty near-black interior |
 | `casing-radio` | 160×160 | O | peinture | Radios du commissariat | Square teal enamel radio faceplate with brass inner lip |
-| `casing-siren` | 160×160 | O | peinture | Sirène de la mairie | Square yellow industrial casing with a black and yellow stripe at the top |
+| `casing-siren` | 160×160 | O | peinture | Plus montré : la sirène a le gris de sa mallette, `casing` | Square yellow industrial casing with a black and yellow stripe at the top |
 
 ## Balance de grange (monte-charge, bascule, levée)
 
@@ -277,4 +277,4 @@ nœuds et leurs boucles, le serpentin de cuivre, les pitons et l'arceau de fer
 (`haul-board.ts`), les ondes du larsen, le câble du micro et l'anneau qui l'entoure (`howl-board.ts`), la chaîne de la
 couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
 fil de fer qui les pousse (`pin-board.ts`), les cordes, l’aiguille et les graduations de la balance (`scale-board.ts`), les pièces des circuits, leur câble et leur lampe témoin
-(`circuit-board.ts` et `circuit-board.css`). La trajectoire du disque, les éclats de verre et la farine suivent le point de contact calculé par `record-throw.ts`. Les chiffres du Minitel et les marques sur l’avis de passage dépendent du trajet tiré pour cette fouille.
+(`circuit-board.ts` et `circuit-board.css`). La trajectoire du disque, les éclats de verre et la farine suivent le point de contact calculé par `record-throw.ts`. Le rayon a été peint de nuit et l’épicerie ne se fouille que de jour : `python tools/records-day.py` met derrière ses vitres la rue de `record-window`. La farine et le verre d’un lancer manqué sont peints par `python tools/records-burst.py`. Les chiffres du Minitel et les marques sur l’avis de passage dépendent du trajet tiré pour cette fouille.

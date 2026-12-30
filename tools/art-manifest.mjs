@@ -5,6 +5,7 @@
 //   sprite   – single object on magenta, keyed + trimmed, resized to `w` wide or `h` tall
 //   split    – `cols`x`rows` objects on magenta, cut at the gaps, each keyed + trimmed
 //              (`cut: 'gaps'` when the objects are too uneven for a grid: cuts at the widest gaps)
+//              (`rim: true` when thin hair or a dark ground would show the violet the key leaves on the edges)
 //   texture  – `cols`x`rows` opaque swatches cut at exact fractions (inner crop)
 //   poses    – 2x2 animation poses of one character (`sheet` is its existing turnaround, attached as a reference);
 //              every pose is keyed, scaled by the same factor and anchored on its feet, as `<base>_<name>`
@@ -471,7 +472,10 @@ export const ART = [
   // What tools/week-traces.mjs writes into art/raw: each painting with its traces taken out, and each trace as a
   // picture of the painting's size, transparent where it changes nothing. An overlay is cut to what it covers and
   // keeps its place on the plate in the manifest.
-  ...['plate_morning_base', 'plate_finale_desk_base', 'plate_gameover_base'].map((id) => ({ id, kind: 'plate', w: 1280, source: { concept: `art/raw/${id}.png` } })),
+  // The morning's base goes one step further before it ships: tools/morning-yard.py makes its yard whole and ships it
+  // with the layers of its wrecks (`morning_gate`, `morning_net`, `morning_horn`, `morning_barrier`, `morning_lamp`, `morning_hooves`).
+  { id: 'plate_morning_base', kind: 'plate', rawOnly: true, w: 1280, source: { concept: 'art/raw/plate_morning_base.png' } },
+  ...['plate_finale_desk_base', 'plate_gameover_base'].map((id) => ({ id, kind: 'plate', w: 1280, source: { concept: `art/raw/${id}.png` } })),
   ...[
     // The morning garden: his strip, his mower if he was stopped, the pack's prints, her lectern, and Hugo's knotted sleeve.
     'morning_strip', 'morning_machine', 'morning_paws', 'morning_lectern', 'morning_one_arm',
@@ -807,7 +811,8 @@ export const ART = [
     ),
   },
   {
-    id: 'plate_records', kind: 'plate', w: 640, refs: [REF_TOWN],
+    // Painted at night, searched in the morning: the shipped plate is this one with the day in its door, by tools/records-day.py.
+    id: 'plate_records', kind: 'plate', w: 640, rawOnly: true, refs: [REF_TOWN],
     prompt: `Portrait 2:3 close-up in the closed grocery. A stack of old vinyl sleeves in a red plastic milk crate, a black record halfway out of a blue illustrated sleeve, and galvanized shopping baskets near the shop door in the background. ${STYLE}`,
   },
   {
@@ -1471,6 +1476,8 @@ export const ART = [
     rows: 1,
     names: ['committee', 'van'],
     h: 360,
+    // tools/committee-board.mjs mends this painting as it is processed: her sheet of paper, her armband, the tin.
+    rim: true,
     refs: [REF_NEIGHBORS, REF_AUTHORITIES],
     prompt:
       `Two small group portraits of living (not infected) people, side by side with a wide empty gap between them, each group drawn waist-up and tightly packed like one bust portrait, both groups the same size. ` +
@@ -1939,6 +1946,7 @@ export const ART = [
     rows: 2,
     names: ['feral', 'drift', 'lucid', 'lunge'],
     h: 560,
+    rim: true,
     refs: [REF_NEIGHBORS],
     prompt:
       'Game asset sheet: a 2x2 grid showing the SAME man four times, one pose per quadrant, each figure centred in its quadrant with wide empty margins, all at the same scale, seen from the front at the eye level of a person standing in front of him. ' +
@@ -1958,6 +1966,7 @@ export const ART = [
     rows: 2,
     names: ['drink', 'knead', 'slump', 'stand'],
     h: 560,
+    rim: true,
     refs: [REF_NEIGHBORS],
     sheet: 'art/raw/shed_baker.png',
     prompt:
@@ -2093,9 +2102,10 @@ export const ART = [
   },
   {
     // The family of the sixth night, met as people coming out of the grocery: their trousers and the boy's pale lock are all that ties them to it.
+    // Not shipped as it is: tools/grocery-doorstep.py stands them whole in front of the shop.
     id: 'por_family',
     kind: 'sprite',
-    h: 360,
+    rawOnly: true,
     refs: [REF_NEIGHBORS],
     prompt:
       'One small group portrait of three living (not infected) villagers, a quiet family carrying food out of a shop, drawn from the knees up and tightly packed like one portrait, in the drawing style of the busts in the reference. ' +
@@ -2126,9 +2136,11 @@ export const ART = [
     ),
   },
   {
+    // The shipped plate is this painting with the morning in its garden, made and shipped by tools/shed-dawn.py.
     id: 'plate_finale_shed',
     kind: 'plate',
     w: 1280,
+    rawOnly: true,
     refs: ['art/raw/plate_orchard.png', REF_DEVICES, REF_HOMESTEAD],
     prompt: plate(
       'Night, at the bottom of a country garden: the double doors of an old wooden garden shed have just been thrown wide open, seen from outside from a low heroic angle. Inside, lit by one bare hanging bulb and its own two headlights, stands a home-modified ride-on lawn mower (a small red garden tractor): ' +

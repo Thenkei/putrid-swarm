@@ -33,12 +33,15 @@ import { drawYardRouteChange, type YardRouteChange } from './yard-route-change';
 import type { EntrancePerformance } from './neighbor-entrance';
 import { drawHornWaves, drawNetFlight, drawTrapGrit, netFlightAt } from './trap-fx';
 import { prepareEnemy, drawFallen, FALL_SECONDS, letterOrigin, type Fallen } from './infected';
+import type { Seen } from './treeline';
 import { drawLetterTransfer, LETTER_DELIVERY_SECONDS, type LetterTransfer } from './registered-paper';
 import { drawGround, drawWoodlandShade, groundSteps, setGroundDresser } from './ground';
 import { BARN_GLASS, barnLamp, curtainShadow, type BarnLanternPose, type BarnMoth, type IndoorPassage } from './house-reactions';
 import type { GateHedge } from './gate-hedge';
 import { foxHedge } from './fox-passage';
-import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS, damagedFacade, doorStance, facadeForStage, hingedLeaves, houseDamageStage, outsideSillDepth, paintHouse, type HouseDoor } from './house';
+import { doorFacing, type CrossingPose } from './door-crossing';
+import { standing } from './footing';
+import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS, clipAtSill, damagedFacade, facadeForStage, hingedLeaves, houseDamageStage, outsideSillDepth, paintHouse, type HouseDoor } from './house';
 import { drawMopedScorch, mopedBlastDrawable, mopedRideDrawable, mopedStruckPose, mopedTyreDust } from './moped';
 import { drawMowerClippings, drawMowerTrails, drawMowerWarning } from './mower-trail';
 import { drawMopedTracks, mopedParkingSpot, parkedMopedDrawable, trackOpacity, type ParkedMoped } from './parked-moped';
@@ -76,7 +79,10 @@ import { drawWellWasher, drawWellWater } from './well-water';
 import { dawnCel, firstSwallows, FLOWER_STAGGER, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
 import type { SetRig } from '../core/watch';
 import { drawWatch, watchPoint } from './watch';
+import { visitorDrawable, type OnFoot } from './gate-visitor';
+import { groundSign, liftingFlock, type GroundSign } from './yard-visits';
 import { drawRattle, drawTinStake, rattlePoint, tinStakeDepth, type RattleVisual, type TinStakeVisual } from './rattle';
+import { HUD_FACE } from './hud-face';
 
 export { TH, TW, cameraView, inView, project, unproject, type Rot, type View } from './projection';
 export { applyCctv, applyDaylight, applyNight, type Light } from './lighting';
@@ -160,7 +166,7 @@ export interface WorldFrame {
   readonly houseGlow?: number;
   /**
    * The painted things of the yard that answer the pointer, by what they are (`mailbox`, `whistle`, `kindling`,
-   * `rattle`, `tinStake`, `invoice`), from 0 to 1: each is drawn with a light about its own shape.
+   * `rattle`, `tinStake`, `invoice`, `sign`, `visitor`, `mechanic`), from 0 to 1: each is drawn with a light about its own shape.
    */
   readonly thingGlow?: Readonly<Record<string, number>>;
   readonly laundrySheet?: boolean;
@@ -169,9 +175,17 @@ export interface WorldFrame {
   readonly packRushes?: readonly {x:number; y:number; at:number; side:number}[];
   readonly moonAction?: MoonAction;
   readonly moonLot?: MoonLot;
+  /** The yard as it is watched, not worked in: the wagon leaving it, coming home. No gauge is laid over that picture. */
+  readonly film?: boolean;
   /** What sticks out of the mailbox, oldest first (core/mailbox.ts). */
   readonly mailboxPapers?: readonly MailboxPaper[];
   readonly parcel?: boolean;
+  /** Whoever has come to the gate on foot, by day. */
+  readonly gateVisitor?: OnFoot;
+  /** Gérard beside the wagon, his own truck broken down on the bend. */
+  readonly mechanic?: OnFoot;
+  /** What the day has left on the grass, before the night it tells of. */
+  readonly daySign?: GroundSign;
   readonly registeredLetter?: LetterTransfer;
   /** Only a build site or damaged target can ask the covering foliage to part. */
   readonly workTarget?: WorkTarget | null;
@@ -225,7 +239,7 @@ export interface WorldFrame {
   readonly defenseMotion?: DefenseMotion;
   readonly barricades: Readonly<Record<SectorId, { hp: number; level: 0 | 1 }>>;
   readonly decals: readonly Decal[];
-  readonly enemies: readonly Enemy[];
+  readonly enemies: readonly Seen[];
   readonly brushPassage?: BrushPassage;
   readonly disturbedLeaves?: Iterable<YardLeaf>;
   readonly rattle?: RattleVisual;
@@ -234,6 +248,8 @@ export interface WorldFrame {
   readonly tinStake?: TinStakeVisual;
   /** Infected that have just been put down, kept a moment so they are seen to fall. */
   readonly fallen?: readonly Fallen[];
+  /** Those on their way in through a door that no longer holds (render/door-crossing.ts). */
+  readonly crossings?: readonly CrossingPose[];
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
   readonly fencePlan?: readonly DeviceInstance[];
@@ -398,10 +414,13 @@ const NIGHT_DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
 
 /** Things with leaves, which the wind moves. */
 const SWAYS: ReadonlySet<PropKind> = new Set<PropKind>(['apple', 'oak', 'bush']);
+const TRUNKS: ReadonlySet<PropKind> = new Set<PropKind>(['apple', 'oak']);
 const leafyProps = new Set(PROPS.filter(prop => SWAYS.has(prop.kind)));
 const propLean = (prop: Prop, time: number, rot: Rot): number => SWAYS.has(prop.kind)
   ? crownWind(time, prop.x, prop.y, rot) * (prop.kind === 'bush' ? .092 : .035) : 0;
 
+/** Cells short of the sill at which no part of a body has reached the door. */
+const CLEAR_OF_THE_DOOR = 0.45;
 const houseDepth = (rot: Rot): number => depthOf(rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.2;
 export const barricadeDepth = (rot: Rot): number => houseDepth(rot) + .1;
 const propDepth = (rot: Rot, gx: number, gy: number): number => depthOf(rot, gx, gy) + 0.4;
@@ -447,9 +466,38 @@ function drawPicture(ctx: CanvasRenderingContext2D, art: Picture, x: number, y: 
   return spriteRect({ x, y }, w, h, foot, flip);
 }
 
+/** As much of him as the trees let through. */
+function veiled(ctx: CanvasRenderingContext2D, presence: number, draw: () => void): void {
+  ctx.save();
+  ctx.globalAlpha *= presence;
+  draw();
+  ctx.restore();
+}
+
 function drawSprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, flip = false, alpha = 1, lean = 0, foot: Foot = BOTTOM_CENTRE) {
   const art = sprite(key);
   return art ? drawPicture(ctx, art, x, y, height, flip, alpha, lean, foot) : null;
+}
+
+/** A tree that thins before a figure does it in its leaves. Its trunk stays, down to the shadow at its foot. */
+const TRUNK = { from: .5, to: .8, opacity: .72, bands: 7 } as const;
+function drawThinned(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, alpha: number, lean: number, foot: Foot) {
+  const drawn = drawSprite(ctx, key, x, y, height, false, alpha, lean, foot);
+  if (!drawn || alpha >= TRUNK.opacity) return drawn;
+  // Each band is laid over what is there already, from its own top down to the foot: together they make one slope.
+  let seen = alpha;
+  for (let i = 1; i <= TRUNK.bands; i++) {
+    const next = alpha + (TRUNK.opacity - alpha) * i / TRUNK.bands;
+    const top = drawn.y + drawn.h * (TRUNK.from + (TRUNK.to - TRUNK.from) * (i - 1) / (TRUNK.bands - 1));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - height * 2, top, height * 4, drawn.y + drawn.h + height * .2 - top);
+    ctx.clip();
+    drawSprite(ctx, key, x, y, height, false, 1 - (1 - next) / (1 - seen), lean, foot);
+    ctx.restore();
+    seen = next;
+  }
+  return drawn;
 }
 
 /** Coordinates are relative to the top left of the painted car, before camera zoom. */
@@ -606,6 +654,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   if (frame.daylightProgress !== undefined) drawRoofShadow(ctx, view, frame.daylightProgress);
   doorstepLight(ctx, view, frame.night ? darkness : frame.daylightProgress ?? 0, frame.barricades.verger.hp > 0);
   drawMowerTrails(ctx, view, frame.decals);
+  if (frame.daySign) {
+    const sign = frame.daySign;
+    glowing(ctx, frame.thingGlow?.['sign'], z, () => groundSign(ctx, view, sign));
+    groundSign(ctx, view, sign);
+  }
   if (frame.drivewayPreview) {
     tyreTracks(ctx, view, frame.drivewayPreview, departureTiming(frame.drivewayPreview).duration, true);
   } else if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
@@ -621,8 +674,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   const doorsteps: DoorstepDecals = {};
   const hit = frame.mopedRide?.contact;
   const contact = hit && frame.time - hit.at < FALL_SECONDS ? hit : undefined;
-  const actors: (Enemy & {threshold?:SectorId})[] = frame.enemies.filter(e => e.alive)
-    .map(e => mopedStruckPose(frame.moonLot ? e : doorStance(e), contact, frame.time));
+  const actors: (Seen & {threshold?:SectorId})[] = frame.enemies.filter(e => e.alive)
+    .map(e => mopedStruckPose(frame.moonLot ? e : standing(e), contact, frame.time));
   const bodies = contact ? frame.fallen?.map(body => mopedStruckPose(body, contact, frame.time)) : frame.fallen;
   if (frame.night) {
     for (const sector of VISIBLE_DOORS[view.rot]) {
@@ -631,7 +684,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     }
     for (const enemy of actors) {
       const p = project(view, enemy.x, enemy.y);
-      const presence = frame.brushPassage?.presence(enemy, frame.time) ?? 1;
+      const presence = (frame.brushPassage?.presence(enemy, frame.time) ?? 1) * (enemy.presence ?? 1);
       sightlines.push({ x: p.x, y: p.y - 27 * z * enemy.def.size, depth: depthOf(view.rot, enemy.x, enemy.y), presence });
     }
     for (const body of bodies ?? []) {
@@ -887,7 +940,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             contactShadow(ctx,p.x+(x-WAGON.w*foot[0])*k,p.y+(y-WAGON.h*foot[1]-1)*k,21*k,6*k,.78*opacity);
           }
         }
-        const drawn = drawSprite(ctx, key, p.x, p.y, art.h * z, false, opacity, lean, foot);
+        const drawn = (TRUNKS.has(prop.kind) ? drawThinned(ctx, key, p.x, p.y, art.h * z, opacity, lean, foot)
+          : drawSprite(ctx, key, p.x, p.y, art.h * z, false, opacity, lean, foot));
         if (drawn && prop.kind === 'car' && frame.wagon) {
           ctx.save();
           ctx.globalAlpha *= opacity;
@@ -1111,6 +1165,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   if (tinStake && !frame.moonLot) {
     drawables.push({ depth: tinStakeDepth(view), draw: lit('tinStake', () => drawTinStake(ctx, view, tinStake.struckAt === null ? 2 : frame.time - tinStake.struckAt, tinStake.calling)) });
   }
+  for (const [thing, caller] of [['visitor', frame.gateVisitor], ['mechanic', frame.mechanic]] as const) {
+    if (!caller) continue;
+    const visitor = visitorDrawable(ctx, view, caller, frame.time);
+    drawables.push({ ...visitor, draw: lit(thing, visitor.draw) });
+  }
 
   // Infected.
   const lamps = moon ? frame.devices.flatMap(d => d.type === 'floodlight' && d.state === 'active'
@@ -1126,9 +1185,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       drawables.push({ depth, draw: () => drawMowerClippings(ctx, view, enemy) });
     }
     const light = moon && actorLight(view.rot, moon, lamps, enemy);
-    const pose = prepareEnemy(ctx, view, frame, enemy, chief, light);
-    if (pose?.cast) casts.push(pose.cast);
-    if (pose) drawables.push({ depth, draw: pose.draw });
+    const { presence = 1 } = enemy;
+    const pose = presence > 0 ? prepareEnemy(ctx, view, frame, enemy, chief, light) : undefined;
+    const { cast, draw } = pose ?? {};
+    if (cast) casts.push(presence < 1 ? () => veiled(ctx, presence, cast) : cast);
+    if (draw) drawables.push({ depth, draw: presence < 1 ? () => veiled(ctx, presence, draw) : draw });
     const net = !still && netFlightAt(enemy, frame.time);
     if (net && onScreen(project(view, net.x, net.y), 95)) {
       const airborne = depthOf(view.rot, net.x, net.y) + .11;
@@ -1144,6 +1205,25 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       drawables.push({ depth: Math.max(depth, outsideWall) + .008,
         draw: () => drawLetterTransfer(ctx, view, letterOrigin(view, letter.from), letter, age, still) });
     }
+  }
+
+  for (const crossing of frame.crossings ?? []) {
+    const { enemy, sector, inside, along, presence } = crossing;
+    const pose = presence > 0 ? prepareEnemy(ctx, view, frame, { ...enemy, x: crossing.x, y: crossing.y, threshold: sector }) : undefined;
+    if (!pose) continue;
+    // By a door this camera does not see he is behind the house already.
+    const faced = VISIBLE_DOORS[view.rot].includes(sector);
+    const ground = depthOf(view.rot, crossing.x, crossing.y);
+    // On the steps he is in front of the broken boards; past the sill they lie between him and the camera.
+    const depth = !faced ? ground : inside > 0 ? houseDepth(view.rot) + .05 : Math.max(ground, outsideWall);
+    drawables.push({ depth, draw: () => {
+      ctx.save();
+      // The jamb and the lintel hide what is in the house already. Further out all of him is in the yard.
+      if (faced && inside > -CLEAR_OF_THE_DOOR) clipAtSill(ctx, view, sector, doorFacing(sector), along);
+      ctx.globalAlpha *= presence;
+      pose.draw();
+      ctx.restore();
+    } });
   }
 
   for (const fallen of bodies ?? []) {
@@ -1236,6 +1316,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawMist(ctx, view, frame.time); ctx.restore();
   }
   else drawCloudShadows(ctx, view, frame.time);
+  if (frame.daySign) liftingFlock(ctx, view, frame.daySign, frame.time);
   drawTopOverlays(ctx, view, frame);
   ctx.restore();
   return actors;
@@ -1326,6 +1407,9 @@ function drawLanternMoths(ctx: CanvasRenderingContext2D, x: number, y: number, z
   }
   ctx.restore();
 }
+
+/** The full moon's story takes the yard as its set; the two shots of the drive film it. */
+const watched = ({ film, moonLot }: WorldFrame): boolean => !!(film || moonLot);
 
 function drawBuildTile(ctx: CanvasRenderingContext2D, view: View, cell: Cell, ghost: WorldFrame['ghost']): void {
   diamond(ctx, view, cell.x, cell.y, 0.03);
@@ -1573,8 +1657,8 @@ function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: Wo
           ctx.strokeRect(-width * z / 2, -(door.h + 6) * k * z, width * z, (door.h + 8) * k * z); ctx.restore();
         }
         // Door health: always in sight by night, it is the thing being defended. By day a sound
-        // door needs no bar; the panel has the figures.
-        if (frame.night || ratio < 0.999 || frame.doorHighlight === sector || work) {
+        // door needs no bar; the panel has the figures. A yard that is only watched is a picture: no gauge on it.
+        if (!watched(frame) && (frame.night || ratio < 0.999 || frame.doorHighlight === sector || work)) {
           const barW = 46 * z;
           const barY = p.y - (h + 3) * z;
           meter(ctx, p.x - barW / 2, barY, barW, 4 * z, ratio, ratio > 0.5 ? '#9fcf5a' : ratio > 0.2 ? '#f2a531' : '#e0432e');
@@ -1705,6 +1789,8 @@ function drawDevice(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame
     const joint = deviceJoint(device.type, device.facing, view.rot);
     drawWorkChips(ctx, p.x + joint.x * z, p.y + joint.y * z, z, work.age, workMaterial(device.type), device.id + 19);
   }
+  // Nothing is fired or mended from a yard that is only watched: neither wear bars nor readiness pips on its picture.
+  if (watched(frame)) return;
   if (work || (device.type !== 'fence' && device.hpRatio < 0.999 && state !== 'broken')) {
     const barW = 28 * z;
     const barX = p.x - barW / 2;
@@ -1797,7 +1883,7 @@ function drawDevice(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = device.state === 'armed' ? '#1a1206' : '#b9b9b9';
-    ctx.font = `700 ${13 * z * grow}px "DIN Condensed","Arial Narrow",sans-serif`;
+    ctx.font = `700 ${13 * z * grow}px ${HUD_FACE}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(device.label, lx, ly + 1);
@@ -1820,9 +1906,9 @@ function asleep(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const bob = Math.sin(time * 1.6) * 0.8 * z;
-  ctx.font = `italic 700 ${9 * z}px "DIN Condensed","Arial Narrow",sans-serif`;
+  ctx.font = `italic 700 ${9 * z}px ${HUD_FACE}`;
   ctx.fillText('z', x - 4 * z, y + 1.5 * z + bob);
-  ctx.font = `italic 700 ${11 * z}px "DIN Condensed","Arial Narrow",sans-serif`;
+  ctx.font = `italic 700 ${11 * z}px ${HUD_FACE}`;
   ctx.fillText('z', x + 3.5 * z, y - 0.5 * z - bob);
   ctx.textBaseline = 'alphabetic';
 }
@@ -1848,7 +1934,7 @@ export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle
   const p = project(view, particle.x, particle.y);
   if (particle.kind === 'text') {
     ctx.globalAlpha = 1 - t * t;
-    ctx.font = `700 ${15 * z}px "DIN Condensed","Arial Narrow",sans-serif`;
+    ctx.font = `700 ${15 * z}px ${HUD_FACE}`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(12,8,4,0.9)';
@@ -1960,22 +2046,12 @@ function movingPixel(device: DeviceVisual, view: View, p: { x: number; y: number
   return poseSample.getImageData(0, 0, 1, 1).data[3]! > 64;
 }
 
-function devicePixel(device: DeviceVisual, view: View, p: { x: number; y: number }, art: DefenseArt, dx: number, dy: number, frame: DeviceFrame, logLayer?: LogLayer): boolean {
-  const image = sprite(art.key);
-  if (!image) return logLayer !== 'far' && dx * dx + (dy + 17) ** 2 <= 17 ** 2;
-  const wear = frame.defenseMotion?.at(device.id);
-  const reacting = wear && !calmMotion() && (frame.time - wear.hitAt < .36 || frame.time - wear.brokeAt < .7
-    || (device.type === 'fence' && Math.abs(wear.pullX) + Math.abs(wear.pullY) > .001));
-  const assembling = device.assemblyAge !== undefined && device.assemblyAge < BUILD_SEAT + BUILD_BOUNCE && !calmMotion();
-  if (device.state === 'active' || device.state === 'rearming' || reacting || assembling) {
-    // Allow one painting around the rig and the path to an aimed log's victim.
-    const reach = art.h * Math.max(1, image.w / image.h) + 8;
-    const target = device.logTarget ? project(view, device.logTarget.x, device.logTarget.y) : p;
-    const tx = (target.x - p.x) / view.zoom, ty = (target.y - p.y) / view.zoom;
-    if (dx < Math.min(0, tx) - reach || dx > Math.max(0, tx) + reach ||
-        dy < Math.min(0, ty) - reach || dy > Math.max(0, ty) + reach) return false;
-    return movingPixel(device, view, p, art, dx, dy, frame, logLayer);
-  }
+/** Whether a trap has just been laid and is still coming down onto its tile. */
+const beingLaid = (device: DeviceVisual): boolean =>
+  device.assemblyAge !== undefined && device.assemblyAge < BUILD_SEAT + BUILD_BOUNCE && !calmMotion();
+
+/** Where a point beside a trap at rest falls on its painting, 0 to 1 across and down, leaning as its wear makes it lean. */
+function onDeviceArt(device: DeviceVisual, art: DefenseArt, image: Sprite, dx: number, dy: number): { u: number; v: number } {
   let localX = art.flip ? -dx : dx, localY = dy;
   if (device.hpRatio > 0 && device.hpRatio < .76) {
     const side = art.rear ? -1 : 1;
@@ -1985,7 +2061,25 @@ function devicePixel(device: DeviceVisual, view: View, p: { x: number; y: number
   }
   const [a, b, , d, e, f] = defensePaintMatrix(art, image.w / image.h);
   const x = (localX - e) / a;
-  const u = x / 200, v = (localY - f - b * x) / (200 * d);
+  return { u: x / 200, v: (localY - f - b * x) / (200 * d) };
+}
+
+function devicePixel(device: DeviceVisual, view: View, p: { x: number; y: number }, art: DefenseArt, dx: number, dy: number, frame: DeviceFrame, logLayer?: LogLayer): boolean {
+  const image = sprite(art.key);
+  if (!image) return logLayer !== 'far' && dx * dx + (dy + 17) ** 2 <= 17 ** 2;
+  const wear = frame.defenseMotion?.at(device.id);
+  const reacting = wear && !calmMotion() && (frame.time - wear.hitAt < .36 || frame.time - wear.brokeAt < .7
+    || (device.type === 'fence' && Math.abs(wear.pullX) + Math.abs(wear.pullY) > .001));
+  if (device.state === 'active' || device.state === 'rearming' || reacting || beingLaid(device)) {
+    // Allow one painting around the rig and the path to an aimed log's victim.
+    const reach = art.h * Math.max(1, image.w / image.h) + 8;
+    const target = device.logTarget ? project(view, device.logTarget.x, device.logTarget.y) : p;
+    const tx = (target.x - p.x) / view.zoom, ty = (target.y - p.y) / view.zoom;
+    if (dx < Math.min(0, tx) - reach || dx > Math.max(0, tx) + reach ||
+        dy < Math.min(0, ty) - reach || dy > Math.max(0, ty) + reach) return false;
+    return movingPixel(device, view, p, art, dx, dy, frame, logLayer);
+  }
+  const { u, v } = onDeviceArt(device, art, image, dx, dy);
   if (!logLayer) return paintedPixel(image, u, v);
   if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
   const source = stillLogLayer(art, image, image.img, logLayer);
@@ -2027,8 +2121,33 @@ function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: numb
   return best && { device: best, depth: bestDepth };
 }
 
-/** Visible paint and controls receive the pointer in painter's order, then the occupied ground tile. */
-export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: number, sy: number, nightControls = false, houseHpRatio = 1, frame?: DeviceFrame): DeviceVisual | null {
+/**
+ * The nearest trap with this point in a gap of its frame, between its posts. Where its paint should be and is not, it has
+ * just moved away; and one still coming down is not there yet.
+ */
+function deviceAround(view: View, devices: readonly DeviceVisual[], sx: number, sy: number) {
+  let best: DeviceVisual | null = null;
+  let bestDepth = -Infinity;
+  for (const placed of devices) {
+    const device = deviceDuringRepair(placed);
+    const depth = device.cutaway ? Infinity : depthOf(view.rot, device.x + 0.5, device.y + 0.5) + 0.3;
+    if (depth < bestDepth || beingLaid(device)) continue;
+    const art = deviceArt(device.type, device.facing, devicePose(device), view.rot), image = sprite(art.key);
+    if (!image) continue;
+    const p = project(view, device.x + 0.5, device.y + 0.5);
+    const { u, v } = onDeviceArt(device, art, image, (sx - p.x) / view.zoom, (sy - p.y) / view.zoom + (device.placementLift ?? 0));
+    if (!foliageAt(image.img, u, v, image.w / image.h) || paintedPixel(image, u, v)) continue;
+    bestDepth = depth;
+    best = device;
+  }
+  return best && { device: best, depth: bestDepth };
+}
+
+/**
+ * Visible paint and controls receive the pointer in painter's order, then the occupied ground tile, then the gaps in a
+ * trap's frame. There, whatever else answers a click and is seen through it goes first: `seenThrough` tells the yard's.
+ */
+export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: number, sy: number, nightControls = false, houseHpRatio = 1, frame?: DeviceFrame, seenThrough?: () => boolean): DeviceVisual | null {
   if (!inView(view, sx, sy)) return null;
   const front = frontDevicePaint(view, devices, sx, sy, nightControls, frame);
   const time = frame?.time ?? 0;
@@ -2039,9 +2158,9 @@ export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: num
   if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, revealed(front.device))) return front.device;
   const g = unproject(view, sx, sy);
   const tile = devices.find(d => d.x === Math.floor(g.gx) && d.y === Math.floor(g.gy));
-  if (tile?.cutaway) return tile;
-  if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, revealed(tile))) return null;
-  return tile;
+  if (tile && (tile.cutaway || !behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, revealed(tile)))) return tile;
+  const around = deviceAround(view, devices, sx, sy);
+  return around && !behindScenery(view, sx, sy, around.depth, houseHpRatio, time, revealed(around.device)) && !seenThrough?.() ? around.device : null;
 }
 
 function propPaintedAt(view: View, prop: Prop, sx: number, sy: number, lean = 0): boolean {
@@ -2117,8 +2236,8 @@ export function yardItemVisible(view: View, sx: number, sy: number, depth: numbe
   return !front || front.depth <= depth;
 }
 
-/** The painted silhouettes receive clicks as well as their original ground footprints. */
-export function pickProp(view: View, kinds: readonly PropKind[], sx: number, sy: number, houseHpRatio = 1): PropKind | null {
+/** The painted silhouettes receive clicks as well as their original ground footprints, left out when only the `painted` counts. */
+export function pickProp(view: View, kinds: readonly PropKind[], sx: number, sy: number, houseHpRatio = 1, painted = false): PropKind | null {
   if (!inView(view, sx, sy)) return null;
   let picked: PropKind | null = null, front = -Infinity;
   for (const prop of PROPS) {
@@ -2127,13 +2246,14 @@ export function pickProp(view: View, kinds: readonly PropKind[], sx: number, sy:
     if (depth > front && propPaintedAt(view, prop, sx, sy)) { picked = prop.kind; front = depth; }
   }
   if (picked && !behindScenery(view, sx, sy, front, houseHpRatio)) return picked;
+  if (painted) return null;
   const g = unproject(view, sx, sy);
   const tile = propAt(g.gx, g.gy, kinds);
   return tile && !behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio) ? tile : null;
 }
 
-/** Which door, if any, is under the pointer (for daytime repairs). */
-export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0, repair?: (sector: SectorId) => boolean): SectorId | null {
+/** Which door, if any, is under the pointer (for daytime repairs): its boards, or the ground before it unless only the `painted` counts. */
+export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0, repair?: (sector: SectorId) => boolean, painted = false): SectorId | null {
   if (!inView(view, sx, sy)) return null;
   const g = unproject(view, sx, sy);
   for (const sector of VISIBLE_DOORS[view.rot]) {
@@ -2142,7 +2262,7 @@ export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, t
     const dx = sx - p.x, localY = sy - p.y - dx * door.rise / door.w;
     const jamb = Math.abs(dx) < (door.w / 2 + 6) * scale && localY > -(door.h + 5) * scale && localY < 10 * scale;
     const entry = ENTRIES[sector];
-    if (!jamb && Math.hypot(g.gx - (entry.x + 0.5), g.gy - (entry.y + 0.5)) >= 1.1) continue;
+    if (!jamb && (painted || Math.hypot(g.gx - (entry.x + 0.5), g.gy - (entry.y + 0.5)) >= 1.1)) continue;
     // The boards stand on the facade. The alternative repair target lies flat at the approach.
     const depth = jamb ? barricadeDepth(view.rot) : depthOf(view.rot, g.gx, g.gy);
     if (!behindScenery(view, sx, sy, depth, houseHpRatio, time, repair?.(sector) ? leafyProps : undefined)) return sector;

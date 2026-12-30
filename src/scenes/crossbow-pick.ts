@@ -25,8 +25,10 @@ import { CrossbowDesk } from './crossbow-desk';
 
 /** Pixels around a figure's chest a click still counts for him: they are small on a camera. */
 const PICK_SLACK = 30;
-/** How dark the feed goes while nobody is at the desk. */
-const UNATTENDED_SHADE = 0.42;
+/** How dark the feed goes while nobody is at the desk, and while he stands in the opening: the bolt is what he went out for. */
+const UNATTENDED_SHADE = 0.42, SHOT_SHADE = 0.1;
+/** How fast the shade comes and goes (per second), and how long the yard stays clear once the bolt has left. */
+const SHADE_RATE = 9, CLEAR_AFTER_SHOT = 0.95;
 /** How high above the sill the bolt leaves, in feed pixels at zoom 1: a man's shoulder at a door, the barn roof at a window. */
 const LOOSE_HEIGHT = { door: 30, window: 51 } as const;
 /** Seconds after the shot before the bar or the shutter is heard again: the bolt's sounds and the count come first. */
@@ -65,6 +67,8 @@ export class CrossbowPick {
   private sightAt: Point | null = null;
   private swing: { at: number; from: Point } | null = null;
   private closeAt: number | null = null;
+  /** What is over the feed right now, on its way to what this moment of the trip asks for. */
+  private shade = 0;
   private cockSounded = false;
   private note: { text: string; until: number; sector: SectorId } | null = null;
   private readonly bandText = el('span');
@@ -283,10 +287,20 @@ export class CrossbowPick {
     }
     const trip = this.trip;
     if (trip) this.step(trip);
+    const shade = this.shadeDue();
+    this.shade = calmMotion() ? shade : shade + (this.shade - shade) * Math.exp(-dt * SHADE_RATE);
     const barn = this.picking?.sector === 'grange' || this.trip?.sector === 'grange';
     this.barnFraming = calmMotion() ? Number(barn) : clamp01(this.barnFraming + (barn ? 1 : -1) * dt / .3);
     this.syncBand();
     this.sync();
+  }
+
+  private shadeDue(): number {
+    const trip = this.trip;
+    if (!trip) return 0;
+    const shooting = trip.arrivedAt !== null && trip.outcome === null;
+    const landing = this.shot !== null && this.sim.time - this.shot.at < CLEAR_AFTER_SHOT;
+    return shooting || landing ? SHOT_SHADE : UNATTENDED_SHADE;
   }
 
   /** Keeps the choice on someone still there, the order of the marks steady, and the choice on whoever the pointer has just moved onto. */
@@ -415,6 +429,10 @@ export class CrossbowPick {
     const sector = this.camera();
     this.feedSector = sector;
     this.bodies = [];
+    if (this.shade > .004) {
+      ctx.fillStyle = `rgba(8,7,6,${this.shade})`;
+      ctx.fillRect(view.x, view.y, view.w, view.h);
+    }
     const trip = this.trip;
     if (!trip && boltsLeft(this.state) === 0) return;
     const ids = new Set(pickable(this.sim, inSectorOf(sector)));
@@ -441,8 +459,6 @@ export class CrossbowPick {
       const chosen = this.bodies.find((b) => b.id === selected);
       if (chosen) drawPickMark(ctx, { x: chosen.x, y: chosen.y - chosen.h * 0.55 }, Math.max(8, chosen.h * 0.17), 'chosen');
     } else if (trip) {
-      ctx.fillStyle = `rgba(8,7,6,${UNATTENDED_SHADE})`;
-      ctx.fillRect(view.x, view.y, view.w, view.h);
       const time = this.sim.time;
       const body = this.bodies.find((b) => b.id === trip.target);
       if (body && trip.outcome === null) {
@@ -526,6 +542,7 @@ export class CrossbowPick {
     this.post.dispose();
     this.picking = null;
     this.trip = null;
+    this.shade = 0;
     this.band.remove();
     this.actions.remove();
     this.awayNotice.remove();

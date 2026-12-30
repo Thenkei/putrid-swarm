@@ -40,7 +40,7 @@ try {
   const forecast = () => page.locator('.search-return').innerText();
   const cost = page.locator('.search-cost');
   assert.match(await cost.innerText(), /30 min.*premier geste/);
-  assert.match(await page.locator('.salvage-instruction').innerText(), new RegExp(`Au-delà de ${free} pièces tournées, chacune coûte 1 min de jour\\.`));
+  assert.match(await page.locator('.salvage-instruction').innerText(), new RegExp(`Après ${free} pièces tournées, chacune coûte 1 min de jour\\.`));
   assert.equal(await status.innerText(), `Pièces tournées : 0 sur ${free}`);
   const before = await forecast();
 

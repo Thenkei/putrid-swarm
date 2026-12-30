@@ -116,6 +116,24 @@ export const assetUrl = (key: string): string | undefined => sprites.get(key)?.e
 export const spriteElement = (key: string): HTMLImageElement | undefined => sprites.get(key)?.element;
 export const spriteKeys = (): IterableIterator<string> => sprites.keys();
 
+const pictures = new Map<string, HTMLImageElement>();
+
+/** A picture that the scene showing it imports by itself. It is drawn from as soon as it has a `naturalWidth`. */
+export function pictureFor(url: string): HTMLImageElement {
+  let picture = pictures.get(url);
+  if (!picture) {
+    picture = new Image();
+    picture.src = url;
+    pictures.set(url, picture);
+  }
+  return picture;
+}
+
+/** Decodes such pictures before they show. Never rejects: one that cannot be had is not drawn. */
+export async function warmPictures(urls: readonly string[]): Promise<void> {
+  await Promise.allSettled(urls.map(url => pictureFor(url).decode()));
+}
+
 // ───────────────────────────── Decoded art ─────────────────────────────
 
 // An image element is decoded by whichever frame first draws it, on the main thread, and again for every new scale

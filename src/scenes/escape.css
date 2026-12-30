@@ -17,12 +17,10 @@
 }
 .escape[data-stop=bridge] { background-position: left bottom; }
 .escape[data-shot] { background: transparent; }
-.escape[data-bank] { background:linear-gradient(90deg, transparent 53%, #21160efa 79%); }
+/* The shore is shaded on the stage, with its painting (paintShore, render/river.ts). */
+.escape[data-bank] { background:transparent; }
 .escape .escape-dry { display:block; margin-top:12px; color:#ffb588; }
 .escape-page .escape-station-back { display:block; width:100%; margin-top:12px; color:#ffce85; }
-@media (max-aspect-ratio:1/1) {
-  .escape[data-bank] { background:transparent; }
-}
 @media (max-height:430px), (max-width:680px) {
   .river-trip.escape-strip { border-block-width:12px; padding:6px; }
   .river-trip.escape-strip .escape-skip { right:8px; top:4px; }
@@ -46,7 +44,18 @@
     top:101%; min-width:140px; min-height:46px; font-size:17px; transform-origin:top center;
   }
 }
-.escape-strip:not([hidden]) {
+/* A film and the sheet take turns. */
+@media (prefers-reduced-motion:no-preference) {
+  .escape-strip, .escape-page[data-seen] { transition:opacity .28s ease-out, display .28s allow-discrete; }
+  .escape-strip span { transition:opacity .28s ease-out; }
+  @starting-style { .escape-strip { opacity:0; } }
+}
+:is(.escape-strip, .escape-page)[hidden] { display:none; opacity:0; pointer-events:none; }
+.escape-strip .is-over { opacity:0; }
+/* The last place, on its way out (escape-turn.ts). What it carries is only a picture by now. */
+.escape-left, .escape-left > :is(canvas, div) { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.escape-left * { animation:none !important; }
+.escape-strip {
   position: absolute;
   inset: 0;
   border-block: 34px solid #0b0908;
@@ -103,7 +112,7 @@
 .escape-page h1 { font: bold 32px/1.08 var(--slab-font); margin: 12px 0; outline: none; }
 .escape-page p { margin: 14px 0; }
 .escape-cargo { color: #d3cbac; letter-spacing: .8px; }
-.escape-page button, .escape-clue {
+.escape-page button {
   background: #261b12;
   border: 1px solid #856745;
   padding: 10px 13px;
@@ -121,13 +130,14 @@
 .escape .escape-page button { min-height:44px; }
 @media (min-aspect-ratio: 1001/1000) and (min-width:1161px) and (min-height:646px) {
   .escape .escape-page button { min-height:max(44px, calc(44px / var(--stage-scale))); }
+  .escape .escape-page header button { min-width:max(44px, calc(44px / var(--stage-scale))); }
 }
 .escape-actions { display: grid; gap: 7px; margin-top: 12px; }
 .escape-jump { display:none; }
 @media (max-height:540px), (max-width:420px) {
   .escape .escape-page .escape-jump { display:block; font-size:15px; padding:4px; color:#ffca76; }
 }
-.escape-actions button, .escape-clue {
+.escape-actions button {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -163,33 +173,18 @@
   }
   @keyframes escape-line { from { transform:scaleX(0); } }
 }
-.escape button:enabled:is(:hover, :focus-visible) { background:#68401b; color:white; border-color:#ffce7f; }
-.escape .escape-clue {
-  -webkit-tap-highlight-color:transparent;
-  position:absolute; left:28%; top:75%; transform:translate(-50%,-50%); padding:0;
-  background:none; border:none; display:grid; place-items:center;
+.escape button:enabled:is(:hover, :focus-visible, .is-pointed) { background:#68401b; color:white; border-color:#ffce7f; }
+/* A look around before leaving: the thing is on the painting, and lights up with its line (escape-things.ts). */
+.escape-actions .escape-look, .escape button.escape-look:enabled:is(:hover, :focus-visible, .is-pointed) {
+  padding-left:44px; background-image:url('../cursors/inspect.svg'); background-position:10px center; background-size:25px; background-repeat:no-repeat;
 }
-.escape-clue .escape-label {
-  padding:10px 12px; min-height:48px; color:#fff1cf; background:#261b12f5;
-  border:2px solid #ffd390; box-shadow:0 5px 25px #0e0908ad;
-}
-.escape-clue .escape-label::before { content:'⊕'; color:#ffce7f; font-size:24px; }
-.escape button.escape-clue:is(:hover, :focus-visible) { background:none; }
-.escape-clue:is(:hover, :focus-visible) .escape-label { background:#67421c; color:white; }
+.escape-actions .escape-look { background-color:#2b1f14; }
+.escape-tracks[aria-expanded=true] { border-color:#cdd87b; }
+.escape-tracks[aria-expanded=true] .escape-label { color:#e4eca6; justify-content:flex-start; }
+.escape-tracks[aria-expanded=true] .escape-label::before { content:'✓'; }
 .escape[data-stop=fork] {
   background-image:linear-gradient(90deg, transparent 58%, #1d140d 82%), url('./escape.webp');
   background-size:100% 100%,201% 201%; background-position:left top, 12% top;
-}
-.escape .escape-clue[data-move=inspect] {
-  left:34%; top:28%; height:43%; transform:translateX(-50%);
-  min-width:24%; place-items:end center;
-}
-.escape-clue[data-move=inspect] .escape-label {
-  position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:max-content;
-}
-.escape-clue[data-move=inspect] .escape-label::after {
-  content:''; position:absolute; bottom:100%; height:36px; width:2px; left:50%;
-  background:#ffe0a6; box-shadow:0 1px 3px #241308;
 }
 .escape-rubbing {
   position:absolute; top:58%; left:31%; margin:0; transform:translateX(-50%) rotate(-3deg);
@@ -198,8 +193,12 @@
 }
 .escape-rubbing::before { content:''; display:block; background:url('./escape-imprint.svg') center / contain no-repeat; aspect-ratio:360/124; }
 @media (prefers-reduced-motion:no-preference) {
-  .escape-rubbing::before { animation:sign-trace .56s ease-out; }
+  /* The sheet is laid on the sign, then the pencil brings the letters up. */
+  .escape-rubbing { animation:register-turned .3s cubic-bezier(.16, 1, .3, 1); }
+  .escape-rubbing::before { animation:sign-trace .56s .22s ease-out backwards; }
   @keyframes sign-trace { from { clip-path:inset(0 0 0 100%); } to { clip-path:inset(0); } }
+  .escape-register { animation:register-turned .3s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes register-turned { from { opacity:0; translate:0 34px; rotate:3deg; } }
 }
 .escape .escape-actions button:disabled { opacity:.55; cursor:default; background:#231912; }
 .day-actions .escape-start { border-color:#edb259; color:#ffce7f; }
@@ -222,13 +221,9 @@
   .escape .escape-page p { margin:10px 0; font-size:16px; }
   .escape-page button, .escape-page .escape-back { font-size:16px; padding:7px; }
   .escape-page .escape-voice, .escape-cb div { font-size:16px; }
-  .escape .escape-clue { transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); }
-  .escape-clue .escape-label { font-size:16px; min-height:44px; gap:6px; padding:6px; }
-  .escape .escape-clue[data-move=inspect] { top:27%; left:26%; width:30%; height:56%; }
-  .escape-clue[data-move=inspect] .escape-label {
-    transform:translateX(-50%) scale(calc(1 / var(--stage-scale))); transform-origin:center bottom;
+  .escape-actions .escape-look, .escape button.escape-look:enabled:is(:hover, :focus-visible, .is-pointed) {
+    padding-left:36px; background-position:7px center; background-size:22px;
   }
-  .escape-clue[data-move=inspect] .escape-label::after { height:14px; }
   .escape-rubbing {
     left:25%; top:56%; width:min(42%, calc(264px / var(--stage-scale)));
     font-size:calc(16px / var(--stage-scale));
@@ -238,14 +233,15 @@
     min-height:calc(44px / var(--stage-scale));
   }
   .escape-strip span { font-size:max(25px,calc(15px / var(--stage-scale))); }
-  .escape[data-stop=fork] { background-position:left top, 20% top; }
+  .escape[data-stop=fork] { background-position:left top, 20% top; --slide:-8.08%; }
 }
 @media (min-aspect-ratio: 1001/1000) and (max-width: 1160px) {
   #stage:has(.escape:is([data-stop=seat],[data-stop=boot])) #game { transform:translateX(-14%); }
   #stage:has(.escape[data-stop=call]) #game { transform:translateX(-6%); }
   #stage:has(.escape[data-stop=forest]) #game { transform:translateX(-12%); }
+  /* The slide leaves the stage bare on the right: the painting goes into the dark before its edge, as the fork does. */
+  .escape:is([data-stop=call],[data-stop=seat],[data-stop=boot],[data-stop=forest]) { background:linear-gradient(90deg, transparent 56%, #1d140d 82%); }
   .escape[data-stop=bridge] { background-position:left bottom, 33% bottom; }
-  .escape .escape-clue:not([data-move=inspect]) { max-width:min(100%,46vw); }
 }
 @media (max-aspect-ratio: 1/1) {
   #stage:has(.escape) { top:0; margin-top:calc(360px * var(--stage-scale)); }
@@ -260,29 +256,10 @@
   .escape-page header { margin:0 -16px; padding:0 16px; }
   .escape .escape-page h1 { font-size:25px; }
   .escape .escape-page button { font-size:17px; }
-  .escape[data-stop=fork] { background-image:url('./escape.webp'); background-size:201% 201%; background-position:0 top; }
-  .escape .escape-clue[data-move=inspect] { left:46%; height:62%; }
+  .escape[data-stop=fork] { background-image:url('./escape.webp'); background-size:201% 201%; background-position:0 top; --slide:12.12%; }
   .escape-rubbing { left:50%; top:auto; bottom:5%; width:min(50%, calc(246px / var(--stage-scale))); }
 }
 
-/* The man holds the register 44% of the way across the uncut plate. */
-.escape[data-stop=barrier] .escape-clue[data-move=ledger],
-.escape[data-stop=signal] .escape-clue.escape-tracks {
-  transform:translateX(-50%); top:32%; left:44%; width:18%; height:37%;
-}
-.escape[data-stop=signal] .escape-clue.escape-tracks {
-  top:50%; left:25%; width:24%; height:42%;
-}
-.escape[data-stop=barrier] .escape-clue .escape-label, .escape-tracks .escape-label {
-  position:absolute; bottom:0; left:50%; width:max-content;
-  transform:translateX(-50%) scale(max(1,calc(1 / var(--stage-scale)))); transform-origin:bottom center;
-}
-.escape[data-stop=barrier] .escape-clue .escape-label::after {
-  content:''; position:absolute; bottom:100%; height:46px; width:2px; left:50%;
-  background:#ffe0a6; box-shadow:0 1px 3px #241308;
-}
-.escape-tracks[aria-expanded=true] .escape-label { color:#e4eca6; border-color:#cdd87b; }
-.escape-tracks[aria-expanded=true] .escape-label::before { content:'✓'; }
 .escape-page .escape-evidence {
   border-inline-start:3px solid #e6b869; padding:6px 12px; color:#ffddab; font-style:italic;
 }
@@ -305,9 +282,7 @@
 .escape-register[data-status=isolated] strong { color:#912d21; }
 @media (max-width:1160px), (max-height:645px), (max-aspect-ratio:1/1) {
   #stage:has(.escape[data-stop=barrier]) #game { transform:translateX(-18%); }
-  .escape[data-stop=barrier] .escape-clue[data-move=ledger] { left:26%; top:30%; height:46%; }
-  .escape[data-stop=barrier] .escape-clue .escape-label::after { height:20px; }
-  .escape[data-stop=signal] .escape-clue.escape-tracks { left:21%; }
+  .escape[data-stop=barrier] { --slide:-18%; }
   .escape-register {
     top:62%; left:25%; width:min(298px,calc(549px * var(--stage-scale)));
     transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))) rotate(-2deg);
@@ -316,9 +291,14 @@
   .escape-register b { font-size:23px; }
   .escape-register strong { font-size:16px; }
 }
+@media (min-aspect-ratio:1001/1000) and (max-width:1160px), (min-aspect-ratio:1001/1000) and (max-height:645px) {
+  .escape[data-stop=barrier] { background:linear-gradient(90deg, transparent 56%, #1d140d 82%); }
+}
 @media (max-aspect-ratio:1/1) {
   #stage:has(.escape[data-stop=barrier]) #game { transform:none; }
-  .escape[data-stop=barrier] .escape-clue[data-move=ledger] { left:44%; top:28%; height:57%; }
-  .escape[data-stop=signal] .escape-clue.escape-tracks { left:34%; }
+  .escape[data-stop=barrier] { --slide:0; }
   .escape-register { top:58%; left:50%; width:min(280px,80vw); }
 }
+/* The open road is drawn on the stage, which slides it by its own measure (paintShore, render/river.ts). */
+@media (max-width:1160px), (max-height:653px) { .escape[data-stop=signal] { --slide:-10.17%; } }
+@media (max-aspect-ratio:1/1) { .escape[data-stop=signal] { --slide:10.89%; } }

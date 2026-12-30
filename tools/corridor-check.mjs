@@ -64,6 +64,10 @@ async function tour(lang,touch) {
         const next=document.querySelector('.corridor-shot')?.getBoundingClientRect();
         const phase=document.querySelector('.corridor strong')?.getBoundingClientRect();
         if(next?.height && next.top<phase.bottom-1)issues.push('clock over title');
+        // The countdown to the shot stands under the door and what he is doing there, on the same axis.
+        const middle=r=>r.left+r.width/2;
+        if(next?.height && Math.abs(middle(next)-middle(document.querySelector('.corridor-door').parentElement.getBoundingClientRect()))>1)
+          issues.push('shot off its column');
         return issues;
       });
       if(issues.length)errors.push({label,lang,width,issues});

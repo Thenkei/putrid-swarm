@@ -11,8 +11,13 @@ import { noteFailingCamera } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
 import { LOCATION_IDS, type GameState, type LocationId, type Result } from '../src/core/types';
 import { setLang } from '../src/engine/i18n';
+import PIECES from '../src/render/map-fronts.json';
+import { drawVillageAccess } from '../src/render/village-access';
+import { drawFlowers } from '../src/scenes/flowers';
 import { reachableNotes, villageLine } from '../src/scenes/outing-notes';
 import { openingDate, openingNews, villageAccess } from '../src/scenes/village-access';
+
+const [manifest] = Object.values(import.meta.glob<Record<string, { w: number; h: number }>>('../public/assets/manifest.json', { eager: true, import: 'default' })) as [Record<string, { w: number; h: number }>];
 
 function unwrap<T>(result: Result<T, unknown>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.error));
@@ -66,6 +71,26 @@ describe('the village opens for the week', () => {
   });
 });
 
+describe('what closes the four places on the map', () => {
+  it('has every painted piece on the sheet that ships', () => {
+    const { w, h } = manifest.map_fronts!;
+    for (const [name, piece] of Object.entries(PIECES)) {
+      expect(piece.x + piece.w, name).toBeLessThanOrEqual(w);
+      expect(piece.y + piece.h, name).toBeLessThanOrEqual(h);
+    }
+  });
+
+  it('draws nothing, closed, opening or open, until that sheet has loaded', () => {
+    const calls: string[] = [];
+    const brush = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
+      get: (own, key) => key in own ? own[String(key)] : () => { calls.push(String(key)); },
+    }) as unknown as CanvasRenderingContext2D;
+    for (let n = 1; n <= 5; n++) drawVillageAccess(brush, day(n), .6, false, new Set(LOCATION_IDS));
+    expect(calls).toContain('translate');
+    expect(calls.filter(call => /^(draw|fill|stroke|put)/.test(call))).toEqual([]);
+  });
+});
+
 describe('the fourteenth daisy', () => {
   it('survives the drive and a reload, costs one quarter hour once and changes what Hugo remembers at the gate', () => {
     const there = visit(day(3), 'shed');
@@ -98,6 +123,20 @@ describe('the fourteenth daisy', () => {
     expect(reachableNotes({ ...state, hoursLeft: .5 })).toEqual([]);
     const exact = visit({ ...state, hoursLeft: .75 }, 'shed');
     expect(home(tendFlowers(exact, 'laid')).hoursLeft).toBe(0);
+  });
+
+  it('leaves on the shed’s floor thirteen that wither by Friday, or a whole row that keeps', () => {
+    vi.stubGlobal('Image', class { src = ''; naturalWidth = 464; });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const floor = (n: number, flags: Record<string, number> = {}, where: GameState['where'] = 'shed') => {
+      const drawn: string[] = [];
+      const ctx = { drawImage: (picture: { src: string }) => drawn.push(picture.src.replace(/^.*\/shed-|\.webp.*$/g, '')) };
+      drawFlowers(ctx as unknown as CanvasRenderingContext2D, { ...day(n), where, flags });
+      return drawn;
+    };
+    expect([1, 2, 3, 5, 6, 7].map(n => floor(n))).toEqual([[], [], ['daisies'], ['daisies'], ['daisies-faded'], ['daisies-faded']]);
+    expect([4, 7].map(n => floor(n, { [FLOWERS.laid]: 4 }))).toEqual([['daisies-whole'], ['daisies-whole']]);
+    expect(floor(3, {}, 'post')).toEqual([]);
   });
 });
 

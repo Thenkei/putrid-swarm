@@ -16,6 +16,60 @@ export function loadRiver() {
   river.src = riverUrl;
 }
 
+/** Resolves once the painting can be cut from. Without it the road along the river is painted all the same. */
+export async function riverReady() {
+  loadRiver();
+  await river!.decode().catch(() => {});
+}
+
+/** The two stretches of open water, clear of the boat and the banks. */
+const OPEN = [[490, 703, 330, 78], [630, 246, 200, 112]] as const;
+let calm: HTMLCanvasElement | undefined;
+
+/**
+ * Calm water, for a river seen from the road above it: both stretches, one melting into the other, so that it comes back
+ * on itself without a seam. From up there it no longer holds the trees of the far bank upside down but the morning sky:
+ * the reflections are drawn out along the ripples, which stay, and the whole is washed with the grey of the open water.
+ */
+export function calmWater(): HTMLCanvasElement | undefined {
+  if (calm || !river?.naturalWidth) return calm;
+  const [w, h] = [512, 256];
+  const sheet = () => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const lay = sheet(), over = sheet();
+  const c = lay.getContext('2d')!, o = over.getContext('2d')!;
+  const painting = river;
+  const pour = (into: Brush, [x, y, width, height]: typeof OPEN[number], dx: number, dy: number) =>
+    into.drawImage(painting, x, y, width, height, dx, dy, w, h);
+  pour(c, OPEN[0], 0, 0);
+  // The second hides both pairs of edges of the first: whole along them, gone in the middle.
+  for (const across of [true, false]) {
+    const stretch = OPEN[across ? 1 : 0];
+    o.globalCompositeOperation = 'copy';
+    pour(o, stretch, across ? -w / 2 : 0, across ? 0 : -h / 2);
+    o.globalCompositeOperation = 'source-over';
+    pour(o, stretch, across ? w / 2 : 0, across ? 0 : h / 2);
+    const fade = o.createLinearGradient(0, 0, across ? w : 0, across ? 0 : h);
+    for (const [at, alpha] of [[0, 1], [.07, 1], [.24, 0], [.76, 0], [.93, 1], [1, 1]] as const) fade.addColorStop(at, `rgba(0,0,0,${alpha})`);
+    o.globalCompositeOperation = 'destination-in';
+    o.fillStyle = fade;
+    o.fillRect(0, 0, w, h);
+    c.drawImage(over, 0, 0);
+  }
+  o.globalCompositeOperation = 'copy';
+  o.drawImage(lay, 0, 0);
+  for (let i = 1; i < 6; i++) {
+    c.globalAlpha = .86 / (i + 1);
+    for (const x of [i * 13, i * 13 - w]) c.drawImage(over, x, 0);
+  }
+  for (const [mode, colour, much] of [['color', '#5a7177', .66], ['overlay', '#a3b3b0', .55]] as const) {
+    c.globalAlpha = much;
+    c.globalCompositeOperation = mode;
+    c.fillStyle = colour;
+    c.fillRect(0, 0, w, h);
+  }
+  return calm = lay;
+}
+
 // Work in the painted coordinates of one 836 x 470 panel. Inset the source by
 // two pixels so sampling never picks up a seam from its neighbour.
 function backdrop(c: Brush, view: RiverView, time: number) {
@@ -54,6 +108,14 @@ export function paintShore(c: Brush, view: RiverView, time: number) {
   c.translate(-offset,0);
   backdrop(c,view,time);
   c.restore();
+  if (portrait) return;
+  // Behind the log it goes into the dark before its own edge. That shade is laid here and not by the page: on the way to
+  // the black the page thins out before the stage is dark, and the edge was seen through it.
+  const shade = c.createLinearGradient(1280*.53,0,1280*.79,0);
+  shade.addColorStop(0,'#21160e00');
+  shade.addColorStop(1,'#21160efa');
+  c.fillStyle = shade;
+  c.fillRect(0,0,1280,720);
 }
 
 function wake(c: Brush, time: number, x: number, y: number, width: number) {
@@ -137,12 +199,13 @@ export function paintPassage(c: Brush, move: Passage, t: number, oneArm = false,
     backdrop(c, ferry?'ferry':'skiff',t);
     const u = ferry ? ease(0,2.95,elapsed) : ease(-.45,3.8,elapsed);
     // Project equal distances into successively smaller steps with depth.
-    const z = 1/(1+(ferry?1:1.75)*u);
+    const z = 1/(1+(ferry?1.2:1.75)*u);
     const p = 1-(1-u)*z;
-    const x = ferry ? 839-369*p : (move==='cut'?415:320) + (move==='cut'?242:337)*p;
-    const y = ferry ? 547-198*p : 521-311*p;
+    const x = ferry ? 839-382*p : (move==='cut'?415:320) + (move==='cut'?242:337)*p;
+    // Up the ramp, then on over its hinge: she stops with her rear tyres on the deck, between the lorry and the wheelhouse.
+    const y = ferry ? 547-198*p-28*p**4 : 521-311*p;
     const w = (ferry?312:303)*z;
-    const distance = u*635;
+    const distance = u*(ferry?700:635);
     const bounce = ferry ? Math.sin(distance*.046)*4*(1-ease(260,340,distance)) : 1.4*Math.sin(distance*.08);
     // The ramp covers 32 painted pixels per turn of one radian, equivalent to .30 tiles.
     const wash = ferry ? 0 : ease(.58,1.66,elapsed);

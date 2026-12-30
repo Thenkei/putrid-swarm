@@ -14,10 +14,13 @@ export function prepareBand(duet: boolean) {
   const drums = duet ? picture(drumsUrl) : null;
   const salute = duet ? picture(saluteUrl) : null;
   return {
-    amp(ctx: CanvasRenderingContext2D, time: number) {
+    /** The close-up of the sticker. Left at `time`, it gives way from what was seen of it: `gone` counts the seconds since. */
+    amp(ctx: CanvasRenderingContext2D, time: number, gone = 0) {
       if (!amp.naturalWidth || time < .6 || time >= 3.55) return;
+      const shown = Math.min(1, (time - .6) * 4, (3.55 - time) * 3) - gone * 3;
+      if (shown <= 0) return;
       ctx.save();
-      ctx.globalAlpha *= Math.min(1, (time - .6) * 4, (3.55 - time) * 3);
+      ctx.globalAlpha *= shown;
       ctx.translate(-122, -173);
       ctx.scale(1.84, 1.84);
       ctx.drawImage(amp, 0, 0, 762, 506);

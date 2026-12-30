@@ -1,0 +1,15 @@
+{
+  "id": "stamp",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An office rubber stamp struck hard on a sheet of paper on a wooden desk: one firm wooden thunk with a short papery smack. A single hit under a third of a second, dry, close, starts immediately. No ink pad, second hit or echo. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:25.153Z",
+  "bytes": 10492,
+  "sha256": "effd7e5f395abf741cfbedb0029da465582b7c031456e211cef6a8d3a49fb60a"
+}

@@ -11,6 +11,7 @@ import { prepareYard } from './render/prepare';
 import { WarningScene, touchGate, warningSeen } from './scenes/notice';
 import { TitleScene } from './scenes/title';
 import { recordDiscoveries } from './scenes/notebook-entries';
+import { bringToHand } from './scenes/at-hand';
 import { bindNotebookShortcut } from './scenes/field-notebook';
 import { shortcutGuide } from './scenes/shortcut-guide';
 
@@ -69,7 +70,8 @@ async function boot(): Promise<void> {
   const [report] = await Promise.all([loadAssets((done, total) => loading.progress(done, total), openDesk), resolveKeyLabels()]);
   campaignReady = true;
   // Every campaign goes through the yard, and its ground is the longest thing to paint: begun beside the title.
-  void prepareYard(yardArt(), [], LIVE_BUDGET_MS).catch(error => console.warn('[boot] the yard was not painted ahead', error));
+  void prepareYard(yardArt(), [], LIVE_BUDGET_MS).catch(error => console.warn('[boot] the yard was not painted ahead', error))
+    .then(bringToHand);
   if (report.failed.length > 0) console.warn(`[assets] ${report.failed.length} asset(s) missing, using placeholders:`, report.failed);
 
   // Handy in development: `__app.state` in the console.

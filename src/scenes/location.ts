@@ -1,5 +1,5 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
-import { dayPeriod } from '../core/day-rhythm';
+import { dayPeriod, streetLight } from '../core/day-rhythm';
 import { canAskDance, canPostDance } from '../core/last-dance';
 import { confirmConvoy } from './day-choices';
 import { passingSound } from './day-signs';
@@ -8,12 +8,11 @@ import { hallDoor } from './dance-hall';
 import { danceReplySpot } from './dance-reply';
 import { danceLetterbox } from './dance-letterbox';
 import { drawSpare, spareSpot } from './migration';
-import { drawFlowers, flowerSpot } from './flowers';
+import { drawFlowers, flowerSpot, warmFlowers } from './flowers';
 import { notebookButton } from './field-notebook';
-import type { Find } from './find-notes';
 import { tapeLead } from '../core/tape';
 import { snackLead, windowLead } from './find-notes';
-import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
+import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES, type FindView } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
 
@@ -56,15 +55,15 @@ import { divertedAt, makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, stre
 import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite, warmArt } from '../engine/assets';
+import { assetUrl, pictureFor, sprite, warmArt, warmPictures } from '../engine/assets';
 import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
-import { el } from '../engine/dom';
+import { bringBack, el, putAway } from '../engine/dom';
 import { dayKey, digitShortcut } from '../engine/bindings';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
-import { calmMotion } from '../render/lighting';
+import { applyDayGrade, calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
@@ -72,15 +71,18 @@ import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTitle, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
 import { warmProps } from './search-props';
+import { warmSearched } from './searched';
+import { warmView } from './search-views';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
 import { caseAnswersLeft, crossbowChip, rackPlace, recordCaseAnswer, recordSealMissed, sealNumber } from '../core/crossbow-search';
 import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
 import { hasSiren, mayorHeardCall, recordMayorHeard } from '../core/siren';
 import { openSirenFind, soundNoonTest } from './siren-box';
-import { openRack, openRegister, policeProps, revealCase } from './seal-rack';
+import { openRack, openRegister, policeProps, rackOutline, revealCase } from './seal-rack';
 import { bookRead, markGaugeStrayed, readBook, strayGauge } from '../core/shell-trail';
 import { cashBookLying, cashBookSpot, openCashBook } from './shell-trail';
 import { gaugeReveal } from './till-drawer';
+import doorstepUrl from '../assets/grocery-doorstep.webp';
 import './met.css';
 
 const SEARCH_DUST_SECONDS = 0.78;
@@ -94,6 +96,22 @@ function neighborNote(id: NeighborId, note: NeighborNote, day?: number): string 
   // The mail carrier has a line of her own on each day before her last.
   const own = id === 'mail' && day !== undefined ? mailDayNote(day) : null;
   return own ? S().neighbor.mail.dayNote[own] : lines.firstNote;
+}
+
+/** A picture of the street that covers the whole stage, in the light of the hour. */
+function streetIn(url: string, dusk: number): HTMLCanvasElement {
+  const street = el('canvas', { class: 'street' });
+  const picture = pictureFor(url);
+  const paint = (): void => {
+    const frame = { x: 0, y: 0, w: street.width = picture.naturalWidth, h: street.height = picture.naturalHeight };
+    const ctx = street.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(picture, 0, 0);
+    applyDayGrade(ctx, frame, dusk);
+  };
+  if (picture.naturalWidth) paint();
+  else picture.addEventListener('load', paint, { once: true });
+  return street;
 }
 
 /** Once on the first return of the day. Keep first greetings, gifts and
@@ -147,6 +165,8 @@ export class LocationScene implements Scene {
   private mechanicVisit: MechanicVisit | null = null;
   /** Gérard was at his bench the last time this visit looked. */
   private mechanicIn = false;
+  /** Hugo is still in the street, and the street over the whole stage: the shop is not drawn behind it. */
+  private outside = false;
   /** The tow truck left during this visit: the place says so until Hugo drives off. */
   private towTruckLeft = false;
   private chiefStation: ChiefStation | null = null;
@@ -224,8 +244,9 @@ export class LocationScene implements Scene {
     return encounter?.kind === 'dispute' && encounter.location === this.id ? encounter : null;
   }
 
-  prepare(): Promise<void> {
-    return warmArt([locationPlate(this.id, this.state.day), ...artOf(this.id)]);
+  async prepare(): Promise<void> {
+    await Promise.all([warmArt([locationPlate(this.id, this.state.day), ...artOf(this.id)]), warmFlowers(this.state), warmSearched(this.id),
+      familyAtGrocery(this.state, this.id) && warmPictures([doorstepUrl])]);
   }
 
   enter(): void {
@@ -305,24 +326,24 @@ export class LocationScene implements Scene {
   private showFamily(then: () => void): void {
     this.app.state = markEpic(this.state, 'familySeen', this.state.day);
     this.app.save();
-    const portrait = el('img', { class: 'portrait' });
-    const url = assetUrl('por_family');
-    if (url) portrait.src = url;
-    portrait.alt = '';
+    this.outside = true;
     const title = line('Devant l’épicerie', 'Outside the grocery');
-    this.showGreeting(portrait, title, [
+    this.showGreeting(streetIn(doorstepUrl, 1 - this.state.hoursLeft / DAY_HOURS), title, [
       el('p', { text: line('Un couple sort de l’épicerie, un petit entre eux. Lui porte un cageot de conserves, elle un filet de pommes de terre. Le petit a une mèche claire sur le front.',
         'A couple comes out of the grocery, a little boy between them. He carries a crate of tins, she a net of potatoes. The boy has a pale lock on his forehead.') }),
       el('p', { class: 'note', text: line('Ils vous saluent du menton, sans un mot, et repartent à vélo, le petit au milieu.',
         'They nod to you without a word and ride off on their bicycles, the boy in the middle.') }),
-    ], then);
+    ], () => {
+      this.outside = false;
+      then();
+    });
   }
 
   /** One reply, with the whole room inert until the visitor has left. */
-  private showGreeting(portrait: HTMLImageElement, title: string, lines: (HTMLElement | null)[], then: () => void): void {
+  private showGreeting(portrait: HTMLElement, title: string, lines: (HTMLElement | null)[], then: () => void): void {
     const close = el('button', { class: 'btn btn-primary', text: 'OK', onClick: () => {
       audio.play('click');
-      modal.remove();
+      putAway(modal);
       this.hud.inert = false;
       then();
       if (!this.hud.inert) this.focusSearch();
@@ -370,9 +391,9 @@ export class LocationScene implements Scene {
     this.app.toast(S().neighbor.mechanic.leaves);
   }
 
-  private dismissMechanic(): void {
+  private dismissMechanic(then?: () => void): void {
     if (!this.mechanicVisit) return;
-    this.mechanicVisit.close();
+    this.mechanicVisit.close(then);
     this.mechanicVisit = null;
     this.meeting = null;
     this.hud.inert = false;
@@ -384,6 +405,13 @@ export class LocationScene implements Scene {
     this.tracking = !this.tracking;
     showSupplies(this.state, this.things, this.readouts, button, this.tracking);
     this.things.list.querySelector('.supply-target')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** What a spot lights up by (place-shapes.ts), when what stands before it has changed: Hugo's arm on the bench, the rack behind the cell's door. */
+  private outlineOf(key: string): string {
+    if (key === 'workbench' && oneArmed(this.state)) return 'workbench-one-arm';
+    if (key === 'cell' && rackPlace(this.state) !== 'floor') return 'cell-open';
+    return key;
   }
 
   private refresh(): void {
@@ -444,7 +472,7 @@ export class LocationScene implements Scene {
         ]);
         claimed.setAttribute('aria-label', `${name} · ${nameOf(dispute.rival)}`);
         // Somebody stands on this lot: a state of the place, which keeps a little of its outline.
-        things.dress(claimed, spot.key, true);
+        things.dress(claimed, this.outlineOf(spot.key), true);
         return claimed;
       }
       const done = progress.searched.includes(index);
@@ -506,7 +534,8 @@ export class LocationScene implements Scene {
         confirmStash(this.app, name, stashReturn.arrival, stashReturn.warning, () => this.hideStash(index, p));
       });
       if ((done && !receipt) || blocked) button.setAttribute('aria-disabled', 'true');
-      things.dress(button, spot.key);
+      if (canSearch) for (const near of ['pointerenter', 'focus']) button.addEventListener(near, () => warmView(location.plate, spot.key), { once: true });
+      things.dress(button, this.outlineOf(spot.key));
       return button;
     });
 
@@ -625,10 +654,10 @@ export class LocationScene implements Scene {
     for (const seal of this.hud.querySelectorAll<HTMLButtonElement>('.seal-spot')) {
       const kind = seal.dataset.seal ?? '';
       seal.setAttribute('aria-label', [...seal.querySelectorAll('.tag, .tag small')].map(node => node.firstChild?.textContent?.trim()).filter(Boolean).join(' · '));
-      things.dress(seal, kind === 'rack' ? rackPlace(state) === 'floor' ? 'rack-floor' : 'rack-backroom' : kind);
+      things.dress(seal, kind === 'rack' ? rackOutline(state) : kind);
     }
     this.finds = this.concealing ? [] : findsAt(this.state).map(kind =>
-      epicFind(this.app, kind, !!this.stop, (ctx, age) => this.render(ctx, age, kind)));
+      epicFind(this.app, kind, !!this.stop, (ctx, view) => this.render(ctx, view)));
     const caption = art.querySelector('.garage-moped-memory');
     if (caption) this.frame.append(caption);
     if (!this.concealing) {
@@ -746,7 +775,7 @@ export class LocationScene implements Scene {
   ): void {
     if (this.panel.open || this.hud.inert) return;
     const close = (): void => {
-      modal.remove();
+      putAway(modal);
       this.hud.inert = false;
       this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus();
     };
@@ -775,7 +804,7 @@ export class LocationScene implements Scene {
     });
     const modal = el('div', { class: 'modal met' }, [card]);
     this.hud.inert = true;
-    this.overlay.append(modal);
+    bringBack(this.overlay, modal);
     take.focus();
   }
 
@@ -802,8 +831,7 @@ export class LocationScene implements Scene {
         this.app.save();
       };
       this.mechanicVisit = new MechanicVisit(this.overlay, meeting, () => {
-        this.dismissMechanic();
-        this.focusSearch();
+        this.dismissMechanic(() => this.focusSearch());
       }, () => { this.dismissMechanic(); this.leave(); }, epicFlag(this.state, 'moped') > 0, notes, today.lastDay, [
         {
           label: line('Et le Campeur ?', 'What about the camper?'),
@@ -859,8 +887,8 @@ export class LocationScene implements Scene {
 
   private showChief(greeting: string | null): void {
     this.hud.inert = true;
-    const close = () => {
-      this.chiefStation?.close();
+    const close = (then?: () => void) => {
+      this.chiefStation?.close(then);
       this.chiefStation = null;
       this.meeting = null;
       this.hud.inert = false;
@@ -875,9 +903,10 @@ export class LocationScene implements Scene {
       note = `${note} ${fmt(S().neighbor.chief.sealMissed, { n: sealNumber(this.state.seed) })}`;
     }
     this.chiefStation = new ChiefStation(this.overlay, greeting, note, today.lastDay, () => {
-      close();
-      if (greeting) this.focusSearch();
-      else this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus({ preventScroll: true });
+      close(() => {
+        if (greeting) this.focusSearch();
+        else this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus({ preventScroll: true });
+      });
     }, () => { close(); this.leave(); });
   }
 
@@ -915,9 +944,9 @@ export class LocationScene implements Scene {
       }
       audio.play('deny');
       if (code === 'escorted_out') {
-        this.app.toast(this.stopLine, 'error');
         this.refresh();
-      } else if (code === 'no_time') this.app.toast(s.loc.noTime, 'error');
+        this.refuse(this.stopLine);
+      } else if (code === 'no_time') this.refuse(s.loc.noTime);
       else this.app.toast(s.err.generic, 'error');
       return;
     }
@@ -944,8 +973,8 @@ export class LocationScene implements Scene {
     };
     const forecast = (hours: number) => this.searchForecast(hours, beforeSearch.hoursLeft);
     const updateCost = () => this.puzzle?.setForecast(forecast(this.state.hoursLeft), beforeSearch.hoursLeft - this.state.hoursLeft);
-    const close = (): void => {
-      this.puzzle?.close();
+    const close = (atOnce = false): void => {
+      this.puzzle?.close(atOnce);
       this.puzzle = null;
       this.updateNoiseGauge();
       this.hud.inert = false;
@@ -1021,7 +1050,7 @@ export class LocationScene implements Scene {
           };
           this.puzzle.showFailure(message, again => {
             this.roomLife.disturbed(at);
-            close();
+            close(true);
             this.search(index, at, again, true);
           }, {
             report,
@@ -1046,6 +1075,7 @@ export class LocationScene implements Scene {
       { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
         initialNoise: streetNoise(this.state),
         divertedAt: divertedAt(this.state),
+        light: streetLight(beforeSearch.hoursLeft),
         ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
@@ -1080,10 +1110,29 @@ export class LocationScene implements Scene {
         } },
     );
     this.hud.inert = true;
+    // One sheet at a time: opened again before the last one is off the room, it is that sheet, laid back.
+    const leaving = this.overlay.querySelector('.scavenge.put-away');
+    leaving?.remove();
+    if (leaving) this.puzzle.root.classList.add('again');
+    // Another try comes after the report of the last one, which has just left the room.
+    else if (retry) this.puzzle.root.classList.add('turned');
     this.overlay.append(this.puzzle.root);
     this.updateNoiseGauge();
     if (retry) this.puzzle.start();
     this.puzzle.focus(retry?.hint);
+  }
+
+  /** The line at the foot of the room may already say why: it is that line which answers then, and the words are not said twice at once. */
+  private refuse(words: string): void {
+    const notice = this.hud.querySelector<HTMLElement>('.place-notice');
+    if (!notice?.offsetParent || notice.textContent !== words) {
+      this.app.toast(words, 'error');
+      return;
+    }
+    const lit = { color: '#ff9a7c' };
+    notice.animate(calmMotion() ? [lit, lit, {}]
+      : [{ ...lit, translate: '0 0' }, { ...lit, translate: '-6px 0' }, { ...lit, translate: '5px 0' }, { ...lit, translate: '-2px 0' }, { translate: '0 0' }],
+    { duration: calmMotion() ? 700 : 420, easing: 'ease-out' });
   }
 
   /** Says so when the noise since `before` has just cost this visit a search. */
@@ -1260,27 +1309,30 @@ export class LocationScene implements Scene {
     window.removeEventListener('pointermove', this.nearThings);
     this.app.canvas.removeEventListener('pointerdown', this.closeStocks);
     desktopPlace?.removeEventListener('change', this.reflow);
-    this.puzzle?.close();
+    this.puzzle?.close(true);
     for (const find of this.finds) find.close();
     this.chiefStation?.close();
     this.mechanicVisit?.close();
     this.panel.hide();
   }
 
-  render(ctx: CanvasRenderingContext2D, findActionAge?: number, moving?: Find): void {
+  /** The place as it is, or as the close view of one of its finds draws it again. */
+  render(ctx: CanvasRenderingContext2D, close?: FindView): void {
+    if (this.outside) return;
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
     streetWindow(ctx, this.id, this.state, calmMotion() ? 0 : this.streetTime);
     this.depth.surfaces(ctx, this.state.day, this.state.locations[this.id]);
-    for (const kind of findsAt(this.state)) drawEpicFind(ctx, this.state, kind, moving === kind ? findActionAge : undefined);
+    for (const kind of findsAt(this.state)) drawEpicFind(ctx, this.state, kind, close?.kind === kind ? close : undefined);
     this.depth.fixtures(ctx);
     this.roomLife.draw(ctx, calmMotion());
-    drawFlowers(ctx, this.state);
+    // Painted to be seen across the room: leaning over the tracks beside them would show the brush.
+    if (!close) drawFlowers(ctx, this.state);
     drawSpare(ctx, this.state);
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     this.drawSearchDust(ctx);
-    if (!moving) this.depth.foreground(ctx, dusk, calmMotion());
+    if (!close) this.depth.foreground(ctx, dusk, calmMotion());
   }
 
   private drawSearchDust(ctx: CanvasRenderingContext2D): void {
