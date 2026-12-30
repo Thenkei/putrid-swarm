@@ -17,6 +17,7 @@ async function run(mode) {
   const shot=key=>page.screenshot({path:join(out,mode+'-'+key+'.png')});
   const button=name=>page.getByRole('button',{name,exact:true});
   const click=el=>phone?el.tap():el.click();
+  const resume=()=>click(page.getByRole('button',{name:/^(▶ )?Continuer$/}));
   try {
     let state={...newGame(54),day:mode==='day1'?1:6,hoursLeft:0};
     const waitAtDoor=mode==='track'||mode==='keys';
@@ -37,7 +38,7 @@ async function run(mode) {
     },state);
     await page.goto(url);
     if(phone)await click(page.locator('.gate button'));
-    await click(button('Continuer'));
+    await resume();
     await button('Attendre la nuit').waitFor();
     await page.waitForTimeout(900);
     await shot('terrain');
@@ -59,7 +60,7 @@ async function run(mode) {
       await page.waitForTimeout(550);await shot('attaque');
       const end=page.getByRole('heading',{name:'À deux pas du perron'});
       await end.waitFor();await page.waitForTimeout(1000);await shot('fin');
-      await page.reload();await click(button('Continuer'));await end.waitFor();
+      await page.reload();await resume();await end.waitFor();
       await click(button('Rejouer cette nuit'));await button('Prendre le poste').waitFor();return;
     }
     if(mode==='idle'){
@@ -123,7 +124,7 @@ async function run(mode) {
       await page.waitForTimeout(3000);await shot('parents');
       await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();
       await shot('fin');
-      await page.reload();await click(button('Continuer'));
+      await page.reload();await resume();
       await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();
       return;
     }

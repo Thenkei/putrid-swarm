@@ -7,6 +7,7 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
+import { WEIGHT_SECONDS, weightDrops } from './catch-falls';
 import { holdable, showHeld } from './hold';
 import { move, painted, setting, shade, view, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
@@ -16,17 +17,25 @@ const CREAK = 0.78;
 const CREAK_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'spring_snap', reel: 'spring_snap', string: 'yank', copper: 'rail_creak', parcel: 'yank', crate: 'chain' };
 const SNAP_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'chain_snap', reel: 'chain_snap', string: 'fling', copper: 'chain_snap', parcel: 'fling', crate: 'chain_snap' };
 
-/** What a scene is told each frame. `drawn` follows the rules' position smoothly when a snag slips back. */
+/**
+ * What a scene is told each frame. `drawn` follows the rules' position smoothly when a snag slips back, and goes on past
+ * 1 once the haul is home, until the last of it has left the picture.
+ */
 interface HaulView {
   readonly drawn: number;
   readonly strain: number;
   readonly passed: number;
-  readonly snapped: boolean;
+  /** Null while the line holds. Then how far its two ends have fallen, from 0 to 1 and a little past it as they swing. */
+  readonly fallen: number | null;
+  /** How far what the line was holding up has come down since it gave way, from 0 to 1. */
+  readonly down: number;
   /** Pixels a line about to give shakes by, up or down. */
   readonly shiver: number;
 }
 interface HaulScene {
   readonly root: SVGElement;
+  /** How far past home `drawn` has to go for nothing to be left of the haul in the picture. */
+  readonly leaves: number;
   draw(view: HaulView): void;
 }
 /** Ink, colour, then the lay of the strands: the same three strokes the paintings draw a rope with. */
@@ -53,6 +62,8 @@ const run = (from: Point, to: Point, { strain, shiver }: HaulView, hang: number)
 /** The curve itself, to go on from wherever a path has got to. */
 const along = ({ from, to, drop }: Run): string => `Q${(from.x + to.x) / 2} ${((from.y + to.y) / 2 + 2 * drop).toFixed(2)} ${to.x} ${to.y}`;
 const heightAt = ({ from, to, drop }: Run, x: number): number => {
+  // Its end has come all the way: there is no line left to be on.
+  if (to.x === from.x) return from.y;
   const t = (x - from.x) / (to.x - from.x);
   return from.y + (to.y - from.y) * t + 4 * drop * t * (1 - t);
 };
@@ -68,6 +79,9 @@ function pullMark() {
     },
   };
 }
+/** Where a loose end has got to on its way from one point to another, dipping by so much as it flies. */
+const flung = (from: Point, to: Point, share: number, dip: number): Point =>
+  ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share + dip * Math.sin(Math.PI * share) });
 /** Broken, both ends fall. */
 function broken({ from, to }: Run, hang: number): string {
   const half = (to.x - from.x) / 2;
@@ -239,7 +253,11 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
   const guide = crossing(haul);
   const pull = pullMark();
   const roll = art();
+  const last = from.at(-1)!, hand = { x: PULLED_TO, y: 90 };
+  /** From the roll to the eye, then from there to whoever pulls. */
+  const stretch = [Math.hypot(last.x - eye.x, last.y - eye.y), Math.hypot(eye.x - hand.x, eye.y - hand.y)] as const;
   return {
+    leaves: (stretch[0] + stretch[1]) / SPAN,
     root: svg('g', {}, [
       ...behind, svg('g', lies ? { transform: move(lies) } : { display: 'none' }, [svg('g', { transform: 'translate(0 3)' }, [shade(46, 9)]), heap]),
       behindLine, ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks, beforeLine,
@@ -247,20 +265,25 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
     ]),
     draw(view) {
       const drawn = view.drawn * SPAN;
-      const coiled = leftOf(from, view.drawn), [reel] = coiled;
+      const share = Math.min(1, view.drawn), loose = Math.max(0, drawn - SPAN);
+      const coiled = leftOf(from, share), [reel] = coiled;
       left.along(`M${coiled.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`, drawn);
-      const bend = grips?.draw(view.snapped) ?? 0;
+      const bend = grips?.draw(view.fallen !== null) ?? 0;
       guide.place(eye);
-      const near = run({ x: PULLED_TO, y: 90 - bend * 2 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
+      // Off the roll, the end of the line runs to the eye, through it, and away.
+      const rolled = Math.min(1, loose / stretch[0]), through = Math.min(1, Math.max(0, loose - stretch[0]) / stretch[1]);
+      const held = { x: hand.x, y: hand.y - bend * 2 };
+      const near = run(held, flung(eye, held, through, 22), view, HANG * 0.6 * (1 - through)), far = run(eye, flung(reel, eye, rolled, 26), view, HANG * (1 - rolled));
       pull.place(near, grips ? 40 : 72);
-      line.along(view.snapped ? broken(near, HANG) + broken(far, HANG) : `M${near.from.x} ${near.from.y}${along(near)}${along(far)}`, drawn);
-      if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - view.drawn * 14} ${lies.x + 26} ${lies.y - 2 - view.drawn * 18}`, -drawn);
+      line.along(view.fallen !== null ? broken(near, HANG * view.fallen) + broken(far, HANG * view.fallen)
+        : `M${near.from.x} ${near.from.y}${along(near)}${through > 0 ? '' : along(far)}`, drawn);
+      if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - share * 14} ${lies.x + 26} ${lies.y - 2 - share * 18}`, -drawn);
       setSvg(roll, { transform: `translate(${(-view.strain * gives).toFixed(1)} ${(view.shiver * gives / 6).toFixed(1)})` });
       heap.childNodes.forEach((ring, i) => setSvg(ring as SVGElement, { opacity: Math.max(0, Math.min(1, view.drawn * 5.5 - i)) }));
       marks.forEach((mark, i) => {
         const x = eye.x + (haul.snags[i]!.at + SNAG_WIDTH / 2 - view.drawn) * SPAN;
         // Not merely hidden: what is still on the roll would widen the drawing past the sheet.
-        const visible = !view.snapped && x > PULLED_TO && x < mouth;
+        const visible = view.fallen === null && x > near.from.x && x < mouth;
         const straight = i < view.passed || (i === view.passed && haul.helped);
         const kink = grips ? ` scale(1 ${(haul.stroke(i) === 'up' ? 1 : -1) * (straight ? 0.28 : 1)})` : '';
         setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y: heightAt(x > eye.x ? far : near, x) }) + kink });
@@ -287,6 +310,9 @@ interface GroundLoad {
   readonly rightwards?: true;
 }
 const GROUND = 148;
+/** The strain goes, and the last of the haul leaves the picture (seconds). */
+const HOME = { slackens: .22, leaves: .46 } as const;
+const lowered = (view: HaulView, held: number, down: number): number => held + (down - held) * view.down;
 
 function parcelLoad(behind: readonly SVGElement[]): GroundLoad {
   const block = (x: number): SVGElement => painted('haul-block', x - 2, 88, 40, 60);
@@ -295,7 +321,7 @@ function parcelLoad(behind: readonly SVGElement[]): GroundLoad {
     behind: [...behind, svg('g', { transform: 'translate(90 142)' }, [shade(88, 14)]), svg('rect', { class: 'haul-gap', x: 36, y: 86, width: 100, height: 54 })],
     pieces: [painted('parcel', 0, 0, 60, 50)],
     over: svg('g', { class: 'haul-stone' }, [block(14), block(128), painted('butt', 20, -108, 132, 209)]),
-    drop: ({ strain, passed, snapped }) => snapped ? 5 : passed + strain * 1.5,
+    drop: view => lowered(view, view.passed + view.strain * 1.5, 5),
   };
 }
 
@@ -325,7 +351,7 @@ function wreckLoad(haul: Haul): GroundLoad {
     },
     over: painted('wreck-car', 101, -3, 301, 100),
     // A finger with every snag already through, and a little more while the ratchet strains.
-    drop: ({ strain, passed, snapped }) => snapped ? 46 : passed * 5 + strain * 4,
+    drop: view => lowered(view, view.passed * 5 + view.strain * 4, 46),
   };
 }
 
@@ -347,6 +373,7 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
   const over = svg('g', {}, [load.over]);
   const outwards = (...drawn: readonly SVGElement[]): SVGElement => svg('g', load.rightwards ? { transform: 'matrix(-1 0 0 1 480 0)' } : {}, drawn);
   return {
+    leaves: (load.start - load.span + load.box.w * 2) / load.span,
     root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, guide.root, pull.mark)]),
     draw(view) {
       const snag = haul.snags[view.passed];
@@ -361,7 +388,7 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       const pulled = run({ x: PULLED_TO, y: load.line - (lifted ? 31 : 0) }, { x: x + 4, y: y + load.box.h * 0.5 }, view, lifted ? 3 : 15);
       guide.place({ x: Math.max(26, pulled.to.x), y: pulled.to.y });
       pull.place(pulled, 104);
-      line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
+      line.along(view.fallen !== null ? broken(pulled, 15 * view.fallen) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
     },
   };
@@ -426,13 +453,22 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   let hand: { pointer: number; x: number; y: number; picture: boolean; stopped: boolean } | null = null;
   let drawn = haul.position;
   let time = 0;
-  const draw = (snapped = false): void => {
+  /** Seconds since it came home. Nothing holds it back any more: the last of it is whipped out of the picture. */
+  let home: number | null = null;
+  /** Seconds since the line gave way. Its ends fall at once, then swing a little before they hang still. */
+  let since: number | null = null;
+  const fallen = (): number | null => since === null ? null : still ? 1 : 1 - Math.exp(-7 * since) * Math.cos(15 * since);
+  const draw = (): void => {
+    const snapped = since !== null;
+    const pull = haul.strain * (home === null ? 1 : Math.max(0, 1 - home / HOME.slackens));
+    const taut = home === null && haul.strain >= CREAK;
     const tight = haul.pulling && !haul.braced && !still ? Math.max(0, haul.strain - CREAK) / (1 - CREAK) : 0;
-    scene.draw({ drawn, strain: haul.strain, passed: haul.passed, snapped, shiver: tight * 1.8 * Math.sin(time * 70) });
-    picture.classList.toggle('tight', haul.strain >= CREAK);
+    scene.draw({ drawn, strain: pull, passed: haul.passed, fallen: fallen(), shiver: tight * 1.8 * Math.sin(time * 70),
+      down: since === null ? 0 : still ? 1 : weightDrops(since) });
+    picture.classList.toggle('tight', taut);
     const tension = Math.round(haul.strain * 10) * 10;
-    strain.style.width = `${(haul.strain * 100).toFixed(1)}%`;
-    gauge.classList.toggle('tight', haul.strain >= CREAK);
+    strain.style.width = `${(pull * 100).toFixed(1)}%`;
+    gauge.classList.toggle('tight', taut);
     // A reader is told in steps it can follow.
     gauge.setAttribute('aria-valuenow', String(tension));
     const entry = haul.entryStrain;
@@ -473,7 +509,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const advance = !hand ? s.step : hand.stopped ? `${s.reset} ${direction === 1 ? '←' : '→'}` : `${s.draw} ${arrow}`;
     const pulling = ease ? s.release : haul.braced ? advance : biting ? s.keep : haul.heaving ? s.heaving : s.pulling;
     const price = haul.heaving ? heaveCost : pullCost;
-    const waiting = haul.needsRest ? s.rest : haul.pulls >= haul.free ? price : haul.heaving ? s.fast : s.hold;
+    const waiting = home !== null ? s.hold : haul.needsRest ? s.rest : haul.pulls >= haul.free ? price : haul.heaving ? s.fast : s.hold;
     const label = snapped ? whySnapped() : haul.pulling ? pulling : waiting;
     if (hold.textContent !== label) hold.textContent = label;
     heave.disabled = haul.pulling || snapped;
@@ -523,17 +559,33 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     }
     if (!haul.pulling) showHeld(hold, false);
     if (events.includes('snapped')) {
-      draw(true);
+      since = 0;
+      draw();
       audio.play(SNAP_SOUND[load], 0.7);
-      return desk.miss(`${s.snapped[load]} ${whySnapped()}.`, bench);
+      return desk.miss(`${s.snapped[load]} ${whySnapped()}.`, bench, { after: dt => {
+        const before = since!;
+        since = before + dt;
+        // Half a car, on two crates.
+        if (load === 'crate' && before < WEIGHT_SECONDS && since >= WEIGHT_SECONDS) audio.play('thud', 0.7);
+        draw();
+      } });
+    }
+    if (events.includes('home')) {
+      home = 0;
+      audio.play('rope_take', 0.5, 1.3);
     }
     draw();
-    if (events.includes('home')) desk.succeed();
+    if (home !== null) desk.succeed();
     else if (events.includes('through')) save();
   };
   desk.everyFrame(dt => {
-    const events = haul.update(dt);
     time += dt;
+    if (home !== null) {
+      home += dt;
+      drawn = 1 + scene.leaves * Math.min(1, home / HOME.leaves) ** 2;
+      return draw();
+    }
+    const events = haul.update(dt);
     drawn += (haul.position - drawn) * (1 - Math.exp(-dt * 22));
     respond(events);
   });

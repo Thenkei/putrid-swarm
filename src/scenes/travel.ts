@@ -1,14 +1,10 @@
-import { wagonCondition } from '../core/wagon-condition';
 // A short beat in the old break between the refuge and the village, and back with the boot full.
 
-import { refugeWear } from '../core/refuge';
 import type { Approach } from '../core/journey';
 import { RoadDrive } from './road-drive';
 import { DepartureAudio } from './departure-audio';
 import { departureBrush, landingLeaves } from '../render/departure-ground';
-import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
-import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { scuffedBy, wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
 import { DAY_HOURS } from '../core/data/locations';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -32,9 +28,12 @@ import { CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../ren
 import { drivewayDevices } from '../render/driveway-devices';
 import { groundArt, travelArt, yardArt } from '../render/art-sets';
 import { prepareRoad } from '../render/country-road';
+import { countryArt, countryOf } from '../render/road-country';
+import { riverReady } from '../render/river';
 import { prepareYard } from '../render/prepare';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type View } from '../render/world';
-import { drawPlate, oneArmed, tripLine } from './common';
+import { yardAround } from '../render/yard-picture';
+import { drawPlate, heroArt, oneArmed, tripLine } from './common';
 import { BRAKING_SECONDS, leavingValley, roadMotion } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
 
@@ -43,6 +42,13 @@ const REPEAT_EXIT_SECONDS = 2.2;
 const ROAD_FADE_IN = 0.3;
 /** The road noise comes up slowly, under the engine that was just started. */
 const ROAD_AUDIO_FADE_IN = 2.2;
+/** Pulling in: the road goes dark as the wagon stops, and the yard comes out of the same dark. */
+const ARRIVAL_DIP = { out: .2, in: .24 } as const;
+/** From the last step to the boot, open and half emptied: time has passed, so one picture melts into the other. */
+const BOOT_AFTER_LATCH = .18;
+const BOOT_DISSOLVE = .26;
+/** Someone waits at the verge, and the road stays in the picture: what is written over it is gone by the time the wagon stops (seconds). */
+const WORDS_LEAVE = .35;
 const OUTBOUND_PLATES = ['plate_drive_road', 'plate_drive_cabin'] as const;
 const STAGE = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 
@@ -73,7 +79,7 @@ export interface TravelOptions {
   readonly ignitionAt?: number;
   /** Only the last stretch has an unload decision. */
   readonly load?: { report: ReturnReport; resume: boolean; review: () => void };
-  readonly next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void;
+  readonly next: (seamless?: boolean) => void;
 }
 
 export class TravelScene implements Scene {
@@ -102,6 +108,8 @@ export class TravelScene implements Scene {
   private readonly impacts: Map<number, DrivewayImpact>;
   private readonly plan: WagonPlan | null;
   private readonly firstBreak: DrivewayImpact | undefined;
+  /** The yard on either side of the drive, with whoever waits there. */
+  private readonly yard: ReturnType<typeof yardAround> | null;
   private readonly bootKey = dayKey('boot');
   private reactionEnds = 0;
   private crushPending = false;
@@ -116,12 +124,17 @@ export class TravelScene implements Scene {
     const hits = this.plan?.impacts ?? [];
     this.impacts = new Map(hits.map(hit => [hit.before.id, hit]));
     this.firstBreak = hits.find(hit => hit.after.broken);
+    const yard = departure ?? (options.load && app.state ? { ...app.state, where: 'home' as const } : null);
+    this.yard = yard && yardAround(yard, options.approach, this.plan?.route);
   }
 
   async prepare(): Promise<void> {
     const { departure, load } = this.options;
-    // The road is drawn whatever comes before it.
-    const road = warmArt([...groundArt(), ...travelArt()]).then(() => { prepareRoad(); });
+    // The road is drawn whatever comes before it; at the end of the one home, so is the boot.
+    const boot = load ? [heroArt(this.plate, oneArmed(this.app.state))] : [];
+    const country = countryOf(this.app.state);
+    const art = warmArt([...groundArt(), ...countryArt(country), ...travelArt(), ...boot]);
+    const road = Promise.all([art, country.ground.river && riverReady()]).then(() => { prepareRoad(country); });
     if (!departure && (!load || load.resume || calmMotion())) return road;
     const approach = departure ? this.approachOf(departure) : null;
     const views = approach && !calmMotion() ? [approachView(approach, 0, BOARDING_VIEW)] : [];
@@ -249,6 +262,8 @@ export class TravelScene implements Scene {
     if (this.done || this.held || !this.readLoad) return;
     this.held = true;
     if (this.recapAt === null) {
+      // The road leaves over the lay-by. A drive taken up again is already there when the black lifts.
+      if (this.time > 0) this.app.dissolve();
       this.drive?.pullOver();
       this.recapAt = this.time;
       this.showLoad();
@@ -309,19 +324,22 @@ export class TravelScene implements Scene {
     // A roadside conversation starts on the same painted stop, even if the
     // player skipped during boarding. Never capture the fade or a moving pose.
     let stop: HTMLCanvasElement | undefined;
-    if (this.drive && (this.options.approach === 'mail' || this.options.approach === 'camper')) {
+    if (this.drive && this.spokenTo) {
       const frame = document.createElement('canvas');
       frame.width = STAGE_W;
       frame.height = STAGE_H;
       if (this.paintRoad(frame.getContext('2d')!, 'stop')) stop = frame;
-      if (stop && this.recapAt !== null) this.lastView = stop;
-      this.summary.style.visibility = 'hidden';
+      // Skipped, the road goes to black with what is written over it, like any other.
+      if (stop && this.recapAt !== null) {
+        this.lastView = stop;
+        this.summary.style.visibility = 'hidden';
+      }
     }
     this.drive?.stop();
     this.saveDrive(stop ? 'outbound' : undefined);
     this.stopEngine();
     if (survey && this.options.load?.report.repairs) this.options.load.review();
-    else this.options.next(stop, !!this.lastView);
+    else this.options.next(!!this.lastView);
   }
 
   /** Save a stop and the dial together. Reading never delivers cargo or advances the day. */
@@ -375,6 +393,9 @@ export class TravelScene implements Scene {
       const wasDriving = this.drive.driving;
       this.drive.update(Math.min(dt, this.time - roadStart));
       const left = this.drive.secondsToStop - (this.recapAt === null ? 0 : this.time - this.recapAt);
+      if (this.spokenTo && left < WORDS_LEAVE) {
+        for (const written of [this.summary, this.proceed]) written.style.opacity = String(Math.max(0, left / WORDS_LEAVE));
+      }
       if (left < BRAKING_SECONDS && left + dt > 0) {
         audio.roadNoise(roadMotion(left, true).speed / roadMotion(BRAKING_SECONDS, true).speed);
       }
@@ -395,9 +416,15 @@ export class TravelScene implements Scene {
     if (this.disembark && !calmMotion()) {
       if (crossed(parkedAt + .16)) audio.play('car_latch', .64);
       if (crossed(parkedAt + this.disembark.latchAt * .66)) audio.play('step_gravel', .46);
+      if (this.plate === 'plate_trunk' && crossed(parkedAt + this.disembark.latchAt + BOOT_AFTER_LATCH)) audio.play('boot_open', .8);
     }
     const duration = parkedAt + (this.readLoad ? Math.max(2.25, (this.disembark?.latchAt ?? 0) + 1.15) : 0);
     if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
+  }
+
+  /** Whether this drive stops for someone at the side of the road. */
+  private get spokenTo(): boolean {
+    return this.options.approach === 'mail' || this.options.approach === 'camper';
   }
 
   private get parkedAt() {
@@ -406,7 +433,8 @@ export class TravelScene implements Scene {
 
   // Only a visual cut. The boot is still on the road in the save until finish().
   private paintArrival(ctx: CanvasRenderingContext2D, state: GameState) {
-    if (!this.options.load || this.recapAt === null) return false;
+    const around = this.yard;
+    if (!this.options.load || !around || this.recapAt === null) return false;
     const age = this.time - this.parkedAt;
     if (!this.held && age < 0) return false;
     const shot = this.disembark;
@@ -415,23 +443,23 @@ export class TravelScene implements Scene {
     // battery. For an empty boot or the moped, read at the saved stop.
     const showBoot = this.plate === 'plate_trunk';
     if (!showBoot && (this.held || !shot)) return this.paintRoad(ctx, 'stop');
-    if (!this.held && shot && (!showBoot || age < shot.latchAt + .18)) {
-      const yard = state.yard;
-      const wagon = wagonCondition(state);
-      const houseHpRatio = yard.houseHp / HOUSE_MAX_HP;
+    const boot = !this.held && shot ? smoothstep(0, BOOT_DISSOLVE, age - shot.latchAt - BOOT_AFTER_LATCH) : 1;
+    if (!this.held && shot && (!showBoot || boot < 1)) {
       const time = this.app.time;
       drawWorld(ctx, BOARDING_VIEW, {
-        time, night: false, daylightProgress: dusk, wear: refugeWear(state),
-        mopedWreck: wreckSector(state), porchStove: stoveOnPorch(state), laundrySheet: state.day === MOON_NIGHT,
-        packTrail: packTrail(state), houseHpRatio, carPresent: true, wagon, exhaustAge: age,
-        departingCar: departingCar(shot, Math.max(0, shot.latchAt + .1 - age), dusk, undefined, undefined, wagon.load),
-        devices: yard.devices.map(d => dayDeviceVisual(d)), barricades: yard.barricades, decals: yard.decals, enemies: [], particles: [],
+        ...around, film: true, time, daylightProgress: dusk, exhaustAge: age,
+        departingCar: departingCar(shot, Math.max(0, shot.latchAt + .1 - age), dusk, undefined, undefined, around.wagon.load),
+        devices: state.yard.devices.map(d => dayDeviceVisual(d)), particles: [],
       });
-      applyDaylight(ctx, BOARDING_VIEW, dusk, houseLights(BOARDING_VIEW.rot, yard.barricades, houseHpRatio), time);
-      paintFade(ctx, .5 * (1 - smoothstep(0, .18, age)));
-    } else {
-      drawPlate(ctx, this.plate, { oneArmed: oneArmed(state) });
+      applyDaylight(ctx, BOARDING_VIEW, dusk, houseLights(BOARDING_VIEW.rot, around.barricades, around.houseHpRatio), time);
+      paintFade(ctx, 1 - smoothstep(0, ARRIVAL_DIP.in, age));
+    }
+    if (showBoot && boot > 0) {
+      drawPlate(ctx, this.plate, { oneArmed: oneArmed(state), alpha: boot });
+      ctx.save();
+      ctx.globalAlpha = boot;
       if (DAYLIGHT_PLATES.has(this.plate)) applyDayGrade(ctx, STAGE, dusk);
+      ctx.restore();
     }
     return true;
   }
@@ -459,9 +487,8 @@ export class TravelScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     const { departure } = this.options;
-    const shot = this.shot;
-    const approach = this.approach;
-    if (departure && shot && this.time < this.roadStart) {
+    const { shot, approach, yard: around } = this;
+    if (departure && around && shot && this.time < this.roadStart) {
       const boardingTime = this.stills
         ? (this.time < STILL_SEATED ? shot.board.keys[4]! : shot.latchAt)
         : this.time - this.boardingStart;
@@ -472,8 +499,7 @@ export class TravelScene implements Scene {
         ? approachView(onFoot, heroTime, BOARDING_VIEW)
         : departureView(shot, boardingTime);
       const { yard } = departure;
-      const houseHpRatio = yard.houseHp / HOUSE_MAX_HP;
-      const dusk = 1 - departure.hoursLeft / DAY_HOURS;
+      const { wagon, daylightProgress: dusk } = around;
       const catTime = this.stills ? (onFoot ? -1 : CAT_SETTLES_AT) : this.time - (this.catWake ?? 0);
       const cat = this.catWake === null ? undefined : sampleYardCat(catTime);
       const particles = this.stills ? [] : wagonDust(shot.route, boardingTime - shot.rollAt);
@@ -491,25 +517,17 @@ export class TravelScene implements Scene {
         }
       }
       const devices = drivewayDevices(yard, this.impacts, this.stills ? -1 : boardingTime - shot.rollAt, particles);
-      const wagon = wagonCondition(departure);
       let scratches = wagon.scratches;
       for (const hit of this.impacts.values()) {
         if (boardingTime >= shot.rollAt + hit.at) scratches = scuffedBy(scratches, hit);
       }
       drawWorld(ctx, view, {
+        ...around,
+        film: true,
         wagon: { ...wagon, scratches },
         time: this.stills ? this.app.time : this.yardStart + this.time,
         ...(this.passage && { brushPassage: this.passage }),
         ...(!this.stills && approach?.climbs.length && { disturbedLeaves: landingLeaves(approach, this.time) }),
-        night: false,
-        daylightProgress: dusk,
-        wear: refugeWear(departure),
-        mopedWreck: this.app.state ? wreckSector(this.app.state) : undefined,
-        porchStove: this.app.state ? stoveOnPorch(this.app.state) : false,
-        laundrySheet: this.app.state?.day === MOON_NIGHT,
-        packTrail: this.app.state ? packTrail(this.app.state) : undefined,
-        houseHpRatio,
-        carPresent: true,
         exhaustAge: this.stills ? -1 : boardingTime - shot.ignitionAt,
         secondsSinceCarRoll: this.stills ? -1 : boardingTime - shot.rollAt,
         departureRoute: shot.route,
@@ -519,12 +537,9 @@ export class TravelScene implements Scene {
           approach?.plan.legs.at(-1)?.way, this.impacts, wagon.load) }),
         ...(hero && hero.shot.start !== 'window' && hero.opening > 0 && { houseDoor: { sector: hero.shot.start, open: hero.opening } }),
         devices,
-        barricades: yard.barricades,
-        decals: yard.decals,
-        enemies: [],
         particles,
       });
-      applyDaylight(ctx, view, dusk, houseLights(view.rot, yard.barricades, houseHpRatio), this.app.time);
+      applyDaylight(ctx, view, dusk, houseLights(view.rot, around.barricades, around.houseHpRatio), this.app.time);
       if (!this.stills) drawCanopyCut(ctx, this.time - this.roadStart);
       return;
     }
@@ -538,6 +553,7 @@ export class TravelScene implements Scene {
     if (state && this.paintArrival(ctx, state)) return;
     if (this.paintRoad(ctx, this.recapAt === null ? 0 : this.time - this.recapAt)) {
       if (shot && !this.stills) drawCanopyCut(ctx, this.time - this.roadStart);
+      if (this.disembark && this.recapAt !== null && !this.held) paintFade(ctx, smoothstep(-ARRIVAL_DIP.out, 0, this.time - this.parkedAt));
       return;
     }
     const roadTime = this.time - (this.recapAt ?? this.roadStart);

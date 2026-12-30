@@ -9,7 +9,7 @@ import { Track } from './track';
 export type Sfx =
   | 'epic_flare' | 'moped_door' | 'moped_blade_contact' | 'epic_mob' | 'epic_mob_blast' | 'epic_tape' | 'epic_pack'
   | 'cub_whine' | 'wolf_lunge' | 'wolf_howl'
-  | 'bolt_slide' | 'bolt_seat' | 'photo_dip' | 'photo_lift' | 'vhs_play' | 'vhs_eject' | 'vhs_knock'
+  | 'window_knock' | 'bolt_slide' | 'bolt_seat' | 'photo_dip' | 'photo_lift' | 'vhs_play' | 'vhs_eject' | 'vhs_knock'
   | 'click'
   | 'deny'
   | 'build'
@@ -50,14 +50,16 @@ export type Sfx =
   | 'wagon_gravel'
   | 'rail_creak' | 'wagon_spring' | 'effort_breath'
   | 'news'
-  | 'exhale'
-  | 'marcel_cough'
+  | 'exhale' | 'relief_breath'
+  | 'marcel_cough' | 'wiper'
   | 'stick_tap'
   | 'dawn'
   | 'lost'
   | 'broken'
   | 'car_door'
   | 'car_latch'
+  | 'boot_open'
+  | 'board_falls' | 'chairs_fall' | 'cow_bolt' | 'fuse_pop'
   | 'fuel_stroke' | 'fuel_valve' | 'fuel_prime'
   | 'river_ramp' | 'river_splash'
   | 'groan' | 'owl_call' | 'hedge_leaves' | 'hedge_twig' | 'moth_tick'
@@ -190,7 +192,7 @@ const numbered = (stem: string, count: number, firstIsBare = true): readonly str
   Array.from({ length: count }, (_, i) => (i === 0 && firstIsBare ? stem : `${stem}_${i + 1}`));
 
 /** Effects that have several recordings. They are dealt like a shuffled deck, so none comes twice in a row. */
-const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
+export const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   groan: numbered('groan', 5, false),
   hit: numbered('hit', 3),
   kill: numbered('kill', 3),
@@ -243,9 +245,26 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   shutter_close: numbered('shutter_close', 2, false),
   seal_break: numbered('seal_break', 2, false),
   relay_spring: numbered('relay_spring', 3, false),
+  wagon_gravel: numbered('wagon_gravel', 3),
+  rail_creak: numbered('rail_creak', 3),
+  wagon_spring: numbered('wagon_spring', 2),
+  effort_breath: numbered('effort_breath', 3),
+  relief_breath: numbered('relief_breath', 2),
+  boot_open: numbered('boot_open', 2),
+  board_falls: numbered('board_falls', 2),
+  chairs_fall: numbered('chairs_fall', 2),
+  cow_bolt: numbered('cow_bolt', 2),
+  fuse_pop: numbered('fuse_pop', 2),
+  stick_tap: numbered('stick_tap', 3),
+  wiper: numbered('wiper', 3),
+  river_ramp: numbered('river_ramp', 2),
+  river_splash: numbered('river_splash', 2),
+  spring_snap: numbered('spring_snap', 2),
+  hedge_chimes: numbered('hedge_chimes', 2),
+  stamp: numbered('stamp', 2),
 };
 /** Effects heard many times in a row: a little pitch drift keeps them from sounding stamped. */
-const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03, cub_whine: 0.06, wolf_howl: 0.03 };
+const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03, cub_whine: 0.06, wolf_howl: 0.03, wagon_gravel: 0.05, rail_creak: 0.06, wagon_spring: 0.05, effort_breath: 0.04, spring_snap: 0.04, hedge_chimes: 0.03, stamp: 0.04 };
 /** Minimum seconds between two plays of the same effect. */
 const MIN_GAP: Partial<Record<Sfx, number>> = { hit: 0.09, kill: 0.14, door: 0.35, spikes: 0.08, groan: 1.5 };
 const CUE_SECONDS: Partial<Record<Sfx, number>> = {
@@ -319,7 +338,7 @@ class AudioEngine {
   private loopToken = 0;
   private voice: Playing | null = null;
   private readonly sounding = new Map<Sfx, Set<Playing<AudioScheduledSourceNode>>>();
-  private synthField: { name: Sfx; volume: number; field: SoundField } | null = null;
+  private synthMix: { readonly name: Sfx; readonly volume: number; readonly field: SoundField | undefined } | null = null;
   private readonly decks = new Decks<string>();
   private voiceEndsAt = 0;
   private musicKind: Music = 'none';
@@ -560,7 +579,7 @@ class AudioEngine {
 
   private sendSynth(source: AudioScheduledSourceNode, envelope: GainNode): void {
     if (!this.master || !this.ctx) return;
-    const mix = this.synthField;
+    const mix = this.synthMix;
     if (!mix || !this.sfxBus) {
       envelope.connect(this.master);
       return;
@@ -702,10 +721,10 @@ class AudioEngine {
     }
     if (offset !== 0) return;
     // The fallback builds all its oscillators synchronously, including any
-    // delayed ones. Give them the same perspective as a decoded recording.
-    this.synthField = field ? { name, volume, field } : null;
+    // delayed ones. Give them the same level and perspective as a decoded recording.
+    this.synthMix = { name, volume, field };
     try { this.synth(name, rate); }
-    finally { this.synthField = null; }
+    finally { this.synthMix = null; }
   }
 
   /** Play the indoor report through the narrow-band microphone on the yard camera. */
@@ -1041,6 +1060,8 @@ class AudioEngine {
     const controller = new AbortController();
     const tracks: AudioBufferSourceNode[] = [];
     const gains: GainNode[] = [];
+    const meters: AnalyserNode[] = [];
+    const wave = new Float32Array(1024);
     let levels: readonly number[] = [];
     const mix = (next: readonly number[]) => {
       levels = next;
@@ -1055,13 +1076,15 @@ class AudioEngine {
         if (controller.signal.aborted) return;
         const at = ctx.currentTime + .06;
         buffers.forEach(buffer => {
-          const gain = ctx.createGain(), source = ctx.createBufferSource();
+          const gain = ctx.createGain(), source = ctx.createBufferSource(), meter = ctx.createAnalyser();
           gain.gain.value = 0;
+          meter.fftSize = wave.length;
           source.buffer = buffer;
           source.loop = true;
-          source.connect(gain).connect(bus);
+          source.connect(meter).connect(gain).connect(bus);
           source.start(at);
           gains.push(gain);
+          meters.push(meter);
           tracks.push(source);
         });
         mix(levels);
@@ -1069,10 +1092,18 @@ class AudioEngine {
         if (!controller.signal.aborted) console.warn('Rehearsal unavailable', error);
       });
     }
-    return { mix, stop() {
+    /** How strongly a stem is playing at this instant, whatever its fader does: what a needle follows. 0 while nothing plays. */
+    const heard = (i: number): number => {
+      const meter = meters[i];
+      if (!meter) return 0;
+      meter.getFloatTimeDomainData(wave);
+      return Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    };
+    return { mix, heard, stop() {
       controller.abort();
       tracks.forEach(t => { t.stop(); t.disconnect(); });
       gains.forEach(g => g.disconnect());
+      meters.length = 0;
     } };
   }
 
@@ -1339,6 +1370,12 @@ class AudioEngine {
         this.tone('sawtooth', 130, 45, 0.3, 0.16);
         this.noise('lowpass', 500, 100, 0.25, 0.25, 0.04);
         break;
+      case 'window_knock':
+        for (const delay of [0, .25]) {
+          this.noise('bandpass', 2600, 1500, .035, .22, delay / rate);
+          this.tone('sine', 640, 430, .05, .09, delay / rate);
+        }
+        break;
       case 'vhs_knock':
         for (const delay of [0, .32, .62]) {
           this.noise('lowpass', 620, 110, .12, .19, delay / rate);
@@ -1475,6 +1512,10 @@ class AudioEngine {
           this.tone('triangle', 172, 81, .16, .055, delay + .02);
         }
         break;
+      case 'wiper':
+        // Old rubber on dry glass: it catches and lets go several times on its way.
+        for (let i = 0; i < 6; i++) this.noise('bandpass', (900 + 90 * i) * rate, (640 + 60 * i) * rate, .05, .1, i * .075, 5);
+        break;
       case 'stick_tap':
         this.noise('highpass', 3700 * rate, 1700 * rate, .026, .09);
         this.tone('triangle', 1680 * rate, 1290 * rate, .046, .105);
@@ -1482,6 +1523,9 @@ class AudioEngine {
         break;
       case 'exhale':
         this.noise('bandpass', 1400, 400, 2.4, 0.3, 0, 0.6);
+        break;
+      case 'relief_breath':
+        this.noise('bandpass', 1300, 380, 1.5, 0.3, 0, 0.6);
         break;
       case 'dawn':
         this.tone('sine', 392, 392, 1.6, 0.12);
@@ -1524,6 +1568,29 @@ class AudioEngine {
       case 'car_door':
         this.tone('sine', 120, 50, 0.14, 0.4);
         this.noise('lowpass', 600, 200, 0.1, 0.3);
+        break;
+      case 'boot_open':
+        this.tone('sine', 150, 62, 0.1, 0.3);
+        this.noise('bandpass', 2100, 700, 0.06, 0.16);
+        this.noise('bandpass', 620, 1150, 0.42, 0.05, 0.12, 3);
+        break;
+      case 'board_falls':
+        this.tone('sine', 140, 58, 0.14, 0.32);
+        for (const at of [0.02, 0.14, 0.25]) this.tone('square', 860 - 900 * at, 560, 0.12, 0.07, at);
+        break;
+      case 'chairs_fall':
+        for (const at of [0, 0.12, 0.27, 0.4]) {
+          this.noise('bandpass', 1700 - 1500 * at, 700, 0.14, 0.24, at, 2);
+          this.tone('triangle', 520 - 300 * at, 380, 0.2, 0.08, at);
+        }
+        break;
+      case 'cow_bolt':
+        this.tone('sawtooth', 210, 120, 0.36, 0.14);
+        for (const at of [0.42, 0.52, 0.72, 0.82, 1.02]) this.tone('sine', 95, 46, 0.09, 0.3 * (1.3 - at), at);
+        break;
+      case 'fuse_pop':
+        this.noise('highpass', 3200, 1800, 0.05, 0.3);
+        this.noise('bandpass', 5200, 2600, 0.22, 0.05, 0.05, 2);
         break;
       case 'owl_call':
         this.tone('sine', 485, 437, .34, .055);

@@ -1,0 +1,15 @@
+{
+  "id": "fuse_pop_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Electrical short circuit, one sharp arc and sizzle. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:24.000Z",
+  "bytes": 13835,
+  "sha256": "0d420f8471ea6fde4d021ffa4ebaabfaefb6bff0c4f0a67f3f93ba919997f0c6"
+}

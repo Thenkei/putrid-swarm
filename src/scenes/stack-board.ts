@@ -10,6 +10,7 @@ import { pressed } from './hold';
 import type { SearchDesk } from './search-desk';
 import { cssProp } from './search-props';
 import { roomBackground } from './search-rooms';
+import { collapse, wayOut } from './stack-collapse';
 
 /** Pictures each skin has to share out between the pieces (stack-board.css). */
 const LOOKS = 6;
@@ -17,6 +18,8 @@ const LIFT_SOUND: Readonly<Record<StackPieceSkin, Sfx>> = { plank: 'loot_wood', 
 const FALL_SOUND: Readonly<Record<StackPieceSkin, Sfx>> = { plank: 'crate', board: 'crate', barrier: 'chain_snap', wrench: 'chain' };
 /** Every shadow falls the same way across the floor, whichever way the piece that throws it is turned. */
 const LIGHT = { x: 0.5, y: 1 } as const;
+/** The pile hits the floor once what held it has gone (`stack-falls` in stack-board.css). */
+const LANDS = 0.34;
 /** A deliberate hold tests the weight. From then on only a pull can lift the piece. */
 const FEEL = 0.3;
 
@@ -52,7 +55,7 @@ function place(button: HTMLElement, piece: StackPiece, index: number): void {
     'shade-x': LIGHT.x * Math.cos(lean) + LIGHT.y * Math.sin(lean),
     'shade-y': LIGHT.y * Math.cos(lean) - LIGHT.x * Math.sin(lean),
     // It leaves by the side it is nearer to.
-    out: (piece.x < STACK_FLOOR.width / 2 ? -1 : 1) * (Math.cos(lean) < 0 ? -1 : 1),
+    out: wayOut(piece),
   };
   for (const [name, value] of Object.entries(vars)) button.style.setProperty(`--${name}`, value.toFixed(3));
   button.style.zIndex = String(index + 1);
@@ -198,9 +201,14 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
         check(index);
         for (const i of pinning) buttons[i]!.classList.add('pinning');
         button.classList.add('missed-choice');
+        collapse(pile.pieces, index, i => pile.resting(i)).forEach((slip, i) => {
+          for (const [name, value] of Object.entries(slip)) buttons[i]!.style.setProperty(`--slip-${name}`, value.toFixed(3));
+        });
         audio.play(FALL_SOUND[skin], 0.8);
-        audio.play('thud', 0.7);
-        return desk.miss(fmt(s.fell, { n: pinning.length }), floor);
+        let falling = LANDS;
+        const after = (dt: number): void => { if (falling > 0 && (falling -= dt) <= 0) audio.play('thud', 0.7); };
+        if (calmMotion()) after(LANDS);
+        return desk.miss(fmt(s.fell, { n: pinning.length }), floor, { after });
       }
       audio.play(LIFT_SOUND[skin], 0.6);
       if (pile.lastMinutes > 0) lost += desk.fumble(pile.lastMinutes);

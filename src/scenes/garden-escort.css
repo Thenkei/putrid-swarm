@@ -1,12 +1,13 @@
 /* The same sill stays under the player's hand as the cameras change. */
+.lived.garden-window:has(.garden-signal) { --told-row: auto; }
 .lived.garden-window:has(.garden-signal) .lived-story {
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(210px, 26vw, 320px);
+  grid-template-columns: minmax(0, 1fr) clamp(210px, 26 * var(--vw), 320px);
   align-items: center;
-  gap: clamp(14px, 3vw, 42px);
+  gap: clamp(14px, 3 * var(--vw), 42px);
   min-height: 0;
-  padding: clamp(12px, 2.4dvh, 26px) max(16px, (100vw - 1060px) / 2);
+  padding: clamp(12px, 2.4 * var(--vh), 26px) max(16px, (100 * var(--vw) - 1060px) / 2);
   background: #100e0b;
   border-top: 1px solid #554630;
 }
@@ -17,12 +18,12 @@
   row-gap: 5px;
   width: 100%;
   color: #d3bb94;
-  font: 500 clamp(16px, 2.3dvh, 20px)/1.15 var(--hud-font);
+  font: 500 clamp(16px, 2.3 * var(--vh), 20px)/1.15 var(--hud-font);
 }
 .garden-title { letter-spacing: .04em; }
 .garden-strikes { font-variant-numeric: tabular-nums; }
 .garden-situation, .garden-hint { grid-column: 1 / -1; }
-.garden-situation { font: 600 clamp(21px, 3.2dvh, 28px)/1.2 var(--slab-font); color: #f5e7cc; }
+.garden-situation { font: 600 clamp(21px, 3.2 * var(--vh), 28px)/1.2 var(--slab-font); color: #f5e7cc; }
 .garden-window .warn { color: #ff9774; }
 .garden-hint.shelter { color: #b7e5a0; }
 .lived.garden-window .epic-actions:has(.garden-signal) { margin: 0; width: 100%; }
@@ -74,7 +75,7 @@
 /* Open up the picture without moving the controls or cropping the overview.
    With reduced motion the full lane stays in a single fixed shot. */
 @media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
-  .lived.garden-window:has(.garden-signal) .lived-picture.epic-whole { height: min(80vw, 42dvh); }
+  .lived.garden-window:has(.garden-signal) .lived-picture.epic-whole { height: min(80 * var(--vw), 42 * var(--vh)); }
   .lived.garden-window:has(.garden-signal) .epic-whole .room-board { width: 100%; height: 100%; }
   .garden-window:has(.garden-signal) .epic-field .garden-feed { object-fit: cover; }
 }
@@ -84,17 +85,17 @@
     align-content: start;
     justify-items: center;
     max-height: none;
-    padding: 18px clamp(12px, 4vw, 28px);
+    padding: 18px clamp(12px, 4 * var(--vw), 28px);
     gap: 18px;
   }
   .lived.garden-window .lived-note:has(.garden-title) { grid-template-rows: 24px 36px 24px; }
-  .garden-window .garden-situation { font-size: clamp(18px, 5vw, 26px); }
+  .garden-window .garden-situation { font-size: clamp(18px, 5 * var(--vw), 26px); }
   .garden-window .btn.garden-signal { min-height: 70px; }
-  .lived.garden-window .lived-note:not(:has(.garden-title)) { font-size: clamp(15px, 2.25dvh, 19px); line-height: 1.32; }
+  .lived.garden-window .lived-note:not(:has(.garden-title)) { font-size: clamp(15px, 2.25 * var(--vh), 19px); line-height: 1.32; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .lived.garden-window:has(.garden-signal) .lived-story {
-    grid-template-columns: 1fr clamp(150px, 28vw, 222px);
+    grid-template-columns: 1fr clamp(150px, 28 * var(--vw), 222px);
     gap: 10px;
     padding: 7px 12px;
   }

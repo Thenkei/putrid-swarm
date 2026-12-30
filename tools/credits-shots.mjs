@@ -83,6 +83,8 @@ for (const [at, name, settle = 1000] of MARKS) {
     await page.waitForTimeout(settle);
   }
   await page.screenshot({ path: join(OUT, `${BROWSER}-${String(Math.round(at)).padStart(2, '0')}-${name}.png`) });
+  // The year and the place leave with the first line: the ideas rise where they were written.
+  if (name === 'summer-date' || name === 'line-2') assert.equal(await page.locator('.credits-date.on').count(), Number(name === 'summer-date'), `The place card at ${name}`);
   if (name === 'roll' || name === 'photo-and-thanks') {
     assert((await page.screenshot({ clip: noteCorner })).equals(titleCorner), `The monitor covers the sticky note during ${name}`);
   }

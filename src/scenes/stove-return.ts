@@ -147,7 +147,7 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
   field.append(door);
   const fumble = keyFumble(reduced);
   const insertTime = .12, unlockTime = .26, withdrawTime = .4, finishTime = .58;
-  let t = 0, missedAt = -2, caughtAt = -1, catchSway = 0;
+  let t = 0, missedAt = -2, caughtAt = -1, takenAt = -1, catchSway = 0;
   let previouslyAligned = false;
   let finished = false;
   const swayAt = () => keySway(Math.max(0, t - fumble), reduced);
@@ -185,6 +185,12 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
   function draw(dt: number) {
     if (finished) return;
     t += dt;
+    if (takenAt >= 0) {
+      // Pulled back from his own door: the key goes with the hand that held it.
+      const drop = reduced ? 0 : smoothstep(.12, .7, t - takenAt);
+      pose(keyX(catchSway) + 7 * drop, HOVER_Y - 1.6 * catchSway * catchSway + 62 * drop, GRIP_ANGLE + 9 + 6 * catchSway - 26 * drop);
+      return;
+    }
     if (caughtAt >= 0) {
       const age = t - caughtAt;
       plate.style.removeProperty('transform');
@@ -235,6 +241,15 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
     } else if (plate.style.transform) plate.style.removeProperty('transform');
   }
   draw(0);
-  /** The frame to draw, and whether the key is in the lock: nothing can take him after that. */
-  return Object.assign(draw, { caught: () => caughtAt >= 0 });
+  /** One of them has him: he will not get the key in. */
+  const taken = () => {
+    if (caughtAt >= 0 || takenAt >= 0) return;
+    takenAt = t;
+    catchSway = swayAt();
+    glint.hidden = true;
+    door.dataset.beat = 'taken';
+    plate.style.removeProperty('transform');
+  };
+  /** The frame to draw, whether the key is in the lock (nothing can take him after that), and what takes him before it is. */
+  return Object.assign(draw, { caught: () => caughtAt >= 0, taken });
 }

@@ -1,0 +1,15 @@
+{
+  "id": "cow_bolt",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Galloping hooves of one heavy animal on packed earth, loud and close, then going away. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:23:13.000Z",
+  "bytes": 33061,
+  "sha256": "1f8649ac86e68b2bb14934eb015495d2b7a2a0ccc86f72e9cfd73d20a32db343"
+}

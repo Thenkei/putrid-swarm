@@ -2,6 +2,8 @@ import type { WagonCondition } from '../core/wagon-condition';
 import { parkedWear, wetTyres } from './wagon-wear';
 import valleyUrl from '../assets/escape-valley.webp';
 import peopleUrl from '../assets/escape-passengers.webp';
+import cabinUrl from '../assets/escape-cabin.webp';
+import busUrl from '../assets/escape-bus-inside.webp';
 import { BUS_RIDERS, type EscapeEnding, type Route } from '../core/escape';
 import { sprite } from '../engine/assets';
 import { drawDepartingCar, drawRearWheels, wagonTurn } from './car-departure';
@@ -10,7 +12,7 @@ import { WAGON } from './registration';
 import { wagonContact } from './yard-contacts';
 import { contactShadow } from './shadows';
 import { drawMobStride } from './infected';
-import { smoothstep as ease, clamp01, hash2 } from './noise';
+import { smoothstep as ease, clamp01 } from './noise';
 
 type Ctx = CanvasRenderingContext2D;
 export type Shot = EscapeEnding | 'farewell' | 'forest' | 'ridge';
@@ -23,10 +25,12 @@ function image(url: string) {
   img.src = url;
   return img;
 }
-let valley: HTMLImageElement, people: HTMLImageElement;
+let valley: HTMLImageElement, people: HTMLImageElement, cabin: HTMLImageElement, bus: HTMLImageElement;
 export function loadFilm() {
   valley ??= image(valleyUrl);
   people ??= image(peopleUrl);
+  cabin ??= image(cabinUrl);
+  bus ??= image(busUrl);
 }
 
 function landscape(c: Ctx, tile: number) {
@@ -35,6 +39,37 @@ function landscape(c: Ctx, tile: number) {
 
 function cutout(c: Ctx, tile: number, x: number, y: number, size: number) {
   if (people.naturalWidth) c.drawImage(people, tile % 2 * 627, tile < 2 ? 0 : 622, 627, tile < 2 ? 616 : 632, x, y, size, size);
+}
+
+// What tools/escape-cabin.mjs cuts out of the cabin's painting, in that painting's own pixels: the corner of the
+// windscreen, then a row of the two wipers, then a row of what each lies on.
+const CABIN_W = 1672;
+const CORNER = { x: 692, y: 190, w: 980, h: 551 };
+const WIPER = { w: 500, h: 76, top: 560 };
+const WIPERS = [{ x: 410, y: 619, spindle: [430.5, 678.5] }, { x: 1032, y: 619, spindle: [1051, 671.2] }] as const;
+/** Seconds the wipers take to go up and come back. */
+const SWEEP = 1.2;
+/** In the ditch: when they start, and the seconds of one stroke. */
+export const WIPING = { from: 4, stroke: SWEEP / 2 } as const;
+
+function wiper(c: Ctx, side: 0 | 1, row: 0 | 1) {
+  const { x, y } = WIPERS[side];
+  if (cabin.naturalWidth) c.drawImage(cabin, side * WIPER.w, WIPER.top + row * WIPER.h, WIPER.w, WIPER.h, x, y, WIPER.w, WIPER.h);
+}
+
+/** Over the painted cabin: both wipers leave the bonnet and beat. */
+function wipe(c: Ctx, age: number) {
+  c.save();
+  c.scale(1280 / CABIN_W, 1280 / CABIN_W);
+  for (const side of [0, 1] as const) {
+    const [x, y] = WIPERS[side].spindle;
+    wiper(c, side, 1);
+    c.save();
+    c.translate(x, y); c.rotate(-1.28 * Math.sin(age * Math.PI / SWEEP) ** 2); c.translate(-x, -y);
+    wiper(c, side, 0);
+    c.restore();
+  }
+  c.restore();
 }
 
 function shade(c: Ctx, opacity: number) {
@@ -66,28 +101,51 @@ export function houseInMirror(c: Ctx, time: number, reduced: boolean) {
   c.restore();
 }
 
+/** With a drummer, the farewell opens at the car's window: the second it gives way to the boot, and how long the dark between them takes. */
+export const WINDOW = { until: 2.25, dark: .27 } as const;
+
+/**
+ * The guitar on her way into the open boot: held over its sill (0), then lying across what is loaded, at the scale of the
+ * car, the head of her neck on the rolled blanket (1). She stays there as long as the boot is seen.
+ */
+export function layGuitar(c: Ctx, laid = 1) {
+  const from = (held: number, lying: number) => held + (lying - held) * laid;
+  const size = from(330, 226);
+  c.save();
+  c.translate(from(500, 528), from(430, 318));
+  c.rotate(from(.72, .92));
+  // Out of the daylight, and her shadow comes in under her.
+  c.filter = `brightness(${from(1, .86)})`;
+  c.shadowColor = '#100802b0'; c.shadowBlur = from(20, 6); c.shadowOffsetX = from(0, 2); c.shadowOffsetY = from(26, 5);
+  cutout(c, 3, -size / 2, -size / 2, size);
+  c.restore();
+}
+
 function farewell(c: Ctx, t: number, drummer: boolean) {
-  if (drummer && t < 2.25) {
-    shade(c, .38);
+  if (drummer && t < WINDOW.until) {
+    // From the driver's seat. The boot stands open behind, so the road out is what the glass shows.
+    const road = sprite('plate_drive_cabin');
+    if (road) {
+      const k = road.w / CABIN_W;
+      c.drawImage(road.img, CORNER.x * k, CORNER.y * k, CORNER.w * k, CORNER.h * k, 0, 0, 1280, 720);
+    }
+    shade(c, .2);
     const tap = Math.max(0, Math.cos((t - .45) * Math.PI * 2 / .48)) ** 6 * (t < 1.65 ? 1 : 0);
-    cutout(c, 2, 188, 64 - 6 * tap, 690);
+    cutout(c, 2, 392, 70 - 6 * tap, 690);
     c.fillStyle = '#accdd513';
     c.fillRect(0,0,1280,720);
     c.fillStyle = '#ffeac418';
     c.beginPath(); c.moveTo(850, 0); c.lineTo(1220,0); c.lineTo(600,720); c.lineTo(385,720); c.fill();
-    c.strokeStyle = '#2c1f17'; c.lineWidth = 34;
-    c.beginPath(); c.moveTo(0,670); c.lineTo(970,630); c.lineTo(1170,0); c.stroke();
+    c.save();
+    c.scale(1280 / CORNER.w, 720 / CORNER.h); c.translate(-CORNER.x, -CORNER.y);
+    wiper(c, 1, 0);
+    if (cabin.naturalWidth) c.drawImage(cabin, 0, 0, CORNER.w, CORNER.h, CORNER.x, CORNER.y, CORNER.w, CORNER.h);
+    c.restore();
   } else {
     shade(c,.3);
-    const settled = ease(drummer ? 2.25 : .2, drummer ? 3.65 : 1.8, t);
-    c.save();
-    c.translate(426, 519 - 260 * (1 - settled));
-    c.rotate(.52 * settled);
-    c.shadowColor = '#100802b0'; c.shadowBlur = 20; c.shadowOffsetY = 12;
-    cutout(c, 3, -246,-246,492);
-    c.restore();
+    layGuitar(c, ease(drummer ? WINDOW.until : .2, drummer ? 3.65 : 1.8, t));
   }
-  if (drummer) shade(c, 1 - ease(0,.27,Math.abs(t-2.25)));
+  if (drummer) shade(c, 1 - ease(0,WINDOW.dark,Math.abs(t-WINDOW.until)));
 }
 
 function house(c: Ctx, t: number) {
@@ -119,9 +177,12 @@ function mirrorAttack(c: Ctx, t: number) {
   c.save();
   const close = ease(0,1.7,t) * (1-ease(2,3,t));
   const zoom = 1 + 1.45*close;
-  c.translate(748,92 + 190*close); c.scale(zoom,zoom); c.translate(-748,-92);
-  const cabin = sprite('plate_drive_cabin');
-  if (cabin) c.drawImage(cabin.img,0,0,1280,720);
+  // Brought down by no more than the zoom gives above the mirror: the daylight plate lies under this one.
+  c.translate(748,92*zoom); c.scale(zoom,zoom); c.translate(-748,-92);
+  const seat = sprite('plate_drive_cabin');
+  if (seat) c.drawImage(seat.img,0,0,1280,720);
+  // They start while everything is black, and go on under the card.
+  if (t > WIPING.from) wipe(c, t - WIPING.from);
   // The trip began in daylight. By the time the sleeve slips, the only
   // warmth left outside is a thin strip of sky above the valley.
   const dusk = c.createLinearGradient(0,0,0,720);
@@ -136,19 +197,12 @@ function mirrorAttack(c: Ctx, t: number) {
   c.fillRect(0,0,1280,720);
   c.restore();
   c.save(); mirror(c);
-  c.fillStyle = '#201719'; c.fillRect(615,52,268,88);
+  // The back of the car, over the painted glass, which still shows a little once the seat is empty.
+  c.fillStyle = '#20171998'; c.fillRect(615,52,268,88);
   const cough = 10 * (Math.max(0, Math.cos((t-.26)*2*Math.PI/.39))**4) * (t < .83 ? 1 : 0);
   cutout(c,0,661,23 + cough + 120*ease(1.55,2.1,t),182);
   c.fillStyle = '#a6babb2b'; c.fillRect(615,52,268,88);
   c.restore();
-  if (t > 4) {
-    for (const x of [170,806]) {
-      c.save(); c.translate(x,520);
-      c.rotate(-1.28 * Math.sin((t-4)*Math.PI)**2);
-      c.fillStyle='#151414'; c.fillRect(0,-6,362,13);
-      c.restore();
-    }
-  }
   if (t >= 2.7 && t < 4) {
     const reach = ease(2.7,3.8,t);
     cutout(c,1,1280-915*reach,480-448*reach,470+reach*358);
@@ -157,24 +211,25 @@ function mirrorAttack(c: Ctx, t: number) {
   shade(c,.12 + .85*(ease(3.66,3.94,t)-ease(4.05,4.76,t)));
 }
 
+/** The opening of the bus's door in the sheet, which tools/escape-bus-inside.py fills to its outline. */
+const DOORWAY = { x: 150, y: 642, w: 76, h: 194 } as const;
+
 function lastBus(c: Ctx, t: number, week: Route['week']) {
   landscape(c,2);
   if (!valley.naturalWidth) return;
   const open = ease(.42,1.4,t) - ease(6.88,7.65,t);
-  // Slide the glass leaves apart over the steps. The painted jamb masks each boarder.
-  c.save();
-  c.beginPath(); c.rect(229,264,114,293); c.clip();
-  const light = c.createLinearGradient(0,265,0,555);
-  light.addColorStop(0,'#ffb647'); light.addColorStop(.58,'#6e391c'); light.addColorStop(1,'#1c130e');
-  c.fillStyle=light; c.fillRect(228,260,120,305);
-  for (let k=0;k<3;k++) {
-    c.fillStyle='#c37f42'; c.fillRect(228,510+k*19,120,4);
+  // Slide the glass leaves apart over the lit steps. The painted jamb masks each boarder. Shut, the painting has it all.
+  if (open > 0 && bus.naturalWidth) {
+    const { x, y, w, h } = DOORWAY, across = 1280/832, down = 720/466;
+    c.drawImage(bus, (x-2)*across, (y-473)*down, w*across, h*down);
+    c.save();
+    c.beginPath(); c.roundRect(230,263,111,296,[10,10,0,0]); c.clip();
+    for (const side of [-1,1]) {
+      c.drawImage(valley, 188 + (side < 0 ? -37 : 0), 644,37,190,
+        286 + (side < 0 ? -57 : 0) + side*55*open,264,58,294);
+    }
+    c.restore();
   }
-  for (const side of [-1,1]) {
-    c.drawImage(valley, 188 + (side < 0 ? -37 : 0), 644,37,190,
-      286 + (side < 0 ? -57 : 0) + side*55*open,264,58,294);
-  }
-  c.restore();
   BUS_RIDERS.forEach((type,i) => {
     if (week && !week.bus.includes(type)) return;
     const entry = t - i*1.72;
@@ -189,14 +244,15 @@ function lastBus(c: Ctx, t: number, week: Route['week']) {
       }
       return;
     }
-    const progress = clamp01(entry/2.5);
-    const x = -100+386*progress, y = 634 - 65*progress - 87*climb;
+    // Up the steps, then on down the aisle: the jamb hides each of them before a window shows them again.
+    const progress = Math.max(0,entry)/2.5;
+    const x = -100+386*progress, y = 634 - 65*Math.min(1,progress) - 87*climb;
     c.save();
     if (climb > 0) {
-      c.beginPath(); c.rect(229,265,114,310); c.clip();
+      c.beginPath(); c.rect(230,265,111,310); c.clip();
     }
-    c.fillStyle='#170f0b99'; c.beginPath(); c.ellipse(x,y,57,9,0,0,Math.PI*2); c.fill();
-    c.translate(x,y); c.scale(-1,1); c.globalAlpha=1-ease(.65,1,climb);
+    contactShadow(c,x,y,64,12,.8);
+    c.translate(x,y); c.scale(-1,1); c.globalAlpha=1-ease(.86,1,climb);
     c.filter='sepia(.38) brightness(.77)';
     drawMobStride(c,type,(Math.max(0,entry)*1.32)%1,217-41*climb);
     c.restore();
@@ -273,55 +329,35 @@ function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm:
   shade(c, .37*(1-ease(0,3,t)));
 }
 
-// The fallen pine hides his legs. The orange oilskin and raised hand remain visible
-// beside the shelter even with the decision panel open.
+/** Where tools/roadside-people.py laid his two pictures in the pines' painting, two of their pixels to one of the stage. */
+const FERRYMAN = { x: 620, y: 326 } as const;
+/** What of the fallen pine is before him: its trunk, and the branch that came down across his chest. */
+const PINE = [
+  [712,401], [690,403.1], [672,404.9], [664,405.2], [657,401], [645,390.8], [633,380.4], [624,372.7], [618,367.5], [618,378.7],
+  [623,383], [634,393.8], [641,400.6], [645.6,406], [644.5,409.6], [637,411.2], [622,412.6], [618,413], [618,430], [712,430],
+] as const;
+
+// The pine holds him from the chest down, a hand on the branch and the other on the bark. The orange oilskin remains
+// visible beside the shelter even with the decision panel open.
 function ferryman(c: Ctx, t: number) {
+  const bust = sprite('road_ferryman'), hands = sprite('road_ferryman_arm');
+  if (!bust || !hands) return;
+  // He heaves at the trunk, gets his breath back, and heaves again. His hands stay on the wood.
+  const heave = Math.max(0,Math.sin(t*1.3+.4))**.5;
   c.save();
-  c.translate(631,414);
-  c.rotate(-.08);
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  const shape = (path: string, colour: string) => {
-    const p = new Path2D(path);
-    c.fillStyle = colour; c.fill(p);
-    c.strokeStyle = '#352821'; c.lineWidth = 1.6; c.stroke(p);
-  };
-  const hatch = (path: string, colour: string) => {
-    c.strokeStyle = colour; c.lineWidth = 1; c.stroke(new Path2D(path));
-  };
-  shape('M-33 9L-34 -11L-31 -16Q-32 -34 -13 -44L10 -49Q26 -40 32 -21L35 2Z','#693d27');
-  shape('M-26 5L-23 -13L-24 -20Q-25 -37 -10 -45L-6 -29L-4 -1M1 -4L7 -44Q19 -38 21 -24L18 -17L24 -4','#b56829');
-  shape('M-12 -63L9 -68L12 -52L5 -42L-5 -43L-11 -52Z','#c78e65');
-  shape('M-11 -57L-4 -50L10 -53L7 -43L-3 -38L-11 -46Z','#78675b');
-  shape('M-14 -59Q-16 -75 1 -76Q12 -75 13 -67L16 -61Q-5 -64 -20 -58Z','#36383b');
-  hatch('M-13 -65Q0 -69 12 -66M0 -75L6 -73L10 -70M-7 -50L-4 -45M4 -49L2 -45M2 -37L-2 -28','#e9c79d88');
-  hatch('M-11 -59L-4 -60L-1 -58L-4 -54L0 -53M4 -60L9 -58M-4 -47L5 -47M-22 -17L-8 -15M18 -17L4 -14M-23 -10L-7 -12M16 -9L10 -12M-29 -31L-30 -20L-26 -17','#432919');
-  c.fillStyle = '#332721'; c.fillRect(-6,-59,3,2); c.fillRect(4,-59,3,2);
-  c.fillStyle = '#e8d4a9'; c.fillRect(-21,-27,13,6); c.fillRect(6,-27,13,6);
-  hatch('M-22 -31Q-18 -40 -12 -40L-10 -33M-23 -15L-24 -6M12 -36L18 -28M-30 -11L-26 -9','#f7be76');
-  // Break up the big patches of oilskin with the same stable grain as the woods.
-  for (let i=0; i<270; i++) {
-    const y = -73 + 72*hash2(i,1,7);
-    const x = (hash2(i,2,7)-.5) * (y < -41 ? 20 : 45);
-    c.fillStyle = i%3 ? '#311c114b' : '#f7d8a443';
-    c.fillRect(x,y,1.8,1.2);
-  }
-  c.save();
-  c.translate(24,-32);
-  c.rotate(.42+.33*Math.sin(t*5));
-  shape('M-9 5L-10 -8L-8 -16L-10 -21L-7 -38L6 -38L9 -20L7 -16L11 -11L10 6Q1 14 -9 5Z','#975126');
-  shape('M-5 -37L-11 -48L-9 -51L-5 -47L-5 -56L-1 -56L1 -59L4 -57L8 -54L6 -44L5 -37Z','#bc835b');
-  c.fillStyle = '#e8d4a9'; c.fillRect(-7,-31,13,6);
-  hatch('M-9 -19L4 -21M-8 -16L-3 -18M-9 -10L5 -14M-8 -7L2 -4M-6 -35L4 -34M-2 -55L-1 -49M3 -56L3 -50M-5 -47L0 -43','#432919');
-  hatch('M5 -35L7 -24M5 -22L2 -21M-5 -18L5 -19M8 -10L9 0M-5 5L3 7','#efb575');
+  c.translate(665,416);
+  c.rotate(-.018*heave);
+  c.translate(0,-1.4*heave - .25*heave*Math.sin(t*19) - .35*Math.sin(t*1.9));
+  c.drawImage(bust.img,FERRYMAN.x-665,FERRYMAN.y-416,bust.w/2,bust.h/2);
   c.restore();
-  c.restore();
-  // Redraw the near edge of the trunk over the bottom of the coat.
+  // Redraw the wood over his coat.
   c.save();
-  c.beginPath(); c.moveTo(580,420); c.lineTo(620,413); c.lineTo(684,403); c.lineTo(680,449); c.lineTo(580,451);
+  c.beginPath();
+  for (const [x,y] of PINE) c.lineTo(x,y);
   c.clip();
   landscape(c,3);
   c.restore();
+  c.drawImage(hands.img,FERRYMAN.x,FERRYMAN.y,hands.w/2,hands.h/2);
 }
 
 // The moon has set. At the path beside the shelter the boy looks back
@@ -332,10 +368,17 @@ function atThePath(c: Ctx) {
   const h = 213, w = h * family.w / family.h;
   c.save();
   c.translate(432,573);
-  c.beginPath();
-  c.ellipse(0,-3,w * .57,10,-.04,0,Math.PI*2);
-  c.fillStyle = '#21160977';
-  c.fill();
+  // Under a sky of mist a shadow has no edge: it is only darker between their feet.
+  c.save();
+  c.translate(2,-5);
+  c.scale(w * .68,14);
+  const under = c.createRadialGradient(0,0,0,0,0,1);
+  under.addColorStop(0,'#211609d0');
+  under.addColorStop(.55,'#21160985');
+  under.addColorStop(1,'#21160900');
+  c.fillStyle = under;
+  c.fillRect(-1,-1,2,2);
+  c.restore();
   c.drawImage(family.img,-w / 2,-h,w,h);
   c.restore();
 }
@@ -353,9 +396,8 @@ export function paintFilm(c: Ctx, shot: Shot, t: number, week: Route['week'], wa
       if (t < 3.5) sunrise(c,t,true,false,oneArm,wagon);
       else {
         const hall = sprite('plate_finale_shed');
-        // Frame the shed from inside. The moon stays out of this Sunday
-        // morning shot, and the Cook covers the guitar on the mower now
-        // that Hugo is playing it in the foreground.
+        // Frame the shed from inside. The Cook covers the guitar on the
+        // mower now that Hugo is playing it in the foreground.
         if (hall) c.drawImage(hall.img,384,112,896,504,0,0,1280,720);
         cutout(c,2,185,85,652);
         cutout(c,3,-48,360 + 12*Math.sin(t*7),530);

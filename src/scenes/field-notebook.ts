@@ -2,10 +2,11 @@ import { weekdayOf } from '../core/calendar';
 import { journalDate, writeNote } from '../core/journal';
 import type { JournalLine, LocationId } from '../core/types';
 import type { App } from '../engine/app';
-import { el } from '../engine/dom';
+import { el, magnified } from '../engine/dom';
 import { dayKey } from '../engine/bindings';
 import { fmt, line as L, S } from '../engine/i18n';
 import { svg } from '../engine/svg';
+import { closeOnAnswer, closeWith } from '../engine/shade';
 import { calmMotion } from '../render/lighting';
 import { reachableNotes } from './outing-notes';
 import { notebookPage } from './garage-key-art';
@@ -135,7 +136,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       finale: L('Les amplis', 'The amps'), relay: L('La dernière veille', 'Last watch'),
       mower: s.enemy.mower, mechanic: s.enemy.mechanic, mail: s.enemy.mail, mayor: s.enemy.mayor,
     };
-    const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => dialog.close() });
+    const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => shut() });
     close.setAttribute('aria-label', close.textContent!);
     close.setAttribute('aria-keyshortcuts', dayKey('notebook') + ' Escape');
     close.dataset.key = dayKey('notebook');
@@ -176,7 +177,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       input.style.height = 'auto';
       input.style.height = input.scrollHeight + 3 + 'px';
       if (document.activeElement === input && input.selectionEnd === input.value.length) {
-        const spill = input.getBoundingClientRect().bottom + 8 - leaf.getBoundingClientRect().bottom;
+        const spill = (input.getBoundingClientRect().bottom - leaf.getBoundingClientRect().bottom) / magnified(leaf) + 8;
         if (spill > 0) leaf.scrollTop += spill;
       }
     }
@@ -226,11 +227,11 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     function alignTab() {
       const current = index.querySelector<HTMLElement>('[aria-pressed=true]');
       if (!current) return;
-      const frame = index.getBoundingClientRect(), tab = current.getBoundingClientRect();
+      const frame = index.getBoundingClientRect(), tab = current.getBoundingClientRect(), pixel = magnified(index);
       if (tab.left < frame.left - .5 || tab.right > frame.right + .5) {
-        index.scrollLeft += tab.x - frame.x - Math.floor((frame.width/tab.width - .9)/2)*tab.width;
+        index.scrollLeft += (tab.x - frame.x - Math.floor((frame.width/tab.width - .9)/2)*tab.width) / pixel;
       }
-      if (tab.top < frame.top || tab.bottom > frame.bottom) index.scrollTop += tab.y - frame.y + (tab.height-frame.height)/2;
+      if (tab.top < frame.top || tab.bottom > frame.bottom) index.scrollTop += (tab.y - frame.y + (tab.height-frame.height)/2) / pixel;
     }
 
     function turn(day: number, anchor?: string, fresh?: JournalLine, fromIndex = false) {
@@ -272,7 +273,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
         const notes = trips.map(({ place, words, tag }, i) => {
           const label = s.location[place].name;
           const name = planTrip ? el('button', { class: 'notebook-trip', data: { place },
-            title: L('Voir sur la carte', 'Show on map'), onClick: () => { dialog.close(); planTrip(place); } },
+            title: L('Voir sur la carte', 'Show on map'), onClick: () => closeOnAnswer(dialog, () => planTrip(place)) },
           [penMark('map'), label]) : el('strong', { text: label });
           if (planTrip) name.setAttribute('aria-label', label + ' · ' + name.title);
           const note = el('p', { data: { entry: 'trip.' + i, ...(tag && { lead: tag }) } }, [name, ' ', words]);
@@ -348,7 +349,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
         if (target) {
           await Promise.all([...leaf.querySelectorAll('img')].map(img => img.decode().catch(() => {})));
           if (!heading.isConnected || leaf.hidden) return;
-          const offset = target.getBoundingClientRect().top - leaf.getBoundingClientRect().top;
+          const offset = (target.getBoundingClientRect().top - leaf.getBoundingClientRect().top) / magnified(leaf);
           leaf.scrollTop += offset - 14;
         }
         if (fresh && freshWords) writeOn(freshWords, fresh);
@@ -374,8 +375,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     const viewport = window.visualViewport;
     function fitKeyboard() {
       if (viewport && viewport.scale === 1 && viewport.height < innerHeight - 80) {
-        dialog.style.maxHeight = viewport.height + 'px';
-        dialog.style.marginTop = viewport.offsetTop + 'px';
+        dialog.style.maxHeight = viewport.height / magnified(dialog) + 'px';
+        dialog.style.marginTop = viewport.offsetTop / magnified(dialog) + 'px';
       } else {
         dialog.style.removeProperty('max-height');
         dialog.style.removeProperty('margin-top');
@@ -403,8 +404,23 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     });
     dialog.addEventListener('keyup', e => e.stopPropagation());
     dialog.addEventListener('cancel', e => {
-      if (!catalog.root.hidden) { e.preventDefault(); toggleIndex(); }
+      e.preventDefault();
+      if (!catalog.root.hidden) toggleIndex();
+      else shut();
     });
+    /** Where it stands on its shelf, seen from the hands that hold it open. */
+    const onShelf = () => {
+      const source = button.getBoundingClientRect(), page = dialog.getBoundingClientRect(), pixel = magnified(dialog);
+      const x = source.left + source.width * 0.4 - page.left - page.width / 2;
+      const y = source.top + source.height / 2 - page.top - page.height / 2;
+      return `translate(${x / pixel}px,${y / pixel}px) scale(${source.height / page.height})`;
+    };
+    /** Back to its shelf, its cover falling shut on the way; or simply put down, where it has no shelf in sight. */
+    function shut() {
+      if (!shelf || !button.isConnected) return closeWith(dialog, [{ opacity: 0, translate: '0 14px' }], { seconds: .16 });
+      dialog.classList.add('notebook-shuts');
+      closeWith(dialog, [{ opacity: 1, offset: .8 }, { transform: onShelf(), opacity: 0 }], { seconds: .3, easing: 'cubic-bezier(.5,0,.8,.55)' });
+    }
     dialog.addEventListener('close', () => {
       resize.disconnect();
       viewport?.removeEventListener('resize', fitKeyboard);
@@ -421,12 +437,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     resize.observe(leaf);
     resize.observe(index);
     if (shelf && !calmMotion()) {
-      const source = button.getBoundingClientRect();
-      const page = dialog.getBoundingClientRect();
-      const x = source.left + source.width * 0.4 - page.left - page.width / 2;
-      const y = source.top + source.height / 2 - page.top - page.height / 2;
-      dialog.animate([{ transform: `translate(${x}px,${y}px) scale(${source.height / page.height})` }, { transform: 'none' }],
-        { duration: 380, easing: 'ease-out' });
+      dialog.animate([{ transform: onShelf() }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
     }
     const recent = [...lines()].reverse().find(l => preferred ? entries.get(l.id)?.topic === preferred : shelf && l.day <= today.day && readable(l));
     const fresh = recent ?? lines().at(-1);

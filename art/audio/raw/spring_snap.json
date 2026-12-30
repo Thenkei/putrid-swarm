@@ -1,0 +1,15 @@
+{
+  "id": "spring_snap",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A stretched metal coil spring is let go and slaps back: a hard click, then a fast bright metallic twang that dies within a quarter of a second. Close, dry, loud, starts immediately. No gun, explosion or cartoon boing. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:20:09.020Z",
+  "bytes": 12163,
+  "sha256": "5d84808fa3fa3644e5aee6e8d2ca856c815a182cab02f31db2f2f4db97e6afc4"
+}

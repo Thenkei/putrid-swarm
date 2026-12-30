@@ -10,10 +10,10 @@
 /* Over the whistle, where it is lifted from. */
 .whistle-dawn .whistle-lift { left:50%; top:clamp(40px,22%,150px); }
 .whistle-dawn .whistle-lift:disabled { visibility:hidden; }
-.whistle-dawn .lived-story { height:clamp(104px,24dvh,190px); }
+.whistle-dawn .lived-story { min-height:clamp(104px,24 * var(--vh),190px); }
 @media (orientation:portrait) {
   /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
   .lived.whistle-dawn .lived-picture { height:auto; aspect-ratio:2; overflow:hidden; mask-image:none; }
   .whistle-shot { width:100cqw; }
-  .whistle-dawn .lived-story { height:auto; }
+  .whistle-dawn .lived-story { min-height:0; }
 }

@@ -53,6 +53,20 @@ function layoutIssues() {
   const record=details.querySelector('.jam-record');
   if (record && Number(getComputedStyle(record).opacity)<.99) issues.push('record disappeared on resize');
   if (record && record.getBoundingClientRect().bottom > details.getBoundingClientRect().bottom+1) issues.push('score below fold');
+  // The stamp leans over the title without covering a letter of it, accent included.
+  const stamp = document.querySelector('.end-new')?.getBoundingClientRect();
+  if (stamp) {
+    const title = document.querySelector('.end h1'), text = title.firstChild, style = getComputedStyle(title);
+    const pen = document.createElement('canvas').getContext('2d'), range = document.createRange();
+    pen.font = style.fontWeight+' '+parseFloat(style.fontSize)*title.getBoundingClientRect().height/title.offsetHeight+'px '+style.fontFamily;
+    for (let i=0; i<text.length; i++) {
+      range.setStart(text,i); range.setEnd(text,i+1);
+      const letter = range.getBoundingClientRect(), ink = pen.measureText(text.data[i].toUpperCase());
+      const top = letter.y+(letter.height+ink.fontBoundingBoxAscent-ink.fontBoundingBoxDescent)/2-ink.actualBoundingBoxAscent;
+      if (text.data[i].trim() && letter.right>stamp.x && letter.x<stamp.right && top<stamp.bottom-1)
+        issues.push('stamp over the title: '+text.data[i]+' '+(stamp.bottom-top).toFixed(1));
+    }
+  }
   if (innerHeight>innerWidth) {
     const art = document.querySelector('#game').getBoundingClientRect();
     const page = document.querySelector('.end').getBoundingClientRect();

@@ -200,7 +200,21 @@ async function run(lang, touch) {
     assert.equal((await read()).fate,'horn');
     assert.equal((await read()).outing,null);
     await shot('horn');
-    console.log(lang,'OK',screens.length,'formats, target, herd to garage, save, zoom, gift, invoice, walk, late horn');
+
+    // His moped is gone and he has said so: the second click of a double click must not say his next answer over the first.
+    await resume(hearTip({...start,flags:{'epic.moped':1,'epic.mopedDay':2,'mechanic:mopedMissed':3}},'camper'));
+    await drive('garage');
+    await shutter('in');
+    await act('.shutter-walk');
+    await page.locator('.mechanic-visit[open]').waitFor();
+    const ask = page.locator('.mechanic-visit .lived-choices button',{hasText:/la mob|the moped/});
+    const answers = async () => (await read()).flags['mechanic:mopedAnswers'];
+    await ask.dispatchEvent('click',{detail:1});
+    await ask.dispatchEvent('click',{detail:2});
+    assert.equal(await answers(),1);
+    await ask.dispatchEvent('click',{detail:1});
+    assert.equal(await answers(),2);
+    console.log(lang,'OK',screens.length,'formats, target, herd to garage, save, zoom, gift, invoice, walk, late horn, one answer at a time');
   } catch(e) { await shot('error');console.log(JSON.stringify(errors));throw e; }
   finally {await page.close()}
 }

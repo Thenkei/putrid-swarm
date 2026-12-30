@@ -2,7 +2,7 @@
 .band-desk {
   width:136px; height:65px; padding:41px 0 0; position:relative; border:1px solid #945f38;
   background:linear-gradient(transparent 25%,#170e08 80%),url('../assets/band-desk.webp') 44% 72% / 167% auto;
-  border-radius:4px; color:#f9deb5; font:18px var(--title-font,serif); pointer-events:auto; cursor:pointer;
+  border-radius:4px; color:#f9deb5; font:18px/1 var(--slab-font); pointer-events:auto; cursor:pointer;
 }
 .band-desk:hover { border-color:#ffca73; }
 .band-view.has-mail::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; top:8px; right:8px; background:#ff6840; box-shadow:0 0 8px #f8310c; pointer-events:none; }
@@ -20,9 +20,9 @@
    native faders and scrollable text outside of their buttons. */
 #ui > dialog.band-room { pointer-events: auto; }
 dialog.band-room {
-  margin:auto; padding:0; border:1px solid #aa7348; width:min(1130px,96vw); max-width:none; max-height:94dvh;
+  margin:auto; padding:0; border:1px solid #aa7348; width:min(1130px,96 * var(--vw)); max-width:none; max-height:calc(94 * var(--vh));
   color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; overflow:auto;
-  font:clamp(16px,1.52vw,20px)/1.38 var(--slab-font);
+  font:clamp(16px,1.52 * var(--vw),20px)/1.38 var(--slab-font);
 }
 .band-room::backdrop { background:#0e0906cf; }
 .band-room header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #a4774d; padding:6px 18px; background:#150f0b; }
@@ -32,9 +32,9 @@ dialog.band-room {
 .band-room button:disabled { cursor:default; }
 .band-exit { font:inherit; padding:6px; color:#ffe1b3; background:transparent; border:0; }
 .band-room button:focus-visible { outline:2px solid #ffc263; outline-offset:2px; }
-.band-body { display:grid; grid-template-columns:58% 42%; align-items:center; background:linear-gradient(115deg,#100d0b,#332217); min-height:min(390px,58vh); }
-.band-body article { min-width:0; padding:clamp(14px,2.1vw,30px); display:grid; gap:10px; }
-.band-body article .btn { font-size:clamp(16px,1.58vw,21px); white-space:normal; min-height:40px; }
+.band-body { display:grid; grid-template-columns:58% 42%; align-items:center; background:linear-gradient(115deg,#100d0b,#332217); min-height:min(390px,58 * var(--vh)); }
+.band-body article { min-width:0; padding:clamp(14px,2.1 * var(--vw),30px); display:grid; gap:10px; }
+.band-body article .btn { font-size:clamp(16px,1.58 * var(--vw),21px); white-space:normal; min-height:40px; }
 .band-body small { color:#e4b580; }
 .band-body p,.band-body blockquote { margin:0; }
 .band-body blockquote { font-size:1.18em; margin:10px 0; padding-left:.75em; border-left:2px solid #d59a50; color:#fff1cf; }
@@ -58,74 +58,36 @@ dialog.band-room {
 .band-back { white-space:pre-line; padding:12% 9%; font-size:1.5em; background:linear-gradient(140deg,#d2ab77,#f7e5bf 40%,#efd2a1); }
 .spot .band-print { margin:0; width:94%; padding:3%; pointer-events:none; box-shadow:0 3px 4px #150b08; }
 .spot .band-print figcaption { display:none; }
-.band-sign,.band-poster { position:absolute; color:#832b1a; font:bold 14px/1 Georgia; pointer-events:none; }
 .band-sign {
-  left:39%; top:39%; transform:translate(-50%,-50%) skewY(-15deg);
+  position:absolute; left:39%; top:39%; transform:translate(-50%,-50%) skewY(-15deg); font:bold 14px/1 Georgia; pointer-events:none;
   padding:6px 4px 4px; color:#753722; border:1px solid #502b1a;
   background:radial-gradient(circle at 50% 3px,#583422 1px,transparent 2px),linear-gradient(112deg,#bb8851,#edcb8c 42%,#c09057);
   box-shadow:inset 0 0 0 2px #ffc98455,1px 2px 2px #281209aa;
 }
-.band-poster { left:91.5%; top:22%; transform:translate(-50%,-50%) rotate(-7deg); font-size:clamp(10px,1.25vw,17px); }
-.band-view.dark { filter:brightness(.38); }
-.band-spill { position:absolute; inset:0; pointer-events:none; overflow:hidden; mix-blend-mode:screen; }
-.band-spill span {
-  position:absolute; width:4.2%; aspect-ratio:.86; transform:translate(-50%,-50%);
-  border-radius:50%; background:radial-gradient(ellipse,#fffcd7 8%,currentColor 63%,transparent 73%);
-  box-shadow:0 0 14px 5px currentColor;
-}
-/* Diffuse light on the varnished boards in front of each lens. */
-.band-spill span::after {
-  content:''; position:absolute; width:820%; height:143%; right:66%; top:250%;
-  transform:rotate(-25deg); opacity:.52; background:radial-gradient(ellipse,currentColor,transparent 70%);
-}
-.band-flyer { padding:18px; font:1.08em/1.3 Georgia,serif; color:#59231b; background:#ebc47a; text-align:center; transform:rotate(1deg); }
-.band-flyer small,.band-flyer h3 { color:#812917; }
-.band-flyer p { margin-top:10px; font-style:italic; }
-.band-lamps { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.band-lamps .btn { border-bottom:5px solid var(--bulb); }
-.band-lamps .lit { background:var(--bulb); color:#170e08; text-shadow:none; }
-.band-strips { display:grid; gap:3px; background:#120d0a; padding:10px; border:1px solid #856345; }
-.band-strips label { display:grid; align-items:center; grid-template-columns:4.7em 1fr 1.4em; gap:10px; }
-.band-strips input { width:100%; margin:0; height:40px; cursor:pointer; accent-color:#edb478; appearance:none;
-  background:linear-gradient(90deg, transparent calc(var(--mark) - 1px),#ffe1a0 var(--mark), transparent calc(var(--mark) + 2px)) center / calc(100% - 18px) 84% no-repeat,
-    linear-gradient(90deg,#968474 88%,#da402c 88%) center/100% 4px no-repeat; }
-.band-strips input::-webkit-slider-thumb { appearance:none; width:18px; height:24px; border:1px solid #050403; border-radius:3px; background:linear-gradient(90deg,#8e7555,#f3d9a8 40%,#291d14 50%,#f3d9a8 60%,#a48c6a); }
-.band-strips i {
-  display:block; height:5px; margin-top:3px; background:#483327;
-  mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%);
-}
-.band-strips i::before {
-  content:''; display:block; height:100%; clip-path:inset(0 calc(100% - var(--level)) 0 0);
-  background:linear-gradient(90deg,#98bd78 0 60%,#ffc259 60% 80%,#ff4428 80%);
-}
-.band-strips output { font-variant-numeric:tabular-nums; color:#ffce83; }
-.band-strips.hot { border-color:#da402c; }
-.band-strips .over output { color:#ff8059; text-shadow:0 0 9px #df2a12; }
 @media(max-width:700px) {
   .band-body { display:block; padding:1px 0; }
   .band-body article { gap:7px; }
-  .band-view { max-width:min(100%,52dvh); margin:auto; }
+  .band-view { max-width:min(100%,52 * var(--vh)); margin:auto; }
 }
 @media(max-height:500px) and (orientation:landscape) {
   .band-body { grid-template-columns:48% 52%; }
   .band-body article { padding:10px 16px; gap:6px; }
   .band-body article .btn { padding:5px; min-height:33px; }
-  .band-strips input { height:30px; }
 }
 
 /* This modal lives above the scaled stage, at the same size during the credits
    and when opened over the final score. */
 #ui > dialog.band-roll[open] {
-  pointer-events:auto; margin:0; border:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  pointer-events:auto; margin:0; border:0; width:calc(100 * var(--vw)); height:calc(100 * var(--vh)); max-width:none; max-height:none;
   padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
   overflow:hidden; background:radial-gradient(ellipse at 38% 38%,#63412a,#1b0f09 64%,#100a08);
-  display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; justify-items:center; gap:clamp(6px,1.3dvh,16px);
-  color:#ffe9c9; font:clamp(16px,2.4dvh,24px)/1.2 var(--slab-font);
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; justify-items:center; gap:clamp(6px,1.3 * var(--vh),16px);
+  color:#ffe9c9; font:clamp(16px,2.4 * var(--vh),24px)/1.2 var(--slab-font);
 }
 .band-roll header, .band-roll nav { display:flex; align-items:center; gap:8px; }
 .band-roll header { width:min(100%,850px); justify-content:space-between; }
 .band-roll h2 { margin:0; font-size:1.04em; font-weight:normal; color:#dfbe90; outline:none; }
-.band-roll .btn { font-size:clamp(15px,2.2dvh,20px); min-height:44px; padding:4px 12px; }
+.band-roll .btn { font-size:clamp(15px,2.2 * var(--vh),20px); min-height:44px; padding:4px 12px; }
 .band-roll nav button[aria-label] { width:48px; font:32px/1 Georgia,serif; padding:0 0 5px; }
 .band-position { text-align:center; min-width:3.6em; font-variant-numeric:tabular-nums; }
 .band-page {
@@ -133,17 +95,17 @@ dialog.band-room {
   touch-action:pan-y; container-type:size;
 }
 .band-page .band-print {
-  width:min(92cqw,107cqh,940px); margin:0; padding:clamp(5px,2.3cqh,18px);
+  grid-area:1/1; width:min(92cqw,107cqh,940px); margin:0; padding:clamp(5px,2.3cqh,18px);
   padding-bottom:clamp(3px,1cqh,10px); transform:rotate(-2deg);
   font-size:clamp(16px,min(5.3cqw,4.7cqh),34px);
 }
 .band-page .band-print figcaption { font-size:1em; }
-.band-page blockquote { margin:0; color:#ffcb88; text-align:center; font:italic clamp(17px,5cqh,34px)/1.1 Georgia,serif; }
+.band-page blockquote { grid-area:2/1; margin:0; color:#ffcb88; text-align:center; font:italic clamp(17px,5cqh,34px)/1.1 Georgia,serif; }
 .band-strip {
   position:relative; display:flex; gap:5px; align-items:center; max-width:100%; min-width:0;
   overflow:auto; overscroll-behavior:contain; scrollbar-width:none; padding:4px; background:#0b0604ab;
 }
-.band-strip button { -webkit-tap-highlight-color:transparent; width:clamp(64px,9vw,88px); min-height:44px; flex:none; border:2px solid transparent; opacity:.72; }
+.band-strip button { -webkit-tap-highlight-color:transparent; width:clamp(64px,9 * var(--vw),88px); min-height:44px; flex:none; border:2px solid transparent; opacity:.72; }
 .band-strip button[aria-current] { border-color:#ffbe50; background:#ffbe50; opacity:1; }
 .band-strip button:hover, .band-strip button:focus-visible { opacity:1; outline:2px solid #fff4d3; }
 .band-time { position:absolute; inset:auto 0 0; height:4px; background:#402d20; }
@@ -155,18 +117,18 @@ dialog.band-room {
 @media (max-width:640px) {
   .band-roll .btn { padding-inline:8px; font-size:14px; }
   .band-strip { flex-wrap:wrap; width:fit-content; justify-content:center; max-width:min(100%,352px); gap:4px; }
-  .band-strip button { width:clamp(52px,16vw,64px); }
+  .band-strip button { width:clamp(52px,16 * var(--vw),64px); }
 }
 @media (orientation:landscape) and (max-height:520px) {
   #ui > dialog.band-roll[open] {
-    grid-template-columns:minmax(0,1fr) clamp(176px,35vw,248px); grid-template-rows:auto 1fr auto;
+    grid-template-columns:minmax(0,1fr) clamp(176px,35 * var(--vw),248px); grid-template-rows:auto 1fr auto;
     align-items:center;
   }
   .band-page { grid-column:1; grid-row:1/-1; height:100%; }
   .band-roll header { flex-direction:column; gap:4px; }
   .band-roll h2 { font-size:15px; }
   .band-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; max-height:100%; }
-  .band-strip button { width:clamp(50px,calc(34dvh - 51px),72px); }
+  .band-strip button { width:clamp(50px,calc(34 * var(--vh) - 51px),72px); }
   .band-roll nav { gap:3px; }
   .band-roll .btn { min-width:44px; padding-inline:4px; font-size:13px; }
   .band-roll nav button[aria-label] { width:44px; }

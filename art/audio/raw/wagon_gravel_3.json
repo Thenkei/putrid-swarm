@@ -1,0 +1,15 @@
+{
+  "id": "wagon_gravel_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Close dry foley under one second. One heavy rubber tyre bites into fine dry gravel and pulls away: a tight grainy crunch that spreads into a short patter of small stones, then stops. Starts immediately. No engine, skid, squeal or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:15.966Z",
+  "bytes": 18433,
+  "sha256": "7b91f83ad6d8c137a9fb4299626ce506409fa54c2175969ee669a776497ac857"
+}

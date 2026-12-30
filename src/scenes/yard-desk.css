@@ -50,26 +50,38 @@
 #ui .yard-moment[data-side=left] .yard-tag { padding:0 0 0 9px; }
 #ui .yard-moment .yard-mark i { width:32px; height:32px; border-radius:5px; background:center 15% / cover; margin-right:4px; }
 #ui .yard-moment .yard-mark:is(:focus-visible,:hover) { outline:2px solid var(--amber); }
-#ui .yard-things .yard-moment:not([data-lying=carrier]) > .yard-mark { top:17px; }
+#ui .yard-things .yard-moment > .yard-mark { top:17px; }
 #ui .yard-things .yard-moment:is([data-lying=orchardFeed],[data-lying=lamp],[data-lying=stove],[data-lying=tape]) > .yard-mark { top:-58px; }
-#ui .yard-moment:not([data-lying=carrier]) .yard-mark::after {
+#ui .yard-moment .yard-mark::after {
   content:''; position:absolute; bottom:100%; left:-2px; width:30px; height:32px;
   background:linear-gradient(#ffce78,#bf8f51) center bottom / 2px 17px no-repeat;
 }
 #ui .yard-moment[data-side=left] .yard-mark::after { left:auto; right:-2px; }
 #ui .yard-moment:is([data-lying=orchardFeed],[data-lying=lamp],[data-lying=stove],[data-lying=tape]) .yard-mark::after { top:100%; transform:rotate(180deg); }
-#ui .yard-things-aside .yard-moment { display:none; }
+#ui .yard-things-aside :is(.yard-moment, .yard-words) { display:none; }
+/* What someone standing there says: the label at their feet, opened on their words and drawn aside, never over them. */
+#ui .yard-things .yard-words > .yard-mark, #ui .yard-things .yard-words[data-side=left] > .yard-mark {
+  --folded:inset(0 calc(100% - 135px) calc(100% - 34px) 0 round 6px); --from:-36px;
+  top:6px; left:22px; right:auto; gap:11px; justify-content:flex-start; width:max-content; max-width:404px; height:auto; padding:9px 14px 9px 10px;
+  border:1px solid #ad834c; border-radius:6px; background:linear-gradient(#35291df5,#19130ef5); box-shadow:0 3px 9px #000a;
+  color:#ffeccb; font:18px/1.2 var(--hud-font); text-align:left; text-wrap:balance; white-space:normal; cursor:pointer;
+}
+#ui .yard-things .yard-words[data-side=left] > .yard-mark { --folded:inset(0 0 calc(100% - 34px) calc(100% - 135px) round 6px); --from:36px; left:auto; right:22px; }
+#ui .yard-things .yard-words > .yard-mark::before { content:none; }
+.yard-words i { flex:none; width:52px; height:60px; border-radius:5px; background:center 15% / cover; }
+.yard-words strong { display:block; color:#f8bf60; font-weight:400; }
+#ui .yard-things .yard-words > .yard-mark:hover { border-color:var(--amber); }
+#ui .yard-things .yard-words > .yard-mark:focus-visible { outline:2px solid var(--amber); outline-offset:0; }
+@media (prefers-reduced-motion:no-preference) {
+  /* Once: the yard puts them back in the page each time it is redrawn. */
+  .yard-words:not(.said) > .yard-mark { animation:words-open .2s ease-out; }
+  .yard-words.put-away { animation:window-goes .15s ease-in forwards; }
+}
+@keyframes words-open { from { clip-path:var(--folded); translate:var(--from); } to { clip-path:inset(0 round 6px); } }
 .yard-jumps, .yard-free, .door-price, .door-health { display: none; }
 .undo-build button span { display: flex; width: 18px; height: 18px; color: var(--amber); }
 .undo-build [data-work=redo] span { transform: scaleX(-1); }
 .undo-build button:enabled { border-color: #9c7849; }
-
-/* Leave the work itself visible. Use the edge opposite the inspection card,
-   clear of the resource changes that hang beneath the top bar. */
-@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) {
-  #stage:has(.yard-desk) #toast { inset: 78px 306px auto 300px; text-align: center; }
-  #stage:has(.yard-desk .info-card.info-above) #toast { top: auto; bottom: 22px; }
-}
 
 /* The guide shares its scroll area with the selected defense on a short screen. */
 .yard-guide-piece {
@@ -79,9 +91,9 @@
   background: #17120d;
   border: 1px solid #6c5231;
   border-radius: 6px;
-  font-size: clamp(16px, 1.5vw, 19px);
+  font-size: clamp(16px, 1.5 * var(--vw), 19px);
 }
-.yard-guide-piece > img { float: left; width: clamp(56px, 8vw, 90px); aspect-ratio: 1; object-fit: contain; margin-right: 12px; }
+.yard-guide-piece > img { float: left; width: clamp(56px, 8 * var(--vw), 90px); aspect-ratio: 1; object-fit: contain; margin-right: 12px; }
 .yard-guide-sections .yard-guide-piece h3 { margin: 0 0 4px; }
 .yard-guide-piece .plan-price { margin-top: 6px; }
 .yard-guide-piece .plan-price .bad { color: #ffaba0; }

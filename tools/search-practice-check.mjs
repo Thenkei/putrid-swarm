@@ -19,6 +19,16 @@ try {
   const settled = () => el('.scavenge').waitFor({ state: 'detached' });
   const replay = () => click('.lab-actions button:last-child');
   const spot = () => new URL(page.url()).searchParams.get('spot');
+  // What the player is looking at stays where it is at the very moment it is won: the rule above it leaves its place empty.
+  const holdsStill = async (selector, win) => {
+    const place = () => el(selector).evaluate(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    });
+    const before = await place();
+    await win();
+    assert.deepEqual(await place(), before, selector + ' moved as it was won');
+  };
   await page.addInitScript(() => {
     localStorage.setItem('putrid-swarm.sound','off');
     localStorage.setItem('putrid-swarm.lang','en');
@@ -123,8 +133,10 @@ try {
   assert.equal(await el('.vachette-rail.closed').count(), 0);
   for (let i=1; i<=3; i++) {
     await leadCow(page);
-    await click('.vachette-controls button');
-    assert.equal(await el('.vachette-rail.closed').count(), i);
+    await holdsStill('.vachette-arena', async () => {
+      await click('.vachette-controls button');
+      assert.equal(await el('.vachette-rail.closed').count(), i);
+    });
   }
   await click('.vachette-controls button');
   await settled();
@@ -146,8 +158,10 @@ try {
   await page.keyboard.press('Backspace');
   assert.equal(await el('.post-stops .post-error').count(), 0);
   for (const i of route) await page.keyboard.press(await number(i));
-  await click('.post-send');
-  await el('.directory-screen[data-page=address]').waitFor();
+  await holdsStill('.directory-screen', async () => {
+    await click('.post-send');
+    await el('.directory-screen[data-page=address]').waitFor();
+  });
   await click('.directory-keys button');
   await settled();
   assert.equal(await score(), '1 / 43 solved');

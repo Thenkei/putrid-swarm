@@ -17,9 +17,9 @@
   pointer-events: auto;
   color: #39231b;
   border: 1px solid #926542;
-  padding: clamp(20px, 5vw, 46px);
-  width: min(86vw, 440px);
-  max-height: 89dvh;
+  padding: clamp(20px, 5 * var(--vw), 46px);
+  width: min(86 * var(--vw), 440px);
+  max-height: calc(89 * var(--vh));
   overflow: auto;
   background: linear-gradient(112deg, #ddba84, #fae9c2 47%, #ecd1a3 51%, #f8deb4 83%, #cfab7a);
   box-shadow:
@@ -31,7 +31,7 @@
   backdrop-filter: blur(4px);
 }
 .place-letter h2 {
-  font: bold clamp(14px, 2.2vw, 18px) monospace;
+  font: bold clamp(14px, 2.2 * var(--vw), 18px) monospace;
   color: #8d3d21;
   text-transform: uppercase;
   margin: 0;
@@ -41,7 +41,7 @@
 .place-letter p,
 .place-letter em {
   font:
-    clamp(20px, 3vw, 26px) / 1.32 Kalam,
+    clamp(20px, 3 * var(--vw), 26px) / 1.32 Kalam,
     cursive;
 }
 .place-letter em {

@@ -32,6 +32,15 @@ const TAP_SLACK = 5;
 const RUB = 18;
 /** A tug short of this many screen pixels only tests the play in each wheel. */
 const TUG = 34;
+/**
+ * Stuck, the shackle is pulled a second time: how long a pull takes to come up short, holds and gives, and when it is
+ * tried again (seconds). Pulled in earnest it comes farther than when its play is only being felt.
+ */
+const JAM = { up: .06, holds: .16, eases: .12, again: .36, first: 1.8, second: 1.3 } as const;
+const jerked = (since: number): number => {
+  const pull = (t: number): number => t <= 0 ? 0 : t < JAM.up ? t / JAM.up : Math.max(0, 1 - Math.max(0, t - JAM.holds) / JAM.eases);
+  return Math.max(JAM.first * pull(since), JAM.second * pull(since - JAM.again));
+};
 /** Wheel travel that makes one click. */
 const WHEEL_STEP = 60;
 
@@ -383,7 +392,17 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     audio.play('bolt_seat', 0.6, 0.6);
     const names = jammed.map(ring => String(ring + 1));
     const last = names.pop()!;
-    desk.miss(fmt(s.jammed, { n: jammed.length, list: names.length ? `${names.join(', ')} ${s.and} ${last}` : last }), bench);
+    let since = 0;
+    desk.miss(fmt(s.jammed, { n: jammed.length, list: names.length ? `${names.join(', ')} ${s.and} ${last}` : last }), bench, {
+      after: dt => {
+        const again = JAM.again + JAM.up;
+        if (since < again && since + dt >= again) audio.play('bolt_seat', 0.45, 0.66);
+        since += dt;
+        travel = jerked(since);
+        draw();
+      },
+      before: () => { travel = 0; draw(); },
+    });
   });
   const bench = el('div', { class: 'scene-bench' }, [stage, gauge, pull]);
 

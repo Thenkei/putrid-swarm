@@ -12,25 +12,28 @@ import { recordBoard, type Flight } from './record-board';
 import { ringBoard } from './ring-board';
 import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
-import type { SearchDesk } from './search-desk';
+import type { MissEnding, SearchDesk } from './search-desk';
 import { cssProp, floorOf } from './search-props';
 import { roomOf } from './search-rooms';
 import { placeOf, searchView } from './search-views';
 import { showSearchReview, type ReviewActions } from './search-review';
+import { toldSheet, turnSheet } from './sheet-turn';
 import { streetResponse, windowView } from './search-stories';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
+import type { StreetLight } from '../core/day-rhythm';
 import { BRAKE, COURSE, SWEET_SPOT, courseStep, gateBand, gateCentre, gateResult } from '../core/fairground';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
 import type { Puzzle } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
-import { el, keepTab } from '../engine/dom';
+import { el, keepTab, putAway } from '../engine/dom';
 import { svg } from '../engine/svg';
+import { unasked } from '../engine/unasked';
 import { fmt, S, line, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
-import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
+import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowBolts, cowCelPosition } from '../render/vachette-cow';
 
 /** Solving can reveal a written find, or an object to inspect before taking the lot.
  * Only the final take commits the haul. Both use the same search and cancel controls. */
@@ -46,10 +49,16 @@ export type Reveal = {
   brief: HTMLElement;
   status: HTMLElement;
   button: (label: string, action?: () => void) => HTMLButtonElement;
+  /** Lays other things on the sheet: it grows or shrinks to them instead of jumping. */
+  turn: (lay: () => void) => void;
 }) => void);
 
 /** How long a solved board stays up before the lot is taken. */
 const SOLVED_SECONDS = 0.55;
+/** A lost one stays longer: what went wrong has to happen, then to be understood, before its bill is read. */
+const MISSED_SECONDS = 0.9;
+/** How long a sheet takes to leave the room (seconds), and how the next one settles there. */
+const TAKEN = 0.12, SETTLES: KeyframeAnimationOptions = { duration: 200, easing: 'cubic-bezier(.2,.8,.3,1)' };
 
 /** Give the player the immediate objective. The illustration keeps its story title. */
 function objective(puzzle: Puzzle, spot: SearchSpot): string {
@@ -83,6 +92,10 @@ export class ScavengePanel {
   private readonly returnPreview = el('small', { class: 'search-return' });
   private advance: ((dt: number) => void) | null = null;
   private finishPresentation: (() => void) | null = null;
+  /** Puts the lost board back as it was at the miss. */
+  private before: (() => void) | undefined;
+  /** While one sheet gives way to another: lays the next one at once. */
+  private hurry: (() => void) | null = null;
 
   private returnToReview: (() => void) | null = null;
   private practiceRetry: (() => void) | null = null;
@@ -110,6 +123,8 @@ export class ScavengePanel {
       resume?: SearchMove;
       initialNoise?: number;
       divertedAt?: number;
+      /** What the window shows of the hour (core/day-rhythm.ts); the practice boards have none. */
+      light?: StreetLight;
       extraMinutes?: number;
       progress?: (move: SearchMove) => void;
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
@@ -134,6 +149,7 @@ export class ScavengePanel {
     const photo = this.photo;
     this.outside = this.options.initialNoise ?? 0;
     photo.dataset.place = placeOf(plate) ?? '';
+    if (options.light) photo.dataset.light = options.light;
     const visitor = windowView(photo.dataset.place, this.outside, options.divertedAt);
     if (visitor) photo.append(visitor);
     photo.style.backgroundPosition = `${spot.x * 100}% ${spot.y * 100}%`;
@@ -157,6 +173,8 @@ export class ScavengePanel {
     if (view) {
       const detail = el('img', { class: 'salvage-detail', style: { objectPosition: view.position } });
       detail.alt = '';
+      // With the sheet it is laid on, not a moment after it.
+      detail.decoding = 'sync';
       detail.onerror = () => detail.remove();
       detail.src = view.src;
       photo.prepend(detail);
@@ -205,7 +223,7 @@ export class ScavengePanel {
     switch (puzzle.kind) {
       case 'scale': scaleBoard(this.desk(plate, spot), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
       case 'circuit':
-        this.board.style.setProperty('--casing', cssProp(spot.key === 'radios' ? 'casing-radio' : spot.key === 'siren' ? 'casing-siren' : 'casing'));
+        this.board.style.setProperty('--casing', cssProp(spot.key === 'radios' ? 'casing-radio' : 'casing'));
         circuitBoard(this.desk(plate, spot), tuning.circuit, rng, spot.key);
         break;
       case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
@@ -243,6 +261,7 @@ export class ScavengePanel {
         this.status.textContent = text;
         this.status.classList.toggle('fumbling', fumbling);
       },
+      turn: lay => this.turn(lay),
       progress: move => {
         // A line let go of because the panel went away is not a move: that search is over, or already put down.
         if (!this.closed) this.options.progress?.(move);
@@ -259,12 +278,15 @@ export class ScavengePanel {
       onPause: letGo => { this.letGo = letGo; },
       onEscape: cancel => { this.dismiss = cancel; },
       succeed: () => this.succeed(),
-      miss: (message, struck, advice) => this.miss(message, struck, advice),
+      miss: (message, struck, ending) => this.miss(message, struck, ending),
     };
   }
 
   onKeyDown(event: KeyboardEvent): void {
     if (event.repeat || event.defaultPrevented || this.root.closest('[inert]') || document.querySelector('dialog[open]')) return;
+    // A quick hand speaks to the sheet that was coming, not to the one that is leaving.
+    this.hurry?.();
+    if (this.closed) return;
     if (event.key === 'Escape') {
       if (!this.finished && this.dismiss?.()) {
         event.preventDefault();
@@ -338,19 +360,28 @@ export class ScavengePanel {
     return hint;
   }
 
-  private retireHint(): void {
+  /** `inPlace` on a sheet the player is looking at: the rule goes, its place stays, and what is under it does not move. */
+  private retireHint(inPlace = this.root.isConnected): void {
     // The puzzle is over. Keep its title while the player reads or takes the find.
     this.heading.textContent = this.storyTitle;
     this.root.setAttribute('aria-label', this.storyTitle);
     this.instruction.closest('.salvage-case')?.removeAttribute('data-hint');
-    this.instruction.hidden = true;
+    if (inPlace) {
+      this.instruction.classList.add('told');
+      // No longer seen, its button is no stop for Tab and no answer to its key.
+      const toggle = this.instruction.querySelector('button');
+      if (toggle) toggle.disabled = true;
+    } else this.instruction.hidden = true;
   }
 
-  close(): void {
+  /** The sheet is taken off the room. `atOnce` when another try takes its place: the same sheet is still there. */
+  close(atOnce = false): void {
     this.closed = true;
+    this.hurry = null;
     this.letGo?.();
     this.mower?.stop(0.12);
-    this.root.remove();
+    if (atOnce) this.root.remove();
+    else putAway(this.root);
   }
 
   private markPaid(spent: number): void {
@@ -390,11 +421,13 @@ export class ScavengePanel {
     this.advance = null;
     this.photo.querySelector('.knock')?.classList.remove('knock');
     const frozen = this.root.querySelector<HTMLElement>('.salvage-case')!;
+    // The next try starts on the press itself: it is paid for, saved and on the table before anything moves.
     const again = () => retry({ hint: frozen.hasAttribute('data-hint') });
     const inspect = () => {
       const review = this.root.firstElementChild!;
       const back = frozen.querySelector<HTMLButtonElement>('.salvage-back')!;
       frozen.classList.add('attempt-frozen');
+      this.before?.();
       // Keep exactly what was on screen. Never redeal the pieces or restart a timer.
       for (const control of this.board.querySelectorAll<HTMLInputElement | HTMLButtonElement>('button,input')) control.disabled = true;
       this.status.textContent = message;
@@ -403,16 +436,47 @@ export class ScavengePanel {
       this.setForecast();
       back.textContent = line('Retour au bilan', 'Back to results');
       if (review.querySelector('.salvage-retry[aria-keyshortcuts="R"]')) this.practiceRetry = again;
-      this.root.replaceChildren(frozen);
-      back.focus({ preventScroll: true });
+      this.lay(frozen, back);
       this.returnToReview = () => {
         this.returnToReview = null;
         this.practiceRetry = null;
-        this.root.replaceChildren(review);
-        review.querySelector<HTMLButtonElement>('.review-inspect')?.focus({ preventScroll: true });
+        this.lay(review, review.querySelector<HTMLButtonElement>('.review-inspect'));
       };
     };
     showSearchReview(this.root, this.photo, this.spotName, message, this.advice, again, this.onCancel, inspect, actions);
+    // Whoever plays in rhythm presses once more: « Rentrer au refuge » may lie just where the last button was.
+    unasked(this.root);
+  }
+
+  /** The player asked for this sheet: it is on the table at the press, and only settles there. */
+  private lay(sheet: Element, focus: HTMLElement | null): void {
+    this.root.replaceChildren(sheet);
+    focus?.focus({ preventScroll: true });
+    if (!calmMotion()) sheet.animate({ opacity: [0.5, 1], translate: ['0 16px', '0 0'] }, SETTLES);
+  }
+
+  /**
+   * The game moves on by itself: what is on the table leaves the room, then the next thing is laid there. Never two at
+   * once, for the eye or for the hand. What leaves answers to nothing, and whoever cannot wait finds the next one laid
+   * (`hurry`).
+   */
+  private turnOver(lay: () => void): void {
+    this.hurry?.();
+    const leaving = this.root.firstElementChild as HTMLElement | null;
+    if (calmMotion() || !leaving) return lay();
+    leaving.inert = true;
+    const taken = leaving.animate({ opacity: [1, 0], translate: ['0 0', '0 10px'] }, { duration: TAKEN * 1000, easing: 'ease-in', fill: 'forwards' });
+    const next = (): void => {
+      if (this.hurry !== next) return;
+      this.hurry = null;
+      // It may come back: « Revoir le geste » lays the same sheet again.
+      taken.cancel();
+      leaving.inert = false;
+      lay();
+      if (!this.closed) this.root.firstElementChild?.animate({ opacity: [0, 1], translate: ['0 16px', '0 0'] }, SETTLES);
+    };
+    this.hurry = next;
+    taken.onfinish = next;
   }
 
   focus(withHint = false): void {
@@ -481,16 +545,15 @@ export class ScavengePanel {
     };
   }
 
-  private miss(message: string, struck?: HTMLElement, advice?: string): void {
+  private miss(message: string, struck: HTMLElement, { advice, after, before }: MissEnding = {}): void {
     if (advice) this.advice = advice;
+    this.before = before;
     this.mower?.stop(0.08);
     this.finished = true;
-    this.advance = null;
+    this.advance = after ?? null;
     audio.play('deny');
-    if (struck) {
-      struck.dataset.impact = 'miss';
-      this.onFailure(message, show => this.settlePresentation(.26, show));
-    } else this.onFailure(message);
+    struck.dataset.impact = 'miss';
+    this.onFailure(message, show => this.settlePresentation(MISSED_SECONDS, () => this.turnOver(show)));
   }
 
   private vachette(level: PuzzleLevel): void {
@@ -569,16 +632,34 @@ export class ScavengePanel {
       // The four quarter-strides in the atlas alternate hind and fore hoof contact.
       if (cel < 16 && !still && !untimed) {
         const step = Math.floor(cel / 4);
-        if (step !== lastStep && lastStep !== -1 && !slow()) {
-          const dust = el('i', { class: 'vachette-dust', style: { left: `${x + (step % 2 ? 4.3 : -3.4)}%` } });
-          arena.insertBefore(dust, cow);
-          dust.animate([
-            { transform: 'translate(-45%, -10%) scale(.3)', opacity: .8 },
-            { transform: 'translate(-110%, -70%) scale(1.3)', opacity: 0 },
-          ], { duration: 450 }).onfinish = () => dust.remove();
-        }
+        if (step !== lastStep && lastStep !== -1 && !slow()) kick(x + (step % 2 ? 4.3 : -3.4), -1);
         lastStep = step;
       }
+    };
+    /** The dust of one hoof, left behind her on the side she comes from. */
+    const kick = (x: number, side: 1 | -1, size = 1): void => {
+      const dust = el('i', { class: 'vachette-dust', style: { left: `${x}%` } });
+      arena.insertBefore(dust, cow);
+      dust.animate([
+        { transform: `translate(${-50 - 5 * side}%, -10%) scale(${.3 * size})`, opacity: .8 },
+        { transform: `translate(${-50 + 60 * side}%, -70%) scale(${1.3 * size})`, opacity: 0 },
+      ], { duration: 450 }).onfinish = () => dust.remove();
+    };
+    /** Nothing holds her any more: she is back in the arena before the gate has stopped ringing. */
+    const letGoOf = (from: number) => {
+      let since = 0;
+      return (dt: number): void => {
+        if (!cow) return;
+        if (!since) audio.play('cow_bolt', .7);
+        since += dt;
+        const { cel, x, turned, lift, pitch } = cowBolts(from, since);
+        if (cowCels) cow.style.backgroundPosition = cowCelPosition(cel);
+        arena.style.setProperty('--vachette-cow', `${x}%`);
+        cow.style.transform = `translate(-50%, ${(-100 * lift).toFixed(2)}%) rotate(${pitch.toFixed(2)}deg)${turned ? ' scaleX(-1)' : ''}`;
+        const step = Math.floor(cel / 4);
+        if (turned && step !== lastStep) kick(x + 6, 1, 1.5);
+        lastStep = step;
+      };
     };
 
     const cueForGate = (): string => {
@@ -633,7 +714,11 @@ export class ScavengePanel {
     const miss = (when: 'early' | 'late'): void => {
       release();
       const tip = when === 'early' ? s.waitForLight : breath === 0 ? s.saveBrake : undefined;
-      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when], arena, tip);
+      rails[index]!.classList.add('missed');
+      const cowAt = still ? markerAt : walk.at;
+      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when], arena, {
+        advice: tip, after: letGoOf(cowAt), before: () => { cow?.style.removeProperty('transform'); stepCow(0); },
+      });
     };
     const action = this.button(s.close, () => {
       if (!untimed && (!running || elapsed < 0 || holding !== null)) return;
@@ -686,9 +771,16 @@ export class ScavengePanel {
       arena.style.setProperty('--vachette-position', `${markerAt}%`);
       stepCow(0);
       this.status.textContent = s.clear;
-      const collect = this.button(take, this.solved);
-      controls.replaceChildren(collect);
-      collect.focus();
+      const offer = (): void => {
+        const collect = this.button(take, this.solved);
+        controls.replaceChildren(collect);
+        collect.focus();
+        this.advance = stepCow;
+      };
+      if (!action.isConnected) return offer();
+      // As on the other boards, whoever is still pressing at the last gate must not land on what comes next.
+      action.disabled = true;
+      this.settlePresentation(SOLVED_SECONDS, offer);
     };
     const begin = (withoutTimer: boolean, resume = false): void => {
       untimed = withoutTimer;
@@ -770,16 +862,25 @@ export class ScavengePanel {
     } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true, ...(flight.noise && { rim: true }) });
     this.advance = flight.advance;
     this.settlePresentation(flight.seconds, () => {
+      const sheet = this.root.firstElementChild as HTMLElement | null;
+      const lines = (of: HTMLElement) => of.querySelectorAll('.salvage-brief h2, .salvage-status, .record-ready');
+      const told = flight.miss || !sheet ? null : toldSheet(sheet, lines);
       if (!flight.miss) this.retireHint();
-      if (flight.hit !== 'floor' && flight.hit !== 'door') this.photo.style.backgroundImage = cssProp(`record-${flight.hit}`);
+      if (flight.hit !== 'floor' && flight.hit !== 'door') {
+        const { photo } = this, before = photo.style.backgroundImage, struck = cssProp(`record-${flight.hit}`);
+        photo.style.backgroundImage = struck;
+        // Glass and flour burst in one frame; a disc that drops into the baskets has only gone quiet.
+        if (told) photo.animate([{ backgroundImage: before }, { backgroundImage: struck }], { duration: 220, easing: 'ease-out' });
+      }
       flight.land();
+      if (told && sheet) turnSheet(told, sheet, lines);
       this.airborne = false;
       this.atImpact?.();
       this.atImpact = undefined;
       if (review) {
         // The failure is already saved. Let the player see the impact before showing the bill.
         const show = review;
-        this.settlePresentation(.52, () => { audio.play('deny'); show(); });
+        this.settlePresentation(MISSED_SECONDS, () => { audio.play('deny'); this.turnOver(show); });
       }
     });
   }
@@ -806,11 +907,25 @@ export class ScavengePanel {
     });
   }
 
+  /** Other things on the same sheet: it grows or shrinks to them, and the lines that are new come in. */
+  private turn(lay: () => void): void {
+    const sheet = this.root.firstElementChild as HTMLElement | null;
+    const lines = (of: HTMLElement) => of.querySelectorAll('.salvage-brief > *, .till-clues, .salvage-board > *, .salvage-status');
+    const told = sheet && toldSheet(sheet, lines);
+    lay();
+    if (told && sheet) turnSheet(told, sheet, lines);
+  }
+
   /** The work is done and the thing has something to show: read first, taken by its own button. */
   private unveil(reveal: Reveal, resuming = false): void {
     if (!resuming) audio.play(typeof reveal === 'function' ? 'ready' : reveal.sound ?? 'ready');
     this.advance = null;
-    this.retireHint();
+    this.turn(() => this.show(reveal, resuming));
+  }
+
+  private show(reveal: Reveal, resuming: boolean): void {
+    // Nothing of the puzzle is left to be watched: the place of its rule goes too.
+    this.retireHint(false);
     this.status.textContent = '';
     this.status.classList.remove('fumbling');
     this.board.className = 'salvage-board salvage-reveal';
@@ -822,6 +937,7 @@ export class ScavengePanel {
         ...(resuming && this.options.extraMinutes && { lost: Math.round(this.options.extraMinutes) }),
         board: this.board, brief: this.root.querySelector<HTMLElement>('.salvage-brief')!, status: this.status,
         button: (label, action = this.solved) => this.button(label, action),
+        turn: lay => this.turn(lay),
       });
       return;
     }

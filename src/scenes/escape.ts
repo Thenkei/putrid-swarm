@@ -1,13 +1,13 @@
 import { wagonCondition } from '../core/wagon-condition';
 import { endingId } from '../core/endings';
-import { beforeEmptyTank, CB, CONVOY, convoyChannel, escapeGear, landing, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
+import { beforeEmptyTank, CB, CONVOY, convoyChannel, escapeGear, isDrive, landing, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { archiveReplay } from '../engine/replays';
 import { rememberEnding } from '../engine/progress';
-import { loadFilm } from '../render/escape-film';
+import { layGuitar, loadFilm } from '../render/escape-film';
 import { calmMotion } from '../render/lighting';
 import { loadRiver, paintShore, type RiverView } from '../render/river';
 import { RiverTrip } from './river-trip';
@@ -18,7 +18,10 @@ import { convoyTape } from './band-memories';
 import road from './escape.webp';
 import { albumButton } from './ending-album';
 import { account, endingNames, labels, titles } from './escape-story';
+import { layThings, type Painted } from './escape-things';
+import { leavePage, turnPage } from './escape-turn';
 import { goDay, goEscape, goTitle, goTravel } from './flow';
+import { PauseMenu } from './pause';
 import './escape.css';
 import { fuelPump, receipt, receiver } from './escape-instruments';
 
@@ -26,10 +29,20 @@ const clock = (minutes: number) => [Math.floor(minutes / 60), minutes % 60].map(
 let roadside: HTMLImageElement | undefined;
 
 export class EscapeScene implements Scene {
-  constructor(private readonly app: App) {}
+  private readonly overlay = el('div');
+  private readonly pauseMenu: PauseMenu;
+  private paused = false;
+
+  constructor(private readonly app: App) {
+    this.pauseMenu = new PauseMenu(app, this.overlay);
+  }
   private get log() { return this.app.state!.escape ?? []; }
   private plate = 'plate_radio_set';
+  /** The farewell is said and the boot still open: the guitar is in it. */
+  private packed = false;
   private bank: RiverView | undefined;
+  /** The style sheet paints this place on the page itself. */
+  private onPage = false;
   private screening: Screening | undefined;
   private listening: { button: HTMLButtonElement; started: boolean } | null = null;
 
@@ -67,7 +80,10 @@ export class EscapeScene implements Scene {
     this.plate = ending === 'detour' ? 'plate_return' : ending === 'cold' ? 'plate_drive_cabin'
       : stop === 'call' ? 'plate_radio_set' : stop === 'barrier' ? 'plate_roadblock'
       : stop === 'seat' || stop === 'boot' || stop === 'farewell' ? 'plate_trunk' : 'plate_drive_road';
+    this.packed = !!r.week && (stop === 'seat' || stop === 'boot');
+    this.onPage = !ending && (stop === 'fork' || stop === 'station' || stop === 'bridge');
     const actions = el('div', { class: 'escape-actions' });
+    const things = new Map<Painted, HTMLButtonElement>();
     const heading = el('h1', { text: ending ? endingNames()[ending] : titles()[stop] });
     heading.tabIndex = -1;
     const passenger = r.passenger === 'marcel' ? 'Marcel' : r.passenger ? 'Léonie' : L('Seul', 'Alone');
@@ -98,7 +114,7 @@ export class EscapeScene implements Scene {
         el('strong', { text: isolated ? L('Morsure · isolé', 'Bite · isolated') : L('Sortie autorisée', 'Cleared to leave') }),
       ]));
     }
-    if (!ending && stop === 'signal') this.tracks(root, panel, log.at(-1) === 'cross');
+    if (!ending && stop === 'signal') things.set('tracks', this.tracks(panel, actions, log.at(-1) === 'cross'));
     if (stop === 'fork' && r.inspected) {
       root.append(el('figure', { class: 'escape-rubbing' }, [
         el('figcaption', { text: L('Empreinte sous la flèche', 'Mark under the sign') }),
@@ -114,7 +130,7 @@ export class EscapeScene implements Scene {
     for (const move of moves(r)) {
       const after = route(state.hoursLeft, [...log, move], state)!;
       const estimate = travelEstimate(r, move, after);
-      const clue = move === 'inspect' || move === 'receipt' || move === 'ledger';
+      const look = move === 'inspect' || move === 'receipt' || move === 'ledger';
       const text = el('span', { text: names[move] });
       if (estimate?.wait) {
         const { wait, minutes } = estimate;
@@ -122,7 +138,7 @@ export class EscapeScene implements Scene {
           `Wait ${wait} min · Drive ${minutes - wait} min`) }));
       }
       const price = estimate ? el('small', { text: '+' + estimate.minutes + ' min' }) : null;
-      if (estimate && price && !clue) {
+      if (estimate && price && !look) {
         const time = el('time', { text: clock(estimate.arrival) });
         time.setAttribute('aria-label', L('Arrivée à ', 'Arrival at ') + time.textContent);
         if (estimate.arrival > CONVOY && r.minutes <= CONVOY) time.className = 'late';
@@ -130,12 +146,13 @@ export class EscapeScene implements Scene {
       }
       const label = el('span', { class: 'escape-label' }, [text, price]);
       const button = el('button', { data: { move }, onClick: () => this.choose(move) }, [label]);
-      if (clue) {
-        button.className = 'escape-clue';
-        root.append(button);
-      } else if (move === 'fill') {
+      if (look) {
+        button.className = 'escape-look';
+        things.set(move, button);
+      }
+      if (move === 'fill') {
         const gauge = fuelPump(button, !!r.week?.oneArm, state.escapeGear?.pressure ?? 0, adjust);
-        root.append(gauge.pump);
+        things.set('pump', gauge.handle);
         actions.append(gauge.panel, button);
       } else actions.append(button);
     }
@@ -154,18 +171,22 @@ export class EscapeScene implements Scene {
     if (station) {
       const earlier = route(state.hoursLeft, station, state)!;
       panel.append(el('button', { class: 'escape-station-back',
-        text: L('↶ Reprendre à la pompe', '↶ Rewind to the pump') + ' · ' + clock(earlier.minutes),
+        text: L('← Reprendre à la pompe', '← Rewind to the pump') + ' · ' + clock(earlier.minutes),
         onClick: () => { this.save(station, earlier); this.show(); },
       }));
     }
-    if (log.length) panel.append(el('button', { class: 'escape-back', text: L('↶  Reprendre avant ce choix', '↶  Rewind one choice'), onClick: () => this.back() }));
+    if (log.length) panel.append(el('button', { class: 'escape-back', text: L('← Reprendre avant ce choix', '← Rewind one choice'), onClick: () => this.back() }));
     root.append(panel);
-    this.app.ui.replaceChildren(root);
+    layThings(root, panel, things);
+    const before = this.app.ui.querySelector<HTMLElement>(':scope > .escape');
+    const left = before && leavePage(this.app, before);
+    this.app.ui.replaceChildren(root, this.overlay);
     heading.focus({ preventScroll: true });
-    if (shot) this.screening = new Screening(shot, r, panel, heading, wagonCondition(state));
+    if (shot) this.screening = new Screening(shot, r, panel, heading, () => this.app.dissolve(), wagonCondition(state));
+    if (left) turnPage(this.app, left, root);
   }
 
-  private tracks(root: HTMLElement, panel: HTMLElement, ferry: boolean) {
+  private tracks(panel: HTMLElement, actions: HTMLElement, ferry: boolean) {
     const evidence = el('p', { class: 'escape-evidence', text: ferry
       ? L('Même dessin que les pneus du camion sur le bac. Les traces filent tout droit. À droite, la poussière est intacte.',
         'The tread matches the lorry on the ferry. The tracks lead straight on. The dust on the right is undisturbed.')
@@ -175,7 +196,7 @@ export class EscapeScene implements Scene {
     evidence.id = 'river-tracks';
     const inspect = L('Voir les traces', 'Check the tracks');
     const label = el('span', { class: 'escape-label', text: inspect });
-    const check = el('button', { class: 'escape-clue escape-tracks', onClick: () => {
+    const check = el('button', { class: 'escape-look escape-tracks', onClick: () => {
       evidence.hidden = !evidence.hidden;
       check.setAttribute('aria-expanded', String(!evidence.hidden));
       label.textContent = evidence.hidden ? inspect : L('Traces humides', 'Wet tracks');
@@ -185,8 +206,9 @@ export class EscapeScene implements Scene {
     check.setAttribute('aria-controls',evidence.id);
     check.setAttribute('aria-expanded','false');
     evidence.setAttribute('role','status');
-    root.append(check);
     panel.append(evidence);
+    actions.append(check);
+    return check;
   }
 
   private tape() {
@@ -244,7 +266,7 @@ export class EscapeScene implements Scene {
     if (move === 'cross' || move === 'cut' || move === 'guide') {
       const crossing = { before: wagonCondition(state), after: wagonCondition(this.app.state!) };
       this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app), !!r.week?.oneArm, crossing));
-    } else if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass'].includes(move)) {
+    } else if (isDrive(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });
     } else this.show();
@@ -267,15 +289,28 @@ export class EscapeScene implements Scene {
     this.show();
   }
 
+  /** The film under the pause waits on its picture, and its music with it. */
+  private togglePause() {
+    this.paused = !this.paused;
+    if (this.paused) this.stopTape();
+    this.screening?.hold(this.paused);
+    if (this.paused) this.pauseMenu.open(() => this.togglePause(), () => goTitle(this.app), false);
+    else this.pauseMenu.close();
+  }
+
   exit() { this.stopTape(); this.screening?.stop(); hush(); }
-  onKeyDown(code: string) { if (code === 'Escape') goTitle(this.app); }
+  onKeyDown(code: string) { if (code === 'Escape' || (this.paused && code === 'KeyP')) this.togglePause(); }
   update(dt: number) {
+    if (this.paused) return;
     this.screening?.tick(dt);
     if (this.listening?.started && !audio.speaking) this.stopTape();
   }
   render(ctx: CanvasRenderingContext2D) {
+    // Left black under a painted page: the road was seen through it as it thins out on the way to the next scene.
+    if (this.onPage) return;
     if (this.bank) return paintShore(ctx, this.bank, calmMotion() ? 0 : this.app.time);
     drawPlate(ctx, this.plate, { oneArmed: oneArmed(this.app.state) });
+    if (this.packed) layGuitar(ctx);
     this.screening?.draw(ctx);
   }
 }

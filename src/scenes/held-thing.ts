@@ -1,6 +1,7 @@
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
-import { fitPaper } from './hand-paper';
+import { closeWith } from '../engine/shade';
+import { fitPaper, putPaperDown } from './hand-paper';
 import './held-thing.css';
 
 /**
@@ -22,7 +23,7 @@ export function pickUp<T extends HTMLDetailsElement>(detail: T): T {
   const body = el('div', { class: 'held-body' });
   body.append(...[...detail.childNodes].filter(node => node !== summary));
   const foot = el('div', { class: 'held-foot' });
-  const back = el('button', { class: 'held-back', text: L('Reposer', 'Put it back'), onClick: () => sheet.close() });
+  const back = el('button', { class: 'held-back', text: L('Reposer', 'Put it back'), onClick: () => putBack() });
   // Its name is its words: the arrow drawn before them when a paper is held is not read out.
   back.setAttribute('aria-label', back.textContent ?? '');
   const sheet = el('dialog', { class: 'held-sheet' }, [el('h3', { text: summary.textContent ?? '' }), body, foot, back]);
@@ -30,6 +31,11 @@ export function pickUp<T extends HTMLDetailsElement>(detail: T): T {
   detail.append(sheet);
   detail.classList.add('held-thing');
   const paper = () => detail.dataset.held === 'paper';
+  const putBack = () => {
+    if (paper()) putPaperDown(sheet);
+    // Down again the way it came up (held-thing.css, `held-up`).
+    else closeWith(sheet, [{ opacity: 0, translate: '0 min(26px, 2.4dvh)', rotate: '-3deg', scale: .94 }], { seconds: .18 });
+  };
   const fit = () => { const sheetOfPaper = body.firstElementChild; if (sheetOfPaper instanceof HTMLElement) fitPaper(body, sheetOfPaper); };
   detail.addEventListener('toggle', () => {
     if (detail.open && !sheet.open && detail.isConnected) {
@@ -58,7 +64,11 @@ export function pickUp<T extends HTMLDetailsElement>(detail: T): T {
   // A press beside the sheet puts it back; beside a paper, that is anywhere that is not the paper.
   sheet.addEventListener('click', event => {
     const on = event.target as Element;
-    if (on === sheet || (paper() && !on.closest('.held-body > *, button, a'))) sheet.close();
+    if (on === sheet || (paper() && !on.closest('.held-body > *, button, a'))) putBack();
+  });
+  sheet.addEventListener('cancel', event => {
+    event.preventDefault();
+    putBack();
   });
   // The keys of the scene behind are not for what is held.
   sheet.addEventListener('keydown', event => event.stopPropagation());

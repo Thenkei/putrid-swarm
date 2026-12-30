@@ -70,7 +70,7 @@ describe('the kitchen taken apart for the lance', () => {
     const bottle = rig(pulled, 'bottle');
     expect(kitchenStage(bottle)).toBe('bottle');
     const rod = rig(bottle, 'rod');
-    expect(kitchenStage(rod)).toBe('bottle');
+    expect(kitchenStage(rod)).toBe('rod');
     const lance = rig(rod, 'burner');
     expect(kitchenStage(lance)).toBe('lance');
     // The lance is on it, but the dial is not set: it does not go out yet.

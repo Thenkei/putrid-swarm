@@ -991,7 +991,9 @@ def painted_final(name):
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-for name in sys.argv[1:] or sorted((FRAMES.keys() - {"bag"}) | BAG.keys()):
+# Two of them are painted at night and shipped by day: tools/search-street.py writes the hardware store's window,
+# tools/records-day.py the aisle of the grocery.
+for name in sys.argv[1:] or sorted((FRAMES.keys() - {"bag", "at-the-window", "record-aisle"}) | BAG.keys()):
     final = painted_final(name)
     picture = PROPS[name]() if final is None else final
     path = OUT / f"{name}.webp"

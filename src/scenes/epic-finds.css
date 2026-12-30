@@ -3,12 +3,13 @@
 /* A find at a place is lived in (lived-scene.css): its picture is the screen, its two things are points of it. */
 .find-dialog .room-painting canvas.room-overlay { display:block; }
 .find-dialog .btn, .lived.find-dialog .lived-top .notebook-open { min-height:44px; }
-/* What is read here runs to several lines, with what Hugo says over it: the story takes the lines it needs and the picture gives them up. */
+/* What is read here runs to several lines, with what Hugo says over it: the story takes the lines it needs. */
 @media (orientation:landscape) {
-  .find-dialog .lived-story { height:auto; min-height:clamp(92px,23dvh,190px); max-height:56dvh; }
+  .find-dialog { --told:clamp(92px,23 * var(--vh),190px); }
+  .find-dialog .lived-story { height:auto; max-height:calc(56 * var(--vh)); }
 }
 @media (orientation:landscape) and (max-height:480px) {
-  .find-dialog .lived-story { min-height:clamp(74px,24dvh,112px); max-height:64dvh; }
+  .find-dialog .lived-story { min-height:clamp(74px,24 * var(--vh),112px); max-height:calc(64 * var(--vh)); }
 }
 @media(max-width:880px) { .epic-find { min-width:calc(44px / var(--stage-scale)); min-height:calc(44px / var(--stage-scale)); } }
 .chapter-look { position:absolute; inset:0; pointer-events:none; }
@@ -17,9 +18,11 @@
 .chapter-point[data-seen=true]::after { border-style:solid; border-color:#c2b38677; }
 .chapter-point:is(:focus-visible,:hover) { outline:2px solid #f4d9a4; background:#fff3b91a; }
 .chapter-look-dialog { pointer-events:auto; }
+/* No wider than the picture in it (800 x 388), or a low window leaves empty bands at its sides. */
+.garage-key-dialog.chapter-look-dialog { width:min(1000px, 95 * var(--vw), 58 * var(--vh) * 800 / 388 + 2 * clamp(10px, 1.8 * var(--vw), 20px) + 2px); }
 .chapter-look-dialog h2 { margin:0 0 8px; }
-.chapter-look-dialog canvas { display:block; width:100%; max-height:58dvh; object-fit:contain; background:#17140e; }
-.chapter-look-dialog p { margin:10px 0; font-size:clamp(16px,2vw,20px); }
+.chapter-look-dialog canvas { display:block; width:100%; max-height:calc(58 * var(--vh)); object-fit:contain; background:#17140e; }
+.chapter-look-dialog p { margin:10px 0; font-size:clamp(16px,2 * var(--vw),20px); }
 .chapter-look-dialog .btn { min-height:44px; }
 .chapter-revisit { margin-top:6px; text-align:center; }
 .chapter-revisit summary { display:inline-block; cursor:pointer; color:#372a19; padding:6px 14px; text-decoration:underline; }
@@ -35,9 +38,12 @@
 .find-dialog .room-board > .find-insert[data-held=left] { left:3.5%; }
 .find-dialog .room-board > .find-insert[data-held=right] { right:3.5%; rotate:1.5deg; }
 /* On a phone held upright it is read with the story, the text running beside it. */
-.find-dialog .lived-story > .find-insert { float:right; width:36%; max-width:150px; max-height:30dvh; margin:2px 0 8px 14px; }
+.find-dialog .lived-story > .find-insert { float:right; width:36%; max-width:150px; max-height:calc(30 * var(--vh)); margin:2px 0 8px 14px; }
 @media (prefers-reduced-motion:no-preference) {
-  .find-insert:not([hidden]) { animation: evidence-settle 240ms cubic-bezier(.22,.72,.24,1) both; }
+  .find-insert:not([hidden]) { animation: evidence-settle 240ms cubic-bezier(.22,.72,.24,1); }
+  /* Put back or pocketed, it is lowered out of sight, not gone between two frames. An animation that filled to its end, above, would keep this from starting. */
+  .find-dialog .room-board > .find-insert { transition:opacity .22s ease-in, translate .22s ease-in, display .22s allow-discrete; }
+  .find-dialog .room-board > .find-insert[hidden] { opacity:0; translate:0 -38%; }
 }
 @keyframes evidence-settle {
   from { opacity:.45; translate:0 calc(-50% + 6px); }
@@ -47,8 +53,11 @@
 .find-dialog .room-painting :is(.snack-page,.snack-menu) { position:absolute; display:block; width:auto; height:auto; }
 .find-dialog .room-painting .snack-page { left:50.7%; top:23.7%; height:39.5%; translate:-50% 0; rotate:-1.2deg; transform-origin:50% 2%; filter:drop-shadow(1px 3px 3px #1d120988); }
 .find-dialog .room-painting .snack-menu { left:76%; top:85.8%; width:10.5%; translate:-50% -50%; transform:perspective(420px) rotateX(58deg) rotate(-14deg); filter:drop-shadow(0 2px 2px #1d120977); }
+/* The foot of the till and the parcels' trolley: each of their papers is a sheet the size of the picture, where the paper lies already. */
+.find-dialog .room-painting :is(.till-paper,.trolley-paper) { position:absolute; inset:0; }
 .find-dialog .room-painting :is(.is-gone,.is-held) { opacity:0; }
 .find-dialog .room-painting .is-leaving { transition:opacity .5s ease-in, translate .5s ease-in; translate:-50% 14%; }
+.find-dialog .room-painting :is(.till-paper,.trolley-paper).is-leaving { translate:0 4%; }
 
 /* A small folded corner at the till echoes the paper tab on the route card.
  * Keep the painted spot and its touch-list entry on the same clue. */
@@ -69,7 +78,7 @@
 .snack-papers button {
   display:flex; justify-content:center; align-items:center; gap:9px; flex:1; max-width:242px;
   min-height:44px; padding:4px 6px; border:1px solid #685130; border-radius:3px;
-  background:#251d14; color:#f4e3ba; font:600 clamp(15px,2.4vh,18px)/1 var(--hud-font);
+  background:#251d14; color:#f4e3ba; font:600 clamp(15px,2.4 * var(--vh),18px)/1 var(--hud-font);
   text-transform:uppercase; cursor:pointer;
 }
 .snack-papers button::before {
@@ -82,7 +91,7 @@
 .snack-papers button[aria-pressed=true] { box-shadow:inset 0 -3px #efb556; }
 .snack-hours {
   display:flex; flex-wrap:wrap; gap:2px 16px; justify-content:center; align-items:center;
-  min-height:44px; font-size:clamp(16px,2.5vh,20px);
+  min-height:44px; font-size:clamp(16px,2.5 * var(--vh),20px);
 }
 .snack-hours b { color:#efbd64; }
 .at-snack .lived-choices {
@@ -94,8 +103,8 @@
 @media (orientation:portrait) {
   .at-snack .lived-top .room-wide { position:static; order:2; margin:0 auto 0 6px; }
   .at-snack .lived-top:has(.room-wide:not([hidden])) h2 { display:none; }
-  .at-snack .lived-picture { height:min(38dvh,100vw); }
-  .at-snack .room-mat { width:max(100%,min(76dvh,200vw)); }
+  .at-snack .lived-picture { height:min(38 * var(--vh),100 * var(--vw)); }
+  .at-snack .room-mat { width:max(100%,min(76 * var(--vh),200 * var(--vw))); }
 }
 @media (orientation:portrait), (max-height:520px) {
   /* The lifted sheet occupies the centre. Leave its drawing clear and keep
@@ -116,7 +125,7 @@
   .at-snack .lived-top h2 { display:none; }
   .at-snack .lived-top .room-wide { margin:0 auto; }
   .at-snack .lived-picture {
-    --counter-h:min(100dvh - 106px,48vw);
+    --counter-h:min(100 * var(--vh) - 106px,48 * var(--vw));
     height:var(--counter-h); align-self:center; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
   }
   .at-snack .room-mat { position:relative; height:100%; width:max(100%,calc(var(--counter-h) * 2)); }

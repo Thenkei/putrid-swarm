@@ -3,8 +3,8 @@
 #ui > dialog.rewind {
   --ink-red: #963821;
   --rule: #a9865e;
-  width: min(96vw, 1010px);
-  height: min(95dvh, 642px);
+  width: min(96 * var(--vw), 1010px);
+  height: min(95 * var(--vh), 642px);
   max-width: none;
   max-height: none;
   color: #382817;
@@ -129,7 +129,7 @@
 .rewind-print .res img { width: 1.17em; height: 1.05em; }
 
 @media (max-width: 860px), (max-height: 570px) {
-  #ui > dialog.rewind { width: min(98vw, 904px); height: min(97dvh, 650px); font-size: 17px; }
+  #ui > dialog.rewind { width: min(98 * var(--vw), 904px); height: min(97 * var(--vh), 650px); font-size: 17px; }
   .rewind-sheet { padding: 9px 12px; gap: 8px 12px; grid-template-columns: minmax(0, 43fr) minmax(0, 57fr); }
   .rewind-sheet h1 { font-size: 25px; }
   .rewind-sheet header { padding-bottom: 5px; }
@@ -143,7 +143,7 @@
 }
 
 @media (orientation: portrait), (max-width: 590px) and (height > 490px) {
-  #ui > dialog.rewind { height: min(96dvh, 980px); width: min(96vw, 700px); }
+  #ui > dialog.rewind { height: min(96 * var(--vh), 980px); width: min(96 * var(--vw), 700px); }
   .rewind-sheet {
     grid-template-areas: 'head' 'preview' 'list' 'foot';
     grid-template-columns: minmax(0, 1fr);
@@ -151,7 +151,7 @@
   }
 }
 @media (max-width: 590px), (max-height: 380px) {
-  #ui > dialog.rewind { width: 98vw; height: 98dvh; font-size: 15px; }
+  #ui > dialog.rewind { width: calc(98 * var(--vw)); height: calc(98 * var(--vh)); font-size: 15px; }
   .rewind-sheet { padding: 5px 7px; gap: 5px 8px; }
   .rewind-sheet h1 { font-size: 21px; }
   .rewind-sheet header, .rewind-sheet footer { border: none; padding: 0; }

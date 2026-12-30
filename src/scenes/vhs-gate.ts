@@ -1,6 +1,6 @@
 import type { filmStrip } from './vhs-controls';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, giveKeys } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { drawVhsRaster, drawVhsStreet, VHS_DURATION, VHS_STREET_SECONDS, vhsStreet } from '../render/vhs-street';
@@ -113,7 +113,7 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
   });
   const keys = el('div', { class: 'vhs-transport' }, [eject, forward, rewind]);
   actions.replaceChildren(reel.strip, label, keys);
-  screen.focus({ preventScroll: true });
+  giveKeys(screen);
 
   function paintFilm(still: boolean) {
     const shot = vhsStreet(Math.max(0, Math.min(VHS_DURATION - .001, position)), 0, still);

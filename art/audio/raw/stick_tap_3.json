@@ -1,0 +1,15 @@
+{
+  "id": "stick_tap_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A single firm tap of a hickory stick on a wooden beam: one round dry click of wood on wood, immediate attack, very short. Close microphone. Exactly one hit. No drum, roll or echo. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:20.315Z",
+  "bytes": 8820,
+  "sha256": "6e27c9604704eaef6539a318618b2d485c2b297e8488c80cdcf0381c768a0337"
+}

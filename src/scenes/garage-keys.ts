@@ -7,17 +7,25 @@ import { garageDrawerOpen, openGarageDrawer } from '../core/garage-drawer';
 import { forceGarageKey, GARAGE_KEY_HOURS, garageModel, garageModels, hasTimeForGarageKey, takeGarageTracing, keyForGarageModel, tryGarageKey } from '../core/garage-ignition';
 import { LOCATIONS } from '../core/data/locations';
 import { clockLabel } from '../core/game';
-import { garageRing, garageRingSlots, keyDrawing, keys, notebookPage } from './garage-key-art';
+import { garageRing, garageRingAfar, garageRingSlots, keyDrawing, keys, notebookPage } from './garage-key-art';
+import { garageLock, type IgnitionResult } from './garage-lock';
 import { compareKeys } from './garage-comparison';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, warmPictures } from '../engine/assets';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
+import { closeOnAnswer, closeSoftly } from '../engine/shade';
 import closedDrawerArt from '../assets/garage-drawer-closed.webp';
+import cartArt from '../assets/garage-key-cart.webp';
+import pocketArt from '../assets/garage-key-pocket.webp';
+import ringArt from '../assets/garage-key-ring.webp';
 import './garage-keys.css';
 
 // The plate is painted with the drawer open: its shut front is fetched with the scene, before the garage is ever shown.
 if (typeof Image !== 'undefined') new Image().src = closedDrawerArt;
+
+/** What the key has done is written under the close-up: it stays long enough to be read (ms). The button in focus leaves sooner. */
+const OUTCOME_READ = 1700;
 
 export type GarageFind = 'notebook' | 'pocket' | 'cart' | 'model';
 
@@ -80,13 +88,25 @@ export function closedGarageDrawer(veil = 0) {
   return drawer;
 }
 
+/** The drawer of the plate on its way out from under the bench, over the cabinet as it stood while it was `shut`. */
+function drawerSliding(shut: HTMLElement) {
+  const sliding = el('span', { class: 'garage-drawer-sliding' }, [
+    shut, shut.cloneNode(), el('span', { class: 'garage-drawer-way' }, [el('span', { class: 'garage-drawer-open' })]),
+  ]);
+  sliding.style.setProperty('--veil', shut.style.getPropertyValue('--veil') || '0');
+  sliding.addEventListener('animationend', () => sliding.remove(), { once: true });
+  return sliding;
+}
+
 /** Pulls the shut drawer open, and hands the focus to the notebook it shows. */
 export function pullGarageDrawer(app: App, refresh: () => void) {
   const next = openGarageDrawer(app.state!);
   if (next === app.state) return;
+  const shut = app.ui.querySelector<HTMLElement>('.place-art > .garage-drawer-closed');
   app.state = next;
   app.save();
   refresh();
+  if (shut && !calmMotion()) app.ui.querySelector('.place-art')?.prepend(drawerSliding(shut));
   audio.play('bolt_slide', .3, .8);
   app.ui.querySelector<HTMLButtonElement>('.garage-key-spot[data-place="notebook"]')?.focus();
   app.toast(L('Tu tires le tiroir de l’établi. Un carnet, posé sur les clés plates.', 'You pull the bench drawer open. A notebook, lying on the spanners.'));
@@ -97,13 +117,15 @@ export function garageFinds(seed: number, held: number, inspect: (place: GarageF
   drawer: { readonly shut: boolean; readonly pull?: (() => void) | undefined } = { shut: false }) {
   const pull = drawer.pull;
   if (drawer.shut && pull) void audio.prepareSample('bolt_slide');
+  // A close-up does not open on a bare ground, nor its keys on nothing.
+  void warmPictures([pocketArt, cartArt, ringArt]);
   const inDrawer = !drawer.shut ? ['notebook'] as const : pull ? ['drawer'] as const : [];
   const buttons = ([...inDrawer, 'pocket', 'cart'] as const).map(place => {
     const label = place === 'drawer' ? L('Tiroir de l’établi', 'Workbench drawer')
       : place === 'notebook' ? L('Tiroir entrouvert de l’établi', 'Open workbench drawer')
       : place === 'pocket' ? L('Poche du bleu de travail', 'Coverall pocket') : L('Flanc de la servante', 'Side of the tool chest');
     const button = el('button', { class: 'garage-key-spot', data: { place }, onClick: () => place === 'drawer' ? pull?.() : inspect(place) });
-    if (place === 'pocket' || place === 'cart') button.append(garageRing(seed, place, held));
+    if (place === 'pocket' || place === 'cart') button.append(garageRingAfar(seed, place, held));
     button.setAttribute('aria-label', label);
     return button;
   });
@@ -133,7 +155,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
   const approach = garageView(plate, seed, !garageDrawerOpen(state));
   approach.setAttribute('aria-hidden', 'true');
   const frame = el('div', { class: 'garage-key-frame' }, [approach, detail]);
-  const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
+  const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => closeSoftly(dialog) });
   const gallery = el('div', { class: 'garage-gallery' }, [el('div', { class: 'garage-photo' }, [frame])]);
   const inspection = el('div', { class: 'garage-inspection' }, [gallery]);
   const actions = el('div', { class: 'garage-key-actions' }, [back]);
@@ -156,7 +178,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
       const copy = el('button', { class: 'garage-key-sheet', onClick: () => {
         app.state = takeGarageTracing(app.state!, index);
         app.save();
-        dialog.close();
+        closeSoftly(dialog);
         app.toast(L('Calque emporté · ', 'Tracing taken · ') + number);
       } }, [notebookPage(seed, index)]);
       copy.setAttribute('aria-label', L('Prendre le calque du modèle ', 'Take the tracing for model ') + number + ' · ' + L(key.fr, key.en));
@@ -196,12 +218,12 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
     select(selected);
     const takeLabel = held ? L('Échanger les clés', 'Swap keys') : L('Prendre cette clé', 'Take this key');
     actions.append(el('button', { class: 'btn btn-primary garage-take-key', text: takeLabel, onClick: () => {
-      remember('garageHeldKey', selected + 1);
-      audio.play('chain', .28);
-      dialog.close();
-      refresh();
-      app.ui.querySelector<HTMLButtonElement>(`[data-place="${place}"]`)?.focus();
-      app.toast(L('Tu décroches la clé.', 'You slip the key off the ring.'));
+      closeOnAnswer(dialog, () => {
+        remember('garageHeldKey', selected + 1);
+        audio.play('chain', .28);
+        refresh();
+        app.toast(L('Tu décroches la clé.', 'You slip the key off the ring.'));
+      }, () => app.ui.querySelector<HTMLButtonElement>(`[data-place="${place}"]`)?.focus());
     } }));
     status.textContent = held
       ? L('L’ancienne clé reprendra sa place sur son anneau.', 'Your previous key will go back on its ring.')
@@ -219,25 +241,17 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
       const comparison = compareKeys(app);
       inspection.append(comparison.paper);
       comparison.show(held - 1);
-      const ignition = el('div', { class: 'garage-ignition' }, [
-        el('span', { class: 'garage-ignition-key' }, [keyDrawing(keys[held - 1]!)]),
-      ]);
-      ignition.hidden = true;
-      ignition.setAttribute('aria-hidden', 'true');
-      detail.append(ignition);
+      const lock = garageLock(keys[held - 1]!);
+      detail.append(lock.view);
 
-      function showIgnition(result: 'wrong' | 'resists' | 'started' | 'broken', afterClose?: () => void) {
-        ignition.hidden = false;
-        ignition.dataset.result = result;
+      function showIgnition(result: IgnitionResult, afterClose?: () => void) {
+        lock.show(result);
         if (!afterClose) return;
         // The outcome is already saved. Leaving during the insert still gets the same follow-up.
         dialog.addEventListener('close', afterClose, { once: true });
-        if (calmMotion()) {
-          dialog.close();
-          return;
-        }
-        void Promise.allSettled(ignition.getAnimations({ subtree: true }).map(animation => animation.finished)).then(() => {
-          if (dialog.open) dialog.close();
+        const turned = calmMotion() ? [] : lock.view.getAnimations({ subtree: true }).map(animation => animation.finished);
+        void Promise.allSettled([...turned, new Promise(done => setTimeout(done, OUTCOME_READ))]).then(() => {
+          if (dialog.open) closeSoftly(dialog);
         });
       }
 

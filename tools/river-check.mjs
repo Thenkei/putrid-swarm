@@ -91,6 +91,18 @@ try {
       if(move)assert.ok(await btn(move).isVisible());
       if(stranded)assert.equal(await page.locator('.escape-time').count(),0);
       if(scene==='ferry' && !stranded)await page.waitForTimeout(330);
+      // Beside the log the painting stops short of the stage. It is in the dark by then, on the stage itself: the page
+      // thins out first on the way to the black.
+      if(!phone && scene!=='skiff')assert.ok(await page.evaluate(async()=>{
+        await new Promise(requestAnimationFrame);
+        const canvas=document.querySelector('#game'), k=canvas.width/1280, ink=canvas.getContext('2d');
+        const edge=1280*(1-91/836);
+        const light=x=>{
+          const d=ink.getImageData(Math.round(x*k),0,Math.round(4*k),canvas.height).data;
+          return d.reduce((n,v,i)=>i%4===3?n:n+v,0)/d.length*4/3;
+        };
+        return Math.abs(light(edge-10)-light(edge+6))<3;
+      }),scene+' ends on a bare edge');
       for(const size of sizes){
         await resize(size);
         await page.locator('.escape-page').evaluate(p=>p.scrollTop=0);
@@ -163,7 +175,9 @@ try {
       await ready();
       assert.equal(await bank(),'tracks');
       assert.deepEqual(await save(),committed);
-      await tap(page.locator('.escape-tracks'));
+      // On the painting this time, on the track itself.
+      const track=await page.locator('.escape-hand[data-thing=tracks]').boundingBox();
+      await (phone ? page.touchscreen : page.mouse)[phone ? 'tap' : 'click'](track.x+track.width*.17,track.y+track.height*.8);
       const clue=await page.locator('.escape-evidence').innerText();
       assert.match(clue,move==='cross'?/camion|lorry/:/gué|ford/);
       assert.deepEqual(await save(),committed);

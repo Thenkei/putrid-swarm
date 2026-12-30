@@ -23,11 +23,8 @@ export function danceCoda(state: GameState, finished: boolean): string | null {
     'They all close in except two, still turning together. He keeps looking down, careful not to step on her toes.');
 }
 
-/** One flower sketched in the margin. The writing on the reverse is in the carrier's blue ink. */
+/** One flower sketched in the margin, on the paper itself. The writing on the reverse is in the carrier's blue ink. */
 export function danceTicket(answer = false) {
-  const daisy = el('span', { class: 'ticket-daisy' }, Array.from({ length: 14 }, (_, i) =>
-    el('i', { style: { transform: 'rotate(' + (i * 360 / 14) + 'deg)' } })));
-  daisy.setAttribute('aria-hidden', 'true');
   return el('div', { class: 'pink-stub' + (answer ? ' answered' : '') }, [
     el('div', { class: 'stub-edge', text: L('Grand bal', 'Village dance') }),
     el('div', { class: 'stub-body' }, [
@@ -36,6 +33,5 @@ export function danceTicket(answer = false) {
       answer ? el('span', { text: L('Salle des fêtes', 'Village hall') })
         : el('span', {}, [L('Tournée ', 'Round '), el('b', { class:'round-b', text:'B' })]),
     ]),
-    daisy,
   ]);
 }

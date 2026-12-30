@@ -33,6 +33,17 @@ try {
     assert.equal(await page.locator('li.seen .issue').count(),1);
     await click('li.seen .issue');
     await page.locator('article :is(img,.press-photo)').waitFor();
+    // On a wide window the whole list is in sight beside the article, and the band that stays at the top is as wide as the paper.
+    if(!mobile) for(const size of [{width:1280,height:720},{width:1920,height:1080},page.viewportSize()]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(({width})=>Math.abs(document.querySelector('.ending-album').currentCSSZoom-Math.max(1,width/1280))<.01,size);
+      assert.deepEqual(await page.locator('.ending-album').evaluate(paper=>{
+        const {left,right,bottom}=paper.getBoundingClientRect(), rim=paper.clientLeft*paper.currentCSSZoom+1;
+        const band=paper.querySelector('header').getBoundingClientRect();
+        return [[...paper.querySelectorAll('.issue')].filter(row=>row.getBoundingClientRect().bottom>Math.min(bottom,innerHeight)).length,
+          band.left-left<=rim && right-band.right<=rim];
+      }),[0,true],size.width+' the whole list and the band of the gazette');
+    }
     if(dir) await page.screenshot({path:dir+'/press-'+(mobile?'phone':'desktop')+'.png'});
     await page.locator('.ending-album li:not(.seen) .issue').first().click();
     assert.equal(await page.locator('article :is(img,.press-photo)').count(),0);

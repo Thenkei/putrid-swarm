@@ -148,6 +148,32 @@ export class CowWalk {
   }
 }
 
+/** The gate has closed on nothing: she balks, turns round, and is back in the arena (seconds, percent of the arena). */
+const BOLT = { balk: 0.13, skid: 1.4, gathers: 230, fastest: 150, strides: 3.2 } as const;
+
+export interface CowBolt extends CowCel {
+  /** Facing back the way she came, once she has turned. */
+  readonly turned: boolean;
+  /** How far each bound takes her off the ground, as a share of her height, and how she pitches in it (degrees). */
+  readonly lift: number;
+  readonly pitch: number;
+}
+
+/** Where she is `since` seconds after the miss that let her go at `from`. She gallops too fast for a hoof to be seen planted. */
+export function cowBolts(from: number, since: number): CowBolt {
+  if (since < BOLT.balk) {
+    const back = Math.sin(since / BOLT.balk * Math.PI / 2);
+    return { cel: LAYOUT.halts[0]!.cels[0]!, x: from + BOLT.skid * back, turned: false, lift: 0, pitch: -7 * back };
+  }
+  const t = since - BOLT.balk, gathered = BOLT.fastest / BOLT.gathers;
+  const gone = t < gathered ? BOLT.gathers * t * t / 2 : BOLT.fastest * (t - gathered / 2);
+  const stride = t * BOLT.strides, pace = Math.min(1, t / gathered);
+  return {
+    cel: Math.floor(stride * LAYOUT.walk) % LAYOUT.walk, x: from + BOLT.skid - gone, turned: true,
+    lift: .07 * pace * Math.abs(Math.sin(stride * Math.PI)), pitch: 5 * pace * Math.sin(stride * 2 * Math.PI),
+  };
+}
+
 /** The cel's place in the atlas, as a CSS background position (the cels laid out `columns` by `rows`). */
 export function cowCelPosition(cel: number): string {
   const column = cel % LAYOUT.columns, row = Math.floor(cel / LAYOUT.columns);

@@ -1,0 +1,15 @@
+{
+  "id": "wagon_spring",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One short foley sound under half a second: the worn springs of an old small estate car bounce once as someone drops into the driver's seat. A low soft padded thump, then one short rusty metal squeak. Close, dry, starts immediately. No engine, door or keys. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:17.112Z",
+  "bytes": 12163,
+  "sha256": "790ccb495a672d5da79ccf7b1fb51d74939447f8346130344318763387ecbefa"
+}

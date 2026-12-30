@@ -171,7 +171,8 @@ export class CreditsScene implements Scene {
       this.cue(from, () => node.classList.add('on'));
       this.cue(to, () => node.classList.remove('on'));
     };
-    show(this.date, AT.date, AT.leave - 1.4);
+    // The year and the place go with the line that sets the room: the ideas need the top of the picture after it.
+    show(this.date, AT.date, AT.lines[1] - 0.5);
     lines.forEach((line, index) => show(line, AT.lines[index] ?? AT.names, (AT.lines[index + 1] ?? AT.names) - 0.5));
     show(names, AT.names, AT.leave - 0.9);
     show(later, AT.later, AT.desk);

@@ -1,7 +1,7 @@
 .week-paper.watch-paper {
-  width:min(94vw,870px); padding:10px 18px 14px; max-height:94dvh;
+  width:min(94 * var(--vw),870px); padding:10px 18px 14px; max-height:calc(94 * var(--vh));
   background:linear-gradient(164deg,#f3e5c4,#dbc293);
-  font-size:clamp(16px,1.8vw,18px);
+  font-size:clamp(16px,1.8 * var(--vw),18px);
 }
 .watch-paper header { text-transform:uppercase; }
 .watch-layout {
@@ -53,7 +53,7 @@
 .watch-warning { color:#842811; }
 .watch-paper p { margin:8px 0 0; font-size:16px; }
 @media (max-width:660px) {
-  .week-paper.watch-paper { padding:6px 10px 12px; width:97vw; }
+  .week-paper.watch-paper { padding:6px 10px 12px; width:calc(97 * var(--vw)); }
   .watch-layout { grid-template-columns:minmax(0,1fr); gap:8px; }
   .watch-rigs { grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
   .watch-map { grid-area:auto; min-height:200px; }
@@ -61,8 +61,8 @@
   .watch-pin { min-width:29%; }
 }
 @media (max-height:500px) and (min-width:661px) {
-  .week-paper.watch-paper { padding:0 12px 8px; width:min(96vw,810px); max-height:98dvh; }
-  .watch-layout { grid-template-columns:minmax(390px,90dvh) 1fr; margin:4px 0; }
+  .week-paper.watch-paper { padding:0 12px 8px; width:min(96 * var(--vw),810px); max-height:calc(98 * var(--vh)); }
+  .watch-layout { grid-template-columns:minmax(390px,calc(90 * var(--vh))) 1fr; margin:4px 0; }
   .watch-rigs { gap:4px; }
   .watch-tool, .watch-undo, .watch-pin { font-size:16px; gap:3px; padding:4px; }
   .watch-note { padding:3px 0; }

@@ -8,25 +8,45 @@ import type { LocationId } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite, type Sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, putAway } from '../engine/dom';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
-import { hush, say } from '../engine/voice';
+import { dropCurtain, hush, raiseCurtain, say } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { lightPool } from '../render/epic-night-light';
 import deerGait from '../render/mob-cycles/deer.json';
 import { drawPlate } from './common';
 import { goLocation, goMap } from './flow';
 import { arrowMark, type Arrow } from './lived-scene';
+import './crossing.css';
 
 const FRAME = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 const CHOICES_AT = 3.75;
 // `phase` is where each deer is in its stride as it enters, so the three do not land together.
+interface Deer { readonly start: number; readonly seconds: number; readonly height: number; readonly farSide: number; readonly phase: number }
 const HERD = [
   { start: 1.5, seconds: 2.17, height: 148, farSide: 0, phase: .5 },
   { start: 2.62, seconds: 2.84, height: 105, farSide: 31, phase: .2 },
   { start: 3.35, seconds: 3.1, height: 88, farSide: 48, phase: .75 },
-] as const;
-type Deer = (typeof HERD)[number];
+] as const satisfies readonly Deer[];
+// The others, behind the hedge while the roads are told: they come out for whoever waits, `start` seconds into the wait.
+// From the far side of the road to the near one, the order they are drawn in.
+const OTHERS = [
+  { start: 1, seconds: 2.9, height: 90, farSide: 47, phase: .35 },
+  { start: .5, seconds: 2.7, height: 107, farSide: 31, phase: .8 },
+  { start: 1.55, seconds: 2.5, height: 122, farSide: 17, phase: .15 },
+  { start: .15, seconds: 2.25, height: 143, farSide: 3, phase: .6 },
+  { start: 2.2, seconds: 2.17, height: 148, farSide: 0, phase: .5 },
+] as const satisfies readonly Deer[];
+/** Behind the third deer, which the first of the others would run through. */
+const OTHERS_FOLLOW = HERD[2].start + .7;
+/** The wait ends as the last of them reaches the far side: it fades there while the picture does. */
+const WAIT_SECONDS = Math.max(...OTHERS.map(deer => deer.start + deer.seconds)) - .12;
+/** Reduced motion: the herd stands on the road, is gone from it, and the way is clear (seconds). */
+const STILL_WAIT = { stands: .9, gone: 1.5, over: 2 } as const;
+/** The words at the wheel fade out with the story, and come back under the picture (seconds). */
+const WORDS_MOVE = .26;
+/** The press that chose to wait may be a double one: it does not cut the wait as well (seconds). */
+const PRESS_SETTLES = .4;
 const ROAD_X = 45;
 const ROAD_RUN = 1210;
 // Thuds heard before the herd breaks cover: on the left at dawn, going home to the woods on the right; on the right at dusk.
@@ -64,7 +84,12 @@ const DUST_SECONDS = .34;
 const GAIT = ['_p', '_a', '_b', ''] as const;
 const GAIT_SPEED = 7;
 const PLANTED_FRAME = 1;
-const FLIPBOOK_FOOTFALLS = [...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
+/** A hoof coming down: heard as a thud, seen in the coffee. */
+interface Beat { readonly at: number; readonly volume: number; readonly rate: number }
+/** The lead stag is alone on the road, and nearer at every bound. */
+const nearing = (times: readonly number[]): readonly Beat[] =>
+  times.map((at, index) => ({ at, volume: Math.min(.54, .21 + index * .11), rate: .64 }));
+const FLIPBOOK_FOOTFALLS = nearing([...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)]);
 
 /** The road at `along`, the share of its width from the left edge: it climbs a little towards the woods. */
 const roadY = (deer: Deer, along: number): number => 492 - along * 32 - deer.farSide;
@@ -74,7 +99,7 @@ const strides = (deer: Deer): number => Math.max(1, Math.round(ROAD_RUN / (GALLO
 const gallopCycles = (deer: Deer, advance: number): number => advance * strides(deer) + deer.phase;
 
 /** Per deer, where the body is at the start of each cel, as a share of its stride (17 entries, 0 to 1). */
-const paces = new Map<Deer, readonly number[]>();
+const paces = new WeakMap<Deer, readonly number[]>();
 function pace(deer: Deer): readonly number[] {
   const known = paces.get(deer);
   if (known) return known;
@@ -105,17 +130,24 @@ function gallopDistance(deer: Deer, cycles: number): number {
 const gallopRun = (deer: Deer, cycles: number): number =>
   (gallopDistance(deer, cycles) - gallopDistance(deer, deer.phase)) * ROAD_RUN / strides(deer);
 
-/** Every landing of the lead stag while it is in full view, then nothing until it is gone. */
-const GALLOP_FOOTFALLS = (() => {
-  const lead = HERD[0];
-  const beats = [...APPROACH];
-  for (let stride = Math.ceil(lead.phase); ; stride++) {
-    const advance = (stride + STRIKES[0].phase - lead.phase) / strides(lead);
-    if (advance >= .95) break;
-    if (advance > .05) beats.push(lead.start + advance * lead.seconds);
+/** Every landing of a deer while it is in full view. */
+function landings(deer: Deer): number[] {
+  const times: number[] = [];
+  for (let stride = Math.ceil(deer.phase); ; stride++) {
+    const advance = (stride + STRIKES[0].phase - deer.phase) / strides(deer);
+    if (advance >= .95) return times;
+    if (advance > .05) times.push(deer.start + advance * deer.seconds);
   }
-  return beats;
-})();
+}
+/** The lead stag's, then nothing until it is gone. */
+const GALLOP_FOOTFALLS = nearing([...APPROACH, ...landings(HERD[0])]);
+/** The others run together: the near side of the road is a low rumble, each deer at the pitch of its weight and no two
+ * of its bounds quite alike. Those of the far side are not heard. */
+const rumble = (deer: Deer): Beat[] => landings(deer).map((at, bound) => {
+  const weight = deer.height / HERD[0].height;
+  return { at, volume: .27 * weight ** 2, rate: .64 / Math.sqrt(weight) * (1 + (bound % 3 - 1) * .04) };
+});
+const HEARD_ACROSS = 20;
 
 function gallopAtlas(): Sprite | undefined {
   const art = sprite(GALLOP.key);
@@ -147,7 +179,11 @@ export class CrossingScene implements Scene {
   private readonly still = calmMotion();
   private time = 0;
   private footfall = 0;
+  private herd: readonly Deer[] = HERD;
+  private beats: readonly Beat[] | undefined;
   private leaving = false;
+  /** Set once he has chosen to wait, the trip already written: he watches them go by. `hour` is the one he stopped at. */
+  private wait: { readonly since: number; readonly until: number; readonly hour: number; readonly goOn: () => void } | undefined;
   /** Which end of the day this is: at dawn the herd goes home to the woods, at dusk it comes out of them, the other way. */
   private readonly end: 'dawn' | 'dusk';
 
@@ -194,8 +230,10 @@ export class CrossingScene implements Scene {
       this.chevrons.append(chevron);
       return button;
     };
+    // The map's names begin a line there; inside this sentence the article takes its small letter.
+    const name = location[this.planned].name, place = name.charAt(0).toLowerCase() + name.slice(1);
     const wait = road('wait', s.wait, [
-      el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
+      el('small', { text: fmt(s.waitNote, { place, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
     ]);
     const bypass = road('garage', s.detour, [
       el('small', { text: s.detourNote }),
@@ -218,19 +256,25 @@ export class CrossingScene implements Scene {
   }
 
   update(dt: number): void {
-    if (this.leaving) return;
     this.time += dt;
     const beat = this.footfalls()[this.footfall];
-    if (beat !== undefined && this.time >= beat) {
-      audio.play('thud', Math.min(.54, .21 + this.footfall * .11), 0.64);
+    if (beat && this.time >= beat.at) {
+      audio.play('thud', beat.volume, beat.rate);
       this.footfall++;
     }
-    if (this.time >= CHOICES_AT && this.card.hidden) this.reveal();
+    // They run on until the picture is gone.
+    if (this.leaving) return;
+    if (!this.wait) {
+      if (this.time >= CHOICES_AT && this.card.hidden) this.reveal();
+      return;
+    }
+    if (this.time >= this.wait.since + WORDS_MOVE) raiseCurtain();
+    if (this.time >= this.wait.until) this.goOn();
   }
 
   /** The thuds and the ripples follow whichever of the two cycles is drawn. */
-  private footfalls(): readonly number[] {
-    return gallopAtlas() ? GALLOP_FOOTFALLS : FLIPBOOK_FOOTFALLS;
+  private footfalls(): readonly Beat[] {
+    return this.beats ?? (gallopAtlas() ? GALLOP_FOOTFALLS : FLIPBOOK_FOOTFALLS);
   }
 
   private reveal(): void {
@@ -241,7 +285,7 @@ export class CrossingScene implements Scene {
     if (!this.app.state || !roadLineDue(this.app.state)) return;
     void audio.prepareSample('vo_herd_road').then(() => {
       const state = this.app.state;
-      if (this.leaving || !this.card.isConnected || !state || !roadLineDue(state)) return;
+      if (this.leaving || !state || !roadLineDue(state)) return;
       if (say('vo_herd_road', { interrupt: true }) <= 0) return;
       this.app.state = withRoadLineSaid(state);
       this.app.save();
@@ -249,7 +293,7 @@ export class CrossingScene implements Scene {
   }
 
   private choose(route: CrossingRoute, confirmed = false): void {
-    if (this.leaving) return;
+    if (this.leaving || this.wait) return;
     const state = this.app.state;
     if (state && !confirmed) {
       const returnTime = crossingBudget(state, this.planned, route, this.yardMinutes)?.earliest;
@@ -260,14 +304,60 @@ export class CrossingScene implements Scene {
       this.back();
       return;
     }
-    this.leaving = true;
+    const hour = this.hour();
     this.app.state = trip.state;
     this.app.save();
-    goLocation(this.app, trip.id, trip.meeting);
+    const goOn = (): void => goLocation(this.app, trip.id, trip.meeting);
+    // Waiting is watching: the others go by first. The farm track leaves them to it.
+    if (route === 'wait') return this.watch(hour, goOn);
+    this.leaving = true;
+    goOn();
+  }
+
+  /** The story, its roads and the way back leave the whole picture to the herd, and what Hugo is saying goes under it. */
+  private watch(hour: number, goOn: () => void): void {
+    dropCurtain();
+    for (const told of [this.card, this.leave, this.chevrons]) putAway(told);
+    this.app.ui.append(el('div', { class: 'crossing-watch' }));
+    // Chosen before the first stag broke cover: it does now, on a road where nothing was seen to jump.
+    this.time = Math.max(this.time, HERD[0].start - .3);
+    while ((this.footfalls()[this.footfall]?.at ?? Infinity) < this.time) this.footfall++;
+    const since = this.time;
+    if (this.still) {
+      this.wait = { since, until: since + STILL_WAIT.over, hour, goOn };
+      return;
+    }
+    const from = Math.max(since, OTHERS_FOLLOW);
+    const others = OTHERS.map(deer => ({ ...deer, start: from + deer.start }));
+    this.herd = [...HERD, ...others];
+    this.beats = [...this.footfalls(), ...others.filter(deer => deer.farSide < HEARD_ACROSS).flatMap(rumble).sort((a, b) => a.at - b.at)];
+    this.wait = { since, until: from + WAIT_SECONDS, hour, goOn };
+  }
+
+  private goOn(): void {
+    if (!this.wait) return;
+    this.leaving = true;
+    this.wait.goOn();
+  }
+
+  /** A press, or Space: enough of them seen. */
+  private hurry(): void {
+    if (!this.wait || this.leaving || this.time < this.wait.since + PRESS_SETTLES) return;
+    hush();
+    this.goOn();
+  }
+
+  exit(): void { this.leaving = true; }
+
+  /** The hour the picture is lit at. The half hour is written at the choice, and goes by with the herd. */
+  private hour(): number {
+    if (!this.wait) return DAY_HOURS - (this.app.state?.hoursLeft ?? DAY_HOURS);
+    const { since, until, hour } = this.wait;
+    return hour + HERD_WAIT_HOURS * smoothstep(since, until, this.time);
   }
 
   private back(): void {
-    if (this.leaving) return;
+    if (this.leaving || this.wait) return;
     this.leaving = true;
     if (!this.app.state) return goMap(this.app);
     const { state, draft } = turnBack(this.app.state);
@@ -276,7 +366,16 @@ export class CrossingScene implements Scene {
     goMap(this.app, draft);
   }
 
+  onPointerDown(): void { this.hurry(); }
+
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.wait) {
+      if (['Space', 'Enter', 'Escape'].includes(code)) {
+        event.preventDefault();
+        this.hurry();
+      }
+      return;
+    }
     if (code === 'Escape') this.back();
     if (code === 'Space' && this.card.hidden) {
       event.preventDefault();
@@ -294,7 +393,7 @@ export class CrossingScene implements Scene {
     drawPlate(ctx, 'plate_crossing');
     this.drawHerd(ctx);
     if (!this.still) this.drawCoffee(ctx);
-    const hour = DAY_HOURS - (this.app.state?.hoursLeft ?? DAY_HOURS);
+    const hour = this.hour();
     // The herd crosses at either end of the day. Early on, the sun is as low as it will be late.
     const dawn = 0.8 * Math.max(0, 1 - hour / HERD_DAWN_HOURS);
     applyDayGrade(ctx, FRAME, Math.max(hour / DAY_HOURS, dawn));
@@ -314,7 +413,8 @@ export class CrossingScene implements Scene {
     ctx.quadraticCurveTo(61, 514, 6, 12);
     ctx.closePath();
     ctx.clip();
-    for (const [index, deer] of HERD.entries()) {
+    const there = this.still && this.wait ? 1 - smoothstep(STILL_WAIT.stands, STILL_WAIT.gone, this.time - this.wait.since) : 1;
+    for (const [index, deer] of this.herd.entries()) {
       const age = this.time - deer.start;
       const advance = this.still ? 0.21 + (2 - index) * 0.21 : age / deer.seconds;
       if (advance <= 0 || advance >= 1) continue;
@@ -334,7 +434,7 @@ export class CrossingScene implements Scene {
       const w = art.w * scale, h = art.h * scale;
       const lift = this.still ? 0 : Math.max(0, Math.sin(age * 13)) * (index === 0 ? 11 : 6);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, advance * 9, (1 - advance) * 9);
+      ctx.globalAlpha = there * Math.min(1, advance * 9, (1 - advance) * 9);
       ctx.fillStyle = '#291e1960';
       ctx.beginPath();
       ctx.ellipse(x, y, (standing ?? art).w * scale * 0.44, deer.height * 0.085, -0.04, 0, Math.PI * 2);
@@ -409,8 +509,8 @@ export class CrossingScene implements Scene {
     ctx.save();
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = '#ffe0a9';
-    for (const foot of this.footfalls()) {
-      const age = this.time - foot;
+    for (const { at } of this.footfalls()) {
+      const age = this.time - at;
       if (age < 0 || age >= 0.52) continue;
       const power = age / 0.52;
       ctx.globalAlpha = (1 - power) * 0.8;

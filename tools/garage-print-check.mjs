@@ -111,9 +111,19 @@ try {
     };
     try {
       // The middle key was off the ring when this photo was taken.
+      // One darkroom from the bath to the photograph: its painting keeps its width.
+      const widths=[];
+      const width=async()=>widths.push(await page.locator('.epic-night .room-board').last().evaluate(n=>Math.round(n.getBoundingClientRect().width)));
       await develop(1);
+      await width();
       const start=await advance(0);
       assert.equal(start.stage,'ready');
+      // The paper has let its last drops fall. Nothing of their ripples stays on the bath while it waits.
+      await advance(40);
+      assert.equal(await page.evaluate(()=>{
+        const water=document.querySelector('.garage-print-water');
+        return water ? water.getContext('2d').getImageData(0,0,water.width,water.height).data.filter((v,i)=>i%4===3&&v).length : 0;
+      }),0);
       if(phone){
         await tap(paper);
         await tap(paper);
@@ -135,6 +145,7 @@ try {
       if(!phone) await page.locator(paper).focus();
       const sharp=await advance(43);
       assert.equal(sharp.stage,'sharp');
+      await width();
       assert.equal(sharp.flags['epic.found.pocket'],1);
       await views('sharp');
       await page.keyboard.press('Escape');
@@ -151,7 +162,11 @@ try {
       assert.equal(done.flags['epic.garagePrint'],1);
       assert.equal(done.flags['epic.garagePrintHeld'],1);
       assert.deepEqual(await slots(),['0','2']);
+      // It comes from the bath to the eyes: measured once it is held still.
+      await page.locator('.garage-print-sheet').evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished)));
       await views('saved');
+      await width();
+      if(!phone)assert.equal(new Set(widths).size,1,'the darkroom changes width '+widths.join(' '));
       await tap(zoom);
       assert.equal(await page.locator(zoom).getAttribute('aria-pressed'),'true');
       await views('detail');

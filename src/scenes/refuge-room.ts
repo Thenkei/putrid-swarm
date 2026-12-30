@@ -3,7 +3,7 @@ import { confirmConvoy } from './day-choices';
 import { notebookButton } from './field-notebook';
 import { epicFlag } from '../core/epics';
 import { canTrySignal, coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
-import { kitchenPicture, type KitchenPicture } from '../core/pictures';
+import { kitchenPicture, sirenPicture, type KitchenPicture, type SirenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
 import { canWindTape, freeTape, sleeveKept, sleeveSeen, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
@@ -18,12 +18,20 @@ import { say } from '../engine/voice';
 import kitchenDay from '../assets/epic-kitchen-day.webp';
 import kitchenStoveAtDoor from '../assets/epic-kitchen-stove-door.webp';
 import kitchenBottle from '../assets/epic-kitchen-rig-bottle.webp';
+import kitchenRod from '../assets/epic-kitchen-rig-rod.webp';
 import kitchenLance from '../assets/epic-kitchen-rig-lance.webp';
 import kitchenEmpty from '../assets/epic-kitchen-empty.webp';
 import neighbourWindow from '../assets/epic-neighbour.webp';
 import tvCornerArt from '../assets/epic-vhs-room.webp';
-import sirenBoxArt from '../assets/siren-box.webp';
-import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './painted-room';
+import sirenBox from '../assets/siren-box.webp';
+import sirenBoxCall from '../assets/siren-box-call.webp';
+import sirenGate from '../assets/siren-gate.webp';
+import sirenGateCall from '../assets/siren-gate-call.webp';
+import sirenGateArmed from '../assets/siren-gate-armed.webp';
+import sirenOrchard from '../assets/siren-orchard.webp';
+import sirenOrchardCall from '../assets/siren-orchard-call.webp';
+import sirenOrchardArmed from '../assets/siren-orchard-armed.webp';
+import { leaveRoom, lightRoomWindow, paintedRoom, showRoom, type Detail, type Framing } from './painted-room';
 import { livedScene, type Arrow } from './lived-scene';
 import { television, type Television } from './television';
 import { jammedTape } from './vhs-ejection';
@@ -32,6 +40,7 @@ import { focusYardThing } from './yard-desk';
 import './room-work.css';
 import { roomDaylight, setWindowPrint } from './study-window';
 import { setKitchenTable } from './kitchen-table';
+import { prepareStoveOut, stoveGoesOut } from './stove-out';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
 import type { HouseOpening } from '../render/world';
@@ -108,29 +117,37 @@ const LAMP_TURN_KEYS: Readonly<Record<LampWrongTurn, readonly Arrow[]>> = { curt
 
 // The kitchen at midday, one painting per state of the work.
 const KITCHEN: Readonly<Record<KitchenPicture, string>> = {
-  day: kitchenDay, stoveAtDoor: kitchenStoveAtDoor, bottleOnStove: kitchenBottle, lanceOnStove: kitchenLance, stoveGone: kitchenEmpty,
+  day: kitchenDay, stoveAtDoor: kitchenStoveAtDoor, bottleOnStove: kitchenBottle, rodOnStove: kitchenRod, lanceOnStove: kitchenLance, stoveGone: kitchenEmpty,
 };
 // Where things are on those paintings (percent): the stove at its wall, the stove at the door, the window, the table,
 // and what only looks useful: the wall lamp, the town gas tap behind the stove, the jug of spoons, the sink.
 // Each has the outline of the thing as it is painted there (`shape`, corner after corner, in percent of the
 // painting): it is what lights up under the hand. No two outlines shown together have boxes that overlap, so that
-// each stays a thumb apart on a phone.
-const AT_WALL = { x: 13, y: 61, shape: [[4.5, 29], [5.3, 27.4], [17, 27.7], [17.8, 29], [18.2, 49.5], [20.3, 51.5], [22.4, 54.3], [22.5, 100], [9.7, 100], [7.9, 100], [7.9, 92.5], [4.4, 88.5], [4.3, 53.5], [4.6, 51]] } as const;
+// each stays a thumb apart on a phone. The night's paintings are framed the same: its stove lights by the same
+// outlines (epic-night.ts).
+export const AT_WALL = { x: 13, y: 61, shape: [[4.5, 29], [5.3, 27.4], [17, 27.7], [17.8, 29], [18.1, 45.8], [18.5, 46.3], [20, 44.7], [21.9, 43.3], [22.7, 43], [22.9, 43.4], [22.7, 44], [21.9, 44.6], [20.2, 45.7], [18.8, 47.1], [18.7, 48.2], [18.3, 51.6], [19.3, 52.1], [19.5, 52.9], [20.6, 54], [21.6, 55], [22.4, 56.3], [22.5, 100], [9.7, 100], [7.9, 100], [7.9, 92.5], [4.4, 88.5], [4.3, 53.5], [4.6, 51]] } as const;
 /** Where the stove stood: the pale plaster, the oven rack and the tray left under it. */
-const STOVE_PLACE = { x: 13, y: 61, shape: [[5.8, 28.2], [16.6, 28.2], [16.7, 37.5], [14.9, 40], [14.9, 77], [16.3, 80], [16.5, 95], [12, 97], [7.4, 97], [6, 79], [5.8, 70]] } as const;
-const AT_DOOR = { x: 80.5, y: 70, shape: [[75.2, 45.5], [87.2, 45.8], [87.7, 47.2], [87.7, 86.3], [86.5, 89.2], [74.2, 89], [73.9, 50.5], [73.9, 48.5]] } as const;
-/** The stove at the door once the bottle is strapped on it: the stove, not the bottle. */
-const HOB = { x: 77, y: 50, shape: [[75.5, 45.5], [87.3, 45.9], [87.8, 47.3], [87.8, 86.2], [86.5, 89.4], [74.2, 89.2], [74, 50.6], [74, 48.5]] } as const;
-// The whole of it as it stands once the lance is across it: the stove and the bottle strapped on top. Looked at, it is its dial that is seen close.
-const RIG = { x: 80, y: 54.5, shape: [[74.3, 89.5], [73.9, 86], [73.9, 52], [74.3, 50.5], [75.5, 47.3], [79.3, 47], [79.2, 40], [79.2, 31], [80.2, 27], [80.6, 20], [81.5, 17.5], [84.5, 17.5], [85.6, 19.5], [85.8, 26], [87.2, 30], [87.3, 46], [87.6, 50], [87.8, 52], [87.7, 86.5], [86.6, 89.6]] } as const;
-const WINDOW = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], [48.7, 39.3], [49.2, 39.8], [49.2, 42.8], [30.4, 42.9], [30.4, 39.8], [30.7, 39.3]] } as const;
+const STOVE_PLACE = { x: 13, y: 61, shape: [[5.8, 28.2], [16.6, 28.2], [16.7, 37.5], [14.9, 40], [14.9, 51.4], [14.2, 51.9], [14.2, 54.2], [14.9, 55.2], [14.9, 77.2], [15.5, 78.1], [16.5, 92.6], [16.3, 94.1], [12, 96.9], [11, 95.8], [8, 97.6], [7.6, 97.2], [6, 79], [6.1, 77.2], [5.9, 73.9], [5.2, 73.4], [4.7, 71.4], [5.2, 69.3], [5.8, 68.8]] } as const;
+export const AT_DOOR = { x: 80.5, y: 70, shape: [[75.2, 45.5], [87.2, 45.8], [87.7, 47.2], [87.7, 86.3], [86.5, 89.2], [74.2, 89], [73.9, 50.5], [73.9, 48.5]] } as const;
+/** The stove at the door once the bottle is strapped on it: the stove, not the bottle. Below its lid, with the belt and the wire tied round it. */
+const STRAPPED = [[87.7, 60.4], [88.1, 60.8], [88.1, 71], [87.7, 72.5], [87.7, 83.1], [86.8, 89.4], [86.3, 89.7], [74.3, 88.8], [73.9, 87.6], [73.9, 73.2], [73.5, 72.4], [73.5, 61.6], [73.9, 61.2]] as const;
+export const HOB = { x: 77, y: 50, shape: [[74, 48.6], [75.5, 45.5], [75.9, 45.1], [79.3, 45.2], [79.6, 46.9], [81, 47.6], [82.7, 47.8], [86.2, 48.2], [87, 46.9], [87.1, 45.4], [87.6, 45.9], ...STRAPPED, [73.9, 50]] } as const;
+/** The same under the curtain rod, which lies along its front edge. */
+export const HOB_UNDER_ROD = { ...HOB, shape: [[74, 48.8], [87.7, 49.1], ...STRAPPED] } as const;
+// The whole of it as it stands once the lance is across it: the stove, the bottle strapped on top, the lance and its hose. Looked at, it is its dial that is seen close.
+const RIG = { x: 80, y: 54.5, shape: [[62.7, 50], [62.6, 48.3], [62.8, 47.8], [64.4, 47.2], [65.8, 47.5], [66.3, 46.4], [67.9, 46.3], [68, 46.9], [75, 46.9], [75.8, 45.4], [79.5, 45.3], [79.2, 43.8], [79.2, 40], [79, 39.5], [79, 34.8], [79.2, 30], [79.6, 27.5], [80.1, 26.1], [80.8, 25.5], [80.8, 20], [80.4, 19.2], [80.5, 18.2], [81.3, 17.4], [83.2, 17], [85.1, 17.4], [85.8, 18.2], [85.9, 19], [85.5, 20], [85.5, 22.3], [86.7, 22.6], [87.7, 24.8], [88.3, 27.5], [88.4, 31], [88, 36], [88.1, 40], [88.5, 43.5], [89.4, 46.3], [89.9, 45.8], [90.4, 46.5], [91.2, 45.8], [91.7, 46.8], [91.9, 48], [91.4, 49.3], [90.8, 49.5], [90.4, 48.7], [90.3, 50], [89.7, 52], [89, 52.7], [88.2, 51.8], [87.8, 50.6], ...STRAPPED, [73.9, 50], [73.9, 48.4], [67.9, 48.2], [67.8, 48.9], [66.3, 48.9], [66.1, 49.6], [65.5, 50.9], [64.4, 51.4], [63.1, 50.9]] } as const;
+const ROUND_GERANIUM = [[48.6, 30.4], [48, 30.5], [48.2, 27], [48.2, 25.3], [47.8, 24.3], [47.2, 24], [46.5, 24.8], [46.3, 25.8], [46.6, 27], [45.7, 26.7], [45.5, 25.8], [45.2, 24.4], [44.6, 24.3], [44, 25], [43.7, 26.6], [44, 27.8], [43.1, 28.3], [42.9, 29.4], [41.9, 29.4], [42.1, 30.8], [42.6, 31.2], [42.1, 33.4], [42.8, 33.6]] as const;
+const WINDOW = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], ...ROUND_GERANIUM, [42.8, 35.6], [44.2, 35.8], [44.5, 39], [39, 39], [38.8, 37.3], [38.3, 35.9], [37.8, 36.2], [36.3, 35.9], [35.8, 36.6], [35.9, 39], [30.6, 39]] } as const;
 /** The window while the sink under it is offered too: down to the hem of the half-curtain, clear of the tap. */
-const WINDOW_OVER_SINK = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], [48.6, 34.6], [30.6, 34.6]] } as const;
+const WINDOW_OVER_SINK = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], ...ROUND_GERANIUM, [42.8, 35.6], [30.6, 35.6]] } as const;
 const LAMP = { x: 9, y: 11, shape: [[4.1, 6.5], [4.6, 4.8], [6, 5], [7.5, 6.3], [9, 3], [10.3, 1.2], [11.8, 1.8], [12.6, 5.5], [13.5, 8.5], [16.6, 13.2], [16.9, 15], [15.5, 17], [12.5, 17.8], [9.5, 17.3], [8.3, 15.8], [8.6, 14], [10.8, 9.5], [11.2, 6], [10.4, 4.2], [9.3, 6.5], [7.6, 8.3], [6, 9.2], [5, 10.3], [4.2, 9]] } as const;
 const MAINS = { x: 6.5, y: 71, shape: [[4.9, 70], [5.3, 68.8], [6.6, 68.6], [7.2, 67.2], [9.1, 67.1], [9.2, 68.8], [8.3, 69.4], [9.2, 70.2], [9.2, 73], [6.4, 73.3], [5.6, 74], [4.9, 73]] } as const;
 const SPOONS = { x: 23, y: 46, shape: [[21.2, 31.5], [21.8, 30.2], [22.3, 28.2], [23.3, 27.7], [24.2, 28.6], [25, 26.6], [26.3, 26.5], [26.8, 28.5], [26.7, 31.5], [25.8, 33.5], [25, 37.3], [26.1, 38.8], [26.1, 42.5], [25.2, 45], [25, 49.5], [24.2, 51], [22.5, 51], [21.9, 49], [21.9, 43], [22.2, 38], [22.5, 36.5], [21.5, 33.5]] } as const;
-const SINK = { x: 41, y: 55, shape: [[34.3, 43.5], [35.6, 42.6], [35.9, 36.6], [36.8, 35.8], [38.4, 36.2], [38.9, 39.4], [38.3, 39.6], [37.9, 37.6], [36.8, 37.5], [36.7, 42.8], [37.9, 43.3], [37.9, 45.5], [36.6, 47.6], [47.8, 47.6], [48.2, 49], [48.1, 57], [47.5, 57.8], [38.8, 57.8], [37.9, 56.5], [37.8, 51.2], [35.6, 50.3], [35.6, 47.8], [34.4, 45.5]] } as const;
-const TABLE: Point = { x: 53, y: 66, shape: [[44.5, 59.4], [63.6, 60.7], [64.7, 73.5], [64.1, 77], [61.5, 75.8], [57.2, 77.5], [55.2, 89], [52.6, 85.5], [52, 83], [44, 82.6], [36, 82], [33.4, 81.5], [32.6, 76], [33.7, 69.6]], evidence: 'table', label: L('Examiner la table', 'Inspect the table'), read: L('Un seul verre sur la nappe. Deux pommes dans le bol, pour faire nombre.', 'One glass on the tablecloth. Two apples in the bowl, to make up the numbers.') };
+const SINK = { x: 41, y: 55, shape: [[34.3, 43.2], [34.7, 42.6], [35, 43.1], [35, 44.3], [35.7, 44.7], [35.9, 43.2], [36, 37.9], [35.8, 36.7], [36.2, 36], [36.4, 36.4], [37.8, 36.3], [38.3, 36], [38.7, 37.3], [38.9, 39.4], [38.6, 39.9], [38.2, 39.5], [38.3, 38.5], [38, 37.4], [36.4, 37.6], [36.5, 43.5], [36.7, 44.9], [37.5, 44.2], [37.4, 42.8], [37.8, 42.7], [38.1, 43.2], [38.1, 47.7], [38.4, 47.7], [38.5, 45.7], [39.3, 45.3], [40, 45.8], [40.1, 46.5], [40.3, 46.5], [40.4, 44.9], [41.7, 44.5], [42.8, 45], [42.9, 46.4], [43.5, 46.8], [43.7, 47.4], [48, 48.6], [48.2, 49], [48.2, 53.2], [48, 54.4], [45.1, 55.3], [37.5, 58], [37.5, 54.6], [38.2, 53.9], [38.1, 52], [35.5, 51], [35.4, 47.3], [34.8, 46.8], [34.3, 46.5]] } as const;
+const CLOTH = [[42.9, 61.2], [45.2, 60.4], [45.1, 58.2], [46.1, 57.6], [47.1, 56.5], [48, 56.8], [49.1, 56], [49.8, 56.6], [50.1, 57.7], [50.7, 58.3], [50.4, 59.3], [51.3, 59.1], [51.1, 53.8], [52.2, 53.1], [53.4, 53.8], [53.2, 59.2], [53.7, 59.4], [53.9, 57], [54.5, 54.4], [54.6, 52.8], [54.2, 51.2], [52.4, 48.4], [52.1, 44.4], [54, 41], [55.4, 40], [57.1, 41], [58.2, 43.1], [58.9, 46.1], [57, 51], [57.1, 52.6], [57.8, 52.2], [58.2, 53.8], [58, 55.8], [57.4, 58], [57.5, 60], [63.5, 61.2], [64.4, 68], [64.8, 73.3]] as const, HEM = [[62, 74.1], [60.6, 76], [58, 78.9], [57.2, 80], [55, 82.9], [55, 86.1], [54.3, 89.9], [53.7, 88.2], [52.4, 86.1], [52.3, 85], [50, 84.2], [44.1, 82.1], [43, 81.9], [42.9, 78], [42.7, 74], [42.9, 71.8], [42.7, 68.7], [43.3, 68], [43.4, 63]] as const;
+const TABLE: Point = { x: 53, y: 66, shape: [...CLOTH, [64.2, 74.9], [63.6, 77.4], [63, 75.5], [63, 73.3], ...HEM], evidence: 'table', label: L('Examiner la table', 'Inspect the table'), read: L('Un seul verre sur la nappe. Deux pommes dans le bol, pour faire nombre.', 'One glass on the tablecloth. Two apples in the bowl, to make up the numbers.') };
+/** The same once the curtain is on the green chair: its lace covers the far corner of the cloth. */
+const TABLE_BEHIND_LACE: Point = { ...TABLE, shape: [...CLOTH, [64.5, 74.7], [64, 75.7], [63.2, 74.4], [63, 73.2], ...HEM] };
 
 /**
  * Day 2. Without the two papers of the snack the kitchen is only a kitchen. With them it is taken apart for
@@ -159,7 +176,7 @@ function kitchenRoom(state: GameState): Room {
       : '';
     return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Elle peut attendre.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. It can wait.') + tally, [
       { ...STOVE_PLACE, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
-      TABLE,
+      TABLE_BEHIND_LACE,
     // The work is over: in front of what is left Hugo says so, and where the rest happens.
     ], L('Plus rien à démonter ici. Une seule bouteille. Je la garde pour quand ça se bousculera au portail.', 'Nothing left to take apart here. One bottle. I’ll save it for a crowd at the gate.'));
   }
@@ -212,13 +229,13 @@ function kitchenRoom(state: GameState): Room {
       TABLE,
     ]);
   }
-  if (stage === 'bottle') {
+  if (stage === 'bottle' || stage === 'rod') {
     const opening = L('La bouteille est sanglée sur la gazinière. Reste la lance : un tube, et de quoi cracher au bout.', 'The bottle is strapped on the stove. That leaves the lance: a tube, and something to spit at the end of it.');
-    if (rigDone(state, 'rod')) {
+    if (stage === 'rod') {
       return room(opening, [
         { ...WINDOW, label: L('Regarder la fenêtre', 'Look at the window'), read: L('Deux crochets vides. La tringle est sur la gazinière, le rideau sur la chaise.', 'Two empty brackets. The rod is on the stove, the curtain on the chair.') },
         {
-          ...HOB, label: L('Soulever le couvercle', 'Lift the lid'),
+          ...HOB_UNDER_ROD, label: L('Soulever le couvercle', 'Lift the lid'),
           read: L('Quatre brûleurs. Celui de devant se dévisse à la main. Au bout de la tringle, le tuyau enfilé de l’autre côté, ça fait une lance.', 'Four burners. The front one unscrews by hand. At the end of the rod, with the hose pushed on the other end, it makes a lance.'),
           acts: [gesture('burner', L('Monter un brûleur au bout de la tringle', 'Fit a burner to the end of the rod'),
             L('Le brûleur est ligaturé au bout de la tringle, le tuyau enfilé à l’autre bout. Ça ressemble à la photo. En plus laid. Reste le bouton du four.', 'The burner is wired to the end of the rod, the hose pushed on the other end. It looks like the photograph. Uglier. That leaves the oven dial.'))],
@@ -375,7 +392,7 @@ function windowRoom(state: GameState): Room {
 
 // Where things are on the painting of the television corner (percent): the reminder taped to the desk at the foot of
 // the mug, the slot of the recorder, the bolt of the front door.
-const CARD = { x: 48, y: 90, shape: [[45.2, 86.9], [49.3, 86.1], [53.3, 85.3], [52.6, 91], [51.9, 96.5], [47, 95.4], [42.7, 94.6], [43.9, 92.1]] } as const;
+const CARD = { x: 48, y: 90, shape: [[45.2, 86.9], [46.9, 86.9], [46.4, 84.9], [48.1, 84.3], [48.5, 85.8], [50.3, 84.9], [50.6, 86.1], [53.3, 85.3], [52.6, 91], [51.9, 96.5], [47.5, 95.9], [42.7, 94.6], [43.6, 93.2], [44.3, 91.6], [45, 89]] } as const;
 const DECK = { x: 30.5, y: 77, shape: [[17.7, 68.6], [47.9, 68.4], [49.7, 70.5], [49.8, 82], [49.7, 84.1], [16.1, 84.1], [15.8, 82.7], [15.8, 71.5]] } as const;
 const BOLT = { x: 80, y: 41, shape: [[75.9, 34.2], [77.6, 34.2], [77.8, 37.6], [85.7, 35.9], [86, 45.6], [83.1, 45.8], [83, 49.3], [81.5, 49.3], [81.4, 45.8], [77.8, 45.8], [77.6, 49.7], [75.9, 49.7], [75.9, 43.8], [74.4, 43.5], [74.4, 39.6], [75.9, 39.3]] } as const;
 
@@ -447,10 +464,21 @@ const LID = { x: 44, y: 22, shape: [[18.5, 7.2], [19.3, 4.2], [20.7, 2.9], [22.7
 const SELECTOR = { x: 28.5, y: 57, shape: [[22.1, 48.6], [22.9, 47.2], [32.7, 46.9], [33.5, 48.4], [34.9, 64.8], [34.5, 66.5], [24.1, 67.4], [23.2, 65.7]] } as const;
 const BRACKET = { x: 54, y: 84, shape: [[48.5, 78.4], [48.9, 77.5], [58.7, 76.8], [59.3, 77.6], [59.3, 82], [60.2, 86], [60.1, 87.7], [59.5, 88], [49.9, 89], [49.3, 88], [48.4, 83.4]] } as const;
 const BAY = { x: 64, y: 54, shape: [[54.6, 45.3], [55.3, 44.4], [67.6, 43.5], [68.2, 44.2], [72.3, 64], [71.9, 65.1], [58.8, 66], [57.9, 65.2]] } as const;
+/** The box on the desk or on its post, one painting per state of the work (tools/siren-box.py). */
+const SIREN: Readonly<Record<SirenPicture, string>> = {
+  desk: sirenBox, deskCall: sirenBoxCall, portail: sirenGate, portailCall: sirenGateCall, portailArmed: sirenGateArmed,
+  verger: sirenOrchard, vergerCall: sirenOrchardCall, vergerArmed: sirenOrchardArmed,
+};
+/** The same four things on a post: the box hangs there at .72 of its size, at one place of both paintings, and is seen as close as on the desk. */
+const onPost = ({ x, y, shape }: Place): Place => {
+  const at = ([x, y]: readonly [number, number]) => [.72 * x + 9.13, .72 * y + 27.28] as const;
+  const [left, top] = at([x, y]);
+  return { x: left, y: top, closeup: { y: top, scale: 2.3 }, ...(shape && { shape: shape.map(at) }) };
+};
 
 /**
  * The town hall siren's box, open on the desk from the day it comes home until the night it calls (core/siren.ts).
- * Four points and one painting. The lid is read again for nothing: it holds the criterion for everything else.
+ * Four points, on the desk and on the post it hangs from. The lid is read again for nothing: it holds the criterion for everything else.
  * The selector is forced onto the call, or a test is run to see, which is exactly what the lid says nobody stirs
  * for. The bracket goes on the gate post or the orchard post, with tonight's forecast under each, or under his own
  * gutter, where the foot of the siren would be his doormat. The bay takes a battery once the two are done, and not
@@ -483,20 +511,21 @@ function sirenRoom(state: GameState): Room {
     ? [{ label: stocked ? b.arm : siren.empty, hours: 0, apply: armSiren, done: b.armed + tally, sound: 'ready', ...(stocked ? { price: b.price } : { lacking: true }) }]
     : [];
 
+  const at = (place: Place): Place => pole ? onPost(place) : place;
   return {
-    art: sirenBoxArt, ratio: 1280 / 680, timed: !armed,
+    art: SIREN[sirenPicture(state)], ratio: 1280 / 680, timed: !armed,
     opening: armed ? b.armed + tally : pole ? b.hung[pole] : b.opening,
     points: [
-      { ...LID, evidence: 'sirenNotice', label: b.lid, read: siren.card.notice + ' ' + siren.card.hand },
+      { ...at(LID), evidence: 'sirenNotice', label: b.lid, read: siren.card.notice + ' ' + siren.card.hand },
       {
-        ...SELECTOR, label: b.switchLook, acts: turns,
+        ...at(SELECTOR), label: b.switchLook, acts: turns,
         read: sirenOnCall(state) ? b.callSet : b.switch + (sirenStrayed(state, 'test') ? ' ' + b.testWas : ''),
       },
       {
-        ...BRACKET, label: b.mountLook, acts: places,
+        ...at(BRACKET), label: b.mountLook, acts: places,
         read: (pole ? b.hung[pole] : b.mount) + (sirenStrayed(state, 'gutter') ? ' ' + b.gutterWas : ''),
       },
-      { ...BAY, label: b.bayLook, acts: plug, read: armed ? b.armed : sirenReady(state) ? b.bay : b.bay + ' ' + b.bayNotYet },
+      { ...at(BAY), label: b.bayLook, acts: plug, read: armed ? b.armed : sirenReady(state) ? b.bay : b.bay + ' ' + b.bayNotYet },
     ],
   };
 }
@@ -653,6 +682,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const view = house.view(app.state!);
       clock.hidden = !view.timed;
       chosen = null;
+      const left = room && leaveRoom(room);
       scene.release();
       const painted = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
         const point = index === null ? undefined : view.points[index];
@@ -705,8 +735,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       frame.style.setProperty('--room-ratio', String(painted.ratio));
       frame.classList.toggle('room-frame-held', Boolean(view.framing));
       // The new state of the room comes in over the old one: the work is seen being done.
-      painted.host.classList.add('room-arrives');
-      frame.replaceChildren(painted.host);
+      showRoom(frame, painted, left);
+      if (done?.apply === reserveStove) stoveGoesOut(painted, left);
       if (key !== 'siren') roomDaylight(painted.layer, app.state!.hoursLeft, key);
       if (key === 'tape') tv = television(scene, painted, app.state!);
       if (stove) setKitchenTable(dialog, painted.layer, app.state!);
@@ -726,7 +756,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
         say(done.says, { interrupt: true, subtitle: false });
       }
       // The next gesture swaps the painting: have every later one decoded before it is asked for.
-      if (stove) for (const url of Object.values(KITCHEN)) new Image().src = url;
+      if (stove || key === 'siren') for (const url of Object.values(stove ? KITCHEN : SIREN)) new Image().src = url;
+      if (stove) prepareStoveOut();
       // The focus goes to the room's name, not to one of its things: a thing under the keyboard's focus lights up,
       // and nothing in a room is pointed out before it is looked for. Tab goes on to the first of them.
       const name = scene.dialog.querySelector<HTMLElement>('h2')!;

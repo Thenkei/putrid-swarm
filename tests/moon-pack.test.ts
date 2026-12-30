@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import manifest from '../public/assets/manifest.json';
 import { CLOTHESLINE, CLOTHESLINE_POSTS, isStaticBlocked, terrainAt } from '../src/core/map';
 import { CALL_SECONDS, CHALKED_TRAIL_SECONDS, CORNERED_SECONDS, CUB_LEAVES_LINE, CUB_REACHES_WOOD, HOLLOW_GRACE, HOLLOW_OPENINGS, HOLLOW_SECONDS, HOLLOW_SETTLE, HOLLOW_START, HOLLOW_TELL, HOLLOW_TURN, hollowGaze, hollowOpen, hollowStage, hollowWon, PAIL_STRIKES, planCubRun, porchTraffic, STARTLE, STRIKE_RECOVERY, strikePail, TRAIL_SECONDS, trailSeconds, watchHollow, type Hollow } from '../src/core/moon-pack';
 import { FAMILY_FIRST_DAY, FAMILY_LAST_DAY, FAMILY_TYRES_NIGHT, familyAtGrocery, familyTyres } from '../src/core/moon-family';
@@ -8,7 +9,12 @@ import { newGame, startNextDay } from '../src/core/game';
 import { build, placementProblem } from '../src/core/yard';
 import { zombieClothContacts } from '../src/render/moon-laundry';
 import { CUB_MOVES, cubCrouchCel, cubRisingCel, cubVaultCel, heldStride, WOLF_LEAP, wolfLeapCel, WOLF_RUN, WOLF_SETTLE, WOLF_SETTLE_SECONDS, WOLF_WALK, wolfCel, wolfMoves, wolfStride } from '../src/render/moon-pack';
-import { ownGround } from '../src/render/moon-hollow';
+import { mobGaitSheets } from '../src/render/mob-cycles';
+import {
+  closing, cubCrossing, DEN, fallingBack, felledCel, FRAME, grassSlide, onScreen, ownGround, risingCel, runningCel, stragglerCel, stragglers, thrownCel, TUFT_ROOT, WIDE,
+  type Body, type Cel,
+} from '../src/render/moon-hollow';
+import { RESCUE, REUNION_AT, rescueShot, takenApart } from '../src/render/pack-rescue';
 import { NightSim } from '../src/core/night';
 import { serialize, deserialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
@@ -137,6 +143,139 @@ describe('the hollow oak', () => {
     expect(hollow).toMatchObject({ strikes: PAIL_STRIKES, gained: 1, heard: 0 });
     expect(hollowWon(hollow)).toBe(true);
     expect(PAIL_STRIKES).toBe(3);
+  });
+});
+
+describe('the three stragglers of the clearing', () => {
+  const name = (cel: Cel) => `${cel.sheet} ${cel.index}${cel.mirrored ? ' mirrored' : ''}`;
+  const watcher = (bodies: readonly Body[]) => bodies.find(body => body.who === 'shambler')!;
+  const leader = (bodies: readonly Body[]) => bodies.find(body => body.who === 'brute')!;
+  /** The cels the one to watch goes through between two instants of the stand-off, each once: the man in the cap on the
+   * tracks, the butcher by the pail. */
+  function turned(from: number, to: number, calm = false, route: 'track' | 'noise' = 'track'): string[] {
+    const seen: string[] = [], who = route === 'track' ? watcher : leader;
+    for (let time = from; time <= to; time += 1 / 240) {
+      const cel = name(stragglerCel(who(stragglers(route, time, 0)), calm)).replace(/^mob_gait_(shambler|brute) (1[6-9]|2\d|3[01])$/, 'his back');
+      if (cel !== seen[seen.length - 1]) seen.push(cel);
+    }
+    return seen;
+  }
+  const [open, shut] = HOLLOW_OPENINGS[0]!;
+  const round = ['mob_file_shambler 21', 'mob_file_shambler 22', 'chief_turn_atlas 1 mirrored', 'chief_turn_atlas 0'];
+  const face = 'mob_strike_shambler 15';
+
+  it('are three different villagers in one file: the last looks back on the tracks, the first listens by the pail', () => {
+    for (const route of ['track', 'noise'] as const) {
+      const file = [...stragglers(route, 0, 0)].sort((one, other) => other.x - one.x).map(body => body.who);
+      expect(file).toEqual(['brute', 'runner', 'shambler']);
+    }
+    // Watching on the tracks until the first opening; listening by the pail once it has begun.
+    expect(stragglers('track', 1, 0).filter(body => body.eyes > 0).map(body => body.who)).toEqual(['shambler']);
+    expect(stragglers('noise', open + .5, 0).filter(body => body.eyes > 0).map(body => body.who)).toEqual(['brute']);
+  });
+  it('are drawn from cels their sheets have, whatever they are doing', () => {
+    const sheets: Readonly<Record<string, { readonly w: number; readonly h: number }>> = { ...manifest, ...mobGaitSheets };
+    const held = (cel: Cel) => {
+      const sheet = sheets[cel.sheet]!;
+      expect(cel.index, name(cel)).toBeLessThan(Math.floor(sheet.w / cel.w) * Math.floor(sheet.h / cel.h));
+    };
+    for (const who of ['shambler', 'brute', 'runner'] as const) for (const away of [false, true]) {
+      for (let round = 0; round <= 1; round += .05) for (const stride of [null, 0, .3, .7]) held(stragglerCel({ who, round, away, stride }, false));
+    }
+    for (let i = 0; i < 20; i++) for (const cel of [thrownCel(i), felledCel(i), risingCel(i), runningCel(i / 7)]) held(cel);
+  });
+  it('end their falls on a finer painting of the same body, and stay on it', () => {
+    for (const [fall, down] of [[thrownCel, 7], [felledCel, 12]] as const) {
+      expect(fall(down - 1)).toMatchObject({ ground: 141 });
+      expect(fall(down - 1).fine).toBeUndefined();
+      expect(fall(down)).toMatchObject({ sheet: 'epic_fallen', fine: 2.5 });
+      expect(fall(99)).toEqual(fall(down));
+    }
+    expect(thrownCel(7).index).not.toBe(felledCel(12).index);
+  });
+  it('turn him on painted cels, the head and the chest before the feet, while the rule has him turn', () => {
+    expect(turned(open - HOLLOW_TURN - .05, open + .05)).toEqual([face, 'chief_turn_atlas 0', 'chief_turn_atlas 1', 'mob_file_shambler 22', 'mob_file_shambler 21', 'his back']);
+    expect(turned(shut - HOLLOW_TELL - .05, shut + .05)).toEqual(['his back', ...round, face]);
+    // Neither before nor after.
+    expect(turned(0, open - HOLLOW_TURN - .01)).toEqual([face]);
+    expect(turned(open + .01, shut - HOLLOW_TELL - .01)).toEqual(['his back']);
+  });
+  it('turn the butcher the same way by the pail, his face over his shoulder first and last', () => {
+    const planted = 'mob_strike_brute 15';
+    expect(turned(open - HOLLOW_TURN - .05, open + .05, false, 'noise')).toEqual(['his back', 'mob_glance_brute 0', 'mob_gait_brute 12 mirrored', 'mob_gait_brute 4', planted]);
+    expect(turned(shut - HOLLOW_TELL - .05, shut + .05, false, 'noise')).toEqual([planted, 'mob_gait_brute 4 mirrored', 'mob_gait_brute 12 mirrored', 'mob_glance_brute 0', 'his back']);
+  });
+  it('play no turn when movement is reduced: he shows his back or his face', () => {
+    expect(turned(open - HOLLOW_TURN - .05, shut + .05, true)).toEqual([face, 'his back', face]);
+  });
+  it('light his eyes for as long as he is seen looking, and on no other cel', () => {
+    for (let time = .5; time < HOLLOW_SECONDS; time += .05) {
+      const body = watcher(stragglers('track', time, 0));
+      expect(body.eyes > 0, `${time}`).toBe(hollowGaze(time) < .5);
+      if (body.eyes > 0) expect(name(stragglerCel(body, false))).toMatch(/^(mob_strike_shambler 15|chief_turn_atlas [01])/);
+    }
+  });
+  it('walk into the clearing with their backs to him, then the last one looks round', () => {
+    const at = (seconds: number) => stragglers('track', 0, 0, seconds);
+    expect(at(1).every((body, i) => body.x < stragglers('track', 0, 0)[i]!.x && body.round === 0 && body.stride !== null)).toBe(true);
+    expect(watcher(at(2.5)).round).toBeGreaterThan(0);
+    expect(at(3)).toEqual(stragglers('track', 0, 0, 3));
+    expect(watcher(at(3)).round).toBe(1);
+    // A stand-off begun before they are there finds him looking all the same, and nobody jumps.
+    expect(watcher(stragglers('track', .4, 0, 1.2)).round).toBe(1);
+    for (const [i, body] of stragglers('track', 0, 0, 1.2).entries()) expect(stragglers('track', 1 / 60, 0, 1.2 + 1 / 60)[i]!.x - body.x).toBeLessThan(6);
+  });
+  it('come to the pail facing it, and stand with their backs to it between two blows', () => {
+    const third = 1 / PAIL_STRIKES, quiet = 4.4;
+    expect(hollowGaze(quiet)).toBe(0);
+    expect(stragglers('noise', quiet, third * 1.85).every(body => body.round === 1)).toBe(true);
+    expect(stragglers('noise', quiet, third).every(body => body.round === 0)).toBe(true);
+    // The two others only turn an ear once a blow has been heard.
+    expect(stragglers('noise', open + .5, 0).map(body => body.round)).toEqual([1, 0, 0]);
+    expect(stragglers('noise', open + .5, third).map(body => body.round)).toEqual([1, 1, 1]);
+  });
+  it('never walk through one another: to the pail, for him, or back to the roots', () => {
+    const clear = (bodies: readonly Body[]) => expect(leader(bodies).x - watcher(bodies).x).toBeGreaterThan(.55 * watcher(bodies).height);
+    for (let time = 0; time <= HOLLOW_SECONDS; time += .1) for (let lured = 0; lured <= 1; lured += .1) clear(stragglers('noise', time, lured));
+    for (const route of ['track', 'noise'] as const) for (const lured of [0, 1 / 3, 2 / 3]) {
+      const start = stragglers(route, HOLLOW_SECONDS, route === 'noise' ? lured : 0);
+      const near = closing(start, CORNERED_SECONDS);
+      for (let s = 0; s <= CORNERED_SECONDS; s += .1) clear(closing(start, s));
+      for (let s = 0; s <= 2; s += .1) clear(fallingBack(near, s));
+      expect(near.every(body => body.round === 1 && body.eyes === 1)).toBe(true);
+      expect(fallingBack(near, 2).every(body => body.round === 0 && body.stride === null)).toBe(true);
+    }
+  });
+  it('lie apart once the parents have been, the nearer in front, both whole in the last picture, and the third is gone', () => {
+    // The soonest the cub can be called all the way, or the pail heard a third time, in each opening.
+    for (const route of ['track', 'noise'] as const) for (const [i, [from]] of HOLLOW_OPENINGS.entries()) {
+      const won = route === 'track' && i === 0 ? from + CALL_SECONDS : from + .2;
+      const start = { bodies: stragglers(route, won, route === 'noise' ? .7 : 0), cub: cubCrossing(1) };
+      expect(takenApart(start, 0).map(({ cel }) => cel)).toEqual([undefined, undefined, undefined]);
+      const lying = takenApart(start, RESCUE.close - .05);
+      expect(lying.map(({ body, cel }) => [body.who, cel?.ground !== undefined])).toEqual([['shambler', true], ['brute', true]]);
+      const [near, far] = lying.map(({ body }) => body) as [Body, Body];
+      expect(near.y - far.y).toBeGreaterThan(.27 * near.height);
+      const last = rescueShot(start, RESCUE.gone, WIDE);
+      // What each covers towards the left edge of the frame, in standing heights, on its last cel.
+      for (const [body, covers] of [[near, .48], [far, .58]] as const) expect(onScreen(last, { x: body.x - covers * body.height, y: body.y }).x).toBeGreaterThan(0);
+      expect(lying[0]!.y).toBeGreaterThan(lying[1]!.y);
+      // Off the ground only while he is thrown.
+      expect(takenApart(start, RESCUE.hit + .27)[0]!.lift).toBeGreaterThan(30);
+      expect(lying.every(({ lift }) => lift < 1e-6)).toBe(true);
+    }
+  });
+});
+
+describe('the grass between the eye and the clearing', () => {
+  it('never shows where it is cut, however low the camera of the rescue goes', () => {
+    const starts = [
+      { bodies: stragglers('noise', 9, 1), cub: { ...DEN, scale: .72 } },
+      { bodies: stragglers('track', 9, 0), cub: cubCrossing(1) },
+    ];
+    for (const start of starts) for (let moment = 0; moment < REUNION_AT; moment += .05) {
+      expect(TUFT_ROOT + grassSlide(rescueShot(start, moment, WIDE), 1).y).toBeGreaterThanOrEqual(FRAME.h);
+    }
   });
 });
 

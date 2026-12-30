@@ -1,0 +1,15 @@
+{
+  "id": "effort_breath",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One quick puff of air blown out by a man who has just climbed over something, as if he were blowing dust off a table: pure breath noise, whispered, with no tone of the voice at all. Half a second, close and dry, starts immediately. No word, grunt, groan, cough or second breath. No music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:20:08.242Z",
+  "bytes": 13835,
+  "sha256": "d82f77e9f474fb9780347da54e23f8db12d8c1dc0ca548f665a50e2a1c4e842a"
+}

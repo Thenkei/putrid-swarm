@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DEVICES } from '../src/core/data/devices';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { MOON_NIGHT } from '../src/core/epics';
-import { daylightAt, moonPhase, roofOutline, yardSun } from '../src/render/sky';
+import { daylightAt, drawRoofShadow, moonPhase, roofOutline, yardSun } from '../src/render/sky';
+import { HOUSE_CENTER } from '../src/core/map';
 import { newGame } from '../src/core/game';
 import { SECTOR_IDS } from '../src/core/types';
 import { THRESHOLDS, VISIBLE_DOORS } from '../src/house-layout';
@@ -55,6 +56,34 @@ it('keeps the midday shadow at the masonry and its outline convex as the sun cro
       }
     }
   }
+});
+
+it('lays the whole roof shadow from a small outline, whose stretched edges are soft, and outlines a still sun once', () => {
+  const points: [number, number][] = [];
+  const small = { width: 0, height: 0, getContext: () => ink };
+  const ink = { canvas: small, setTransform: vi.fn(), clearRect: vi.fn(), createLinearGradient: () => ({ addColorStop: vi.fn() }),
+    beginPath: vi.fn(), lineTo: (x: number, y: number) => points.push([x, y]), closePath: vi.fn(), fill: vi.fn() };
+  vi.stubGlobal('document', { createElement: () => small });
+  const output = { save: vi.fn(), restore: vi.fn(), drawImage: vi.fn() };
+  const lay = (rot: 0 | 1, zoom: number, progress: number) => {
+    const view = { rot, zoom, cx: 9, cy: 12, x: 25, y: 30, w: 602, h: 396 };
+    drawRoofShadow(output as unknown as CanvasRenderingContext2D, view, progress);
+    const [, x, y, w, h] = output.drawImage.mock.lastCall!, house = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+    return { left: (x - house.x) / zoom, top: (y - house.y) / zoom, right: (x + w - house.x) / zoom, bottom: (y + h - house.y) / zoom };
+  };
+  for (const [rot, zoom] of [[0, .72], [1, 1.7]] as const) for (let step = 0; step < 48; step++) {
+    const laid = lay(rot, zoom, step / 48);
+    const soft = (laid.right - laid.left) / small.width;
+    expect(soft).toBeGreaterThan(8);
+    expect((laid.bottom - laid.top) / small.height).toBeCloseTo(soft);
+    for (const [x, y] of points.splice(0)) {
+      expect(Math.min(x - laid.left, laid.right - x, y - laid.top, laid.bottom - y)).toBeGreaterThan(soft);
+    }
+  }
+  lay(1, 1.7, 47 / 48);
+  expect(points).toEqual([]);
+  lay(0, 1.7, 47 / 48);
+  expect(points).not.toEqual([]);
 });
 
 it('casts yard objects along the roof shadow on either side of the house', () => {

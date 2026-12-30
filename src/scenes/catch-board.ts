@@ -1,20 +1,16 @@
 import { calmMotion } from '../engine/motion';
 import './catch-board.css';
-import { Catch, catchGap, CATCH_FUMBLE, CATCHES } from '../core/catch';
+import { Catch, catchGap, CATCH_FUMBLE, CATCHES, NEEDLE_PACE } from '../core/catch';
 import type { Rng } from '../core/rng';
 import { CATCH_MOTION, type CatchScene } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
+import { nailGives, PILE_SECONDS, stackGoes, type Placed } from './catch-falls';
 import { holdable, holdByButton, pressed, showHeld } from './hold';
-import { floor, move, painted, setting, shade, view, within, type Point } from './scene-parts';
+import { floor, inChalk, move, painted, setting, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
-
-/** Where a thing is, and how far round it is turned, in degrees. */
-interface Placed extends Point {
-  readonly turn: number;
-}
 
 interface Stage {
   readonly behind: readonly SVGElement[];
@@ -30,23 +26,31 @@ interface Stage {
   at(position: number, nth: number): Placed;
   /** Moves what carries them. */
   draw(position: number): void;
+  /**
+   * The last grab at nothing brings it all down: moves what carries them to where that has got to `since` seconds later,
+   * and tells where each of them is by then. A wheel does not come down, it goes on turning.
+   */
+  readonly falls?: (position: number, since: number) => (nth: number) => Placed;
   /** Where it brushes against something on every turn. What swings is heard at both ends instead. */
   readonly brushes?: (nth: number) => number;
 }
 
 type Cue = readonly [sound: Sfx, volume: number, rate: number];
-/** What it sounds like as it comes round, over and over, so kept low; then as it is put down. */
-const SOUNDS: Readonly<Record<CatchScene, { readonly round: Cue; readonly taken: Cue }>> = {
-  tools: { round: ['rail_creak', 0.1, 1.25], taken: ['tin', 0.5, 0.8] },
-  chairs: { round: ['wagon_spring', 0.12, 1.1], taken: ['loot_wood', 0.5, 0.9] },
+/** What it sounds like as it comes round, over and over, so kept low; as it is put down; then as it all comes down, and when. */
+const SOUNDS: Readonly<Record<CatchScene, { readonly round: Cue; readonly taken: Cue; readonly down?: { readonly at: number; readonly cue: Cue } }>> = {
+  tools: { round: ['rail_creak', 0.1, 1.25], taken: ['tin', 0.5, 0.8], down: { at: 0.46, cue: ['board_falls', 0.75, 1] } },
+  chairs: { round: ['wagon_spring', 0.12, 1.1], taken: ['loot_wood', 0.5, 0.9], down: { at: PILE_SECONDS.first - .06, cue: ['chairs_fall', 0.8, 1] } },
   letters: { round: ['probe_feel', 0.5, 1.3], taken: ['probe_feel', 1, 0.8] },
   nuts: { round: ['knob', 0.3, 1.5], taken: ['tin', 0.4, 1.5] },
 };
 
 /** Where the top of the workbench starts, under the tools. */
 const BENCH = 137;
-/** Where the chairs are stacked (`catch-topples` in catch-board.css turns them about their feet). */
+/** Where the chairs are stacked. */
 const STACK = 206;
+
+/** What hangs on that wall goes down behind the bench, never in front of it. */
+const behindBench = (children: readonly SVGElement[]): SVGElement => within(0, -60, 480, BENCH + 60, children);
 
 /** From a point of something that is turned to where that point is in the picture. */
 function on({ x, y, turn }: Placed, across: number, down: number): Point {
@@ -83,7 +87,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
         painted('tool-wall', 0, 0, 480, 168),
         // The workbench under it, where they are put down.
         within(0, BENCH, 480, 168 - BENCH, [painted('ground-bench', 0, BENCH - 60, 480, 168)]), svg('path', { class: 'catch-edge', d: `M0 ${BENCH}H480` }),
-        svg('g', { class: 'catch-rig' }, [board]),
+        behindBench([board]),
       ],
       things: [
         svg('g', {}, [painted('held-wrench', -10, -96, 20, 103), svg('circle', { class: 'catch-nail', cx: 1, cy: -84, r: 2.6 })]),
@@ -97,6 +101,11 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
       },
       kept: [{ x: 352, y: 153, turn: 90 }, { x: 118, y: 136, turn: -90 }],
       draw: position => setSvg(board, { transform: turned(hanging(position)) }),
+      falls: (position, since) => {
+        const from = nailGives(hanging(position), since);
+        setSvg(board, { transform: turned(from) });
+        return nth => ({ ...on(from, ends[nth]!.x, ends[nth]!.y), turn: from.turn });
+      },
     };
   },
   chairs: (_, desk) => {
@@ -114,7 +123,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
     return {
       behind: [
         ...setting(desk.room, desk.floor),
-        ...[STACK, 372, 438].map((x, i) => svg('g', { transform: `translate(${x} 160)` }, [shade(i ? 34 : 46, 6)])), svg('g', { class: 'catch-rig' }, under),
+        ...[STACK, 372, 438].map((x, i) => svg('g', { transform: `translate(${x} 160)` }, [shade(i ? 34 : 46, 6)])), ...under,
       ],
       things: [chair(back), chair(back)],
       over: [],
@@ -123,6 +132,11 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
       at: (position, nth) => byTheBack(standing(last - nth, position)),
       kept: [byTheBack({ x: 372, y: 160, turn: 0 }), byTheBack({ x: 438, y: 163, turn: 0 })],
       draw: position => under.forEach((each, i) => setSvg(each, { transform: turned(standing(i, position)) })),
+      falls: (position, since) => {
+        const fallen = (i: number): Placed => stackGoes(standing(i, position), i, position < 0.5 ? -1 : 1, STACK, since);
+        under.forEach((each, i) => setSvg(each, { transform: turned(fallen(i)) }));
+        return nth => byTheBack(fallen(last - nth));
+      },
     };
   },
   letters: catching => {
@@ -219,9 +233,10 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     ]),
   ]);
   // The first to be taken is the last drawn: it is the one on top.
-  const things = svg('g', { class: 'catch-things' }, [...stage.things].reverse());
+  const hung = svg('g', { class: 'catch-things' }, [...stage.things].reverse());
+  const things = scene === 'tools' ? behindBench([hung]) : hung;
   // Each is drawn where it will be put down as well, in chalk until it is there.
-  const wanted = stage.things.map((thing, i) => svg('g', { class: 'scene-wanted', transform: turned(stage.kept[i]!) }, [thing.cloneNode(true) as SVGElement]));
+  const wanted = stage.things.map((thing, i) => inChalk(thing.cloneNode(true) as SVGElement, turned(stage.kept[i]!)));
   const kept = svg('g', { class: 'catch-kept' });
   const arc = svg('g', { class: 'catch-arc' }, [svg('path'), svg('path')]);
   const entry = { start: svg('path', { class: 'catch-entry' }), end: svg('path', { class: 'catch-entry' }) };
@@ -323,6 +338,22 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   };
 
   const cue = ([sound, volume, rate]: Cue): void => audio.play(sound, volume, rate);
+  /** Lost at `position`: what was hanging or stacked comes down, and a wheel goes on turning. */
+  const comesDown = (position: number): ((dt: number) => void) => {
+    let since = 0;
+    const { round, down } = SOUNDS[scene];
+    return dt => {
+      const was = since;
+      since += dt;
+      const past = (at: number): number => position + at * NEEDLE_PACE;
+      const place = stage.falls?.(position, since) ?? (nth => stage.at(past(since), nth));
+      if (!stage.falls) stage.draw(past(since));
+      for (let nth = catching.caught; nth < CATCHES; nth++) setSvg(stage.things[nth]!, { transform: turned(place(nth)) });
+      if (hopping) putDown(hopping.nth, hopping.from, (hopping.since += dt) / SECONDS.hop);
+      const passes = (at: number): number => Math.floor(past(at) - clack());
+      if (down ? was < down.at && since >= down.at : passes(since) > passes(was)) cue(down?.cue ?? round);
+    };
+  };
   const take = (): void => {
     if (aiming !== null || sincePress < SECONDS.shut || !desk.gesture()) return;
     const nth = catching.caught;
@@ -359,7 +390,7 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
       audio.play('hand', 0.7, 0.8);
       if (catching.over) {
         draw();
-        return desk.miss(`${verdict}. ${s.over[scene]}`, bench);
+        return desk.miss(`${verdict}. ${s.over[scene]}`, bench, { after: comesDown(catching.position), before: draw });
       }
       if (catching.toll) lost += desk.fumble(catching.toll);
       count(verdict);

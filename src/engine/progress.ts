@@ -38,6 +38,13 @@ export function rememberEnding(id: EndingId): boolean {
   return first;
 }
 
+/** Notes the endings a run came to, for its end screen: whether one of them was new, and how many were known before. */
+export function rememberEndings(ids: readonly EndingId[]): { readonly firstTime: boolean; readonly previousCount: number } {
+  const previousCount = endingsTally().seen;
+  for (const id of ids) rememberEnding(id);
+  return { firstTime: endingsTally().seen > previousCount, previousCount };
+}
+
 /** The demo advertises the orchard and house loss. Print other local discoveries only once earned. */
 export const issues = (known: readonly EndingId[]) => import.meta.env?.MODE === 'demo'
   ? REACHABLE_ENDINGS.filter(id => id.startsWith('orchard.') || id === 'finale.desk' || known.includes(id))

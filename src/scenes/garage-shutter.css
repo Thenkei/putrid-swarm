@@ -1,14 +1,14 @@
 #stage:has(.shutter) { overflow:visible; }
 #ui > .shutter {
-  position:absolute; top:50%; left:50%; width:100vw; height:100dvh;
-  transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale)));
-  display:grid; grid-template-columns:minmax(0,1fr) clamp(222px,34vw,540px);
+  position:absolute; top:50%; left:50%; width:calc(100 * var(--vw)); height:calc(100 * var(--vh));
+  transform:translate(-50%,-50%) scale(var(--overlay));
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(222px,34 * var(--vw),540px);
   pointer-events:auto; background:#1e1510; color:#f6e5c7;
 }
 /* Two equal plates, one above the other. The gap below the shutter stays on
    screen at the same height on both. Only the picture is magnified. */
 .shutter-window, .shutter-receipt {
-  container-type:size; position:relative; width:100%; height:100%;
+  grid-area:1 / 1; container-type:size; position:relative; width:100%; height:100%;
   min-width:0; min-height:0; overflow:hidden; padding:0; border:0;
   background:#25180f; cursor:zoom-in;
 }
@@ -25,7 +25,7 @@
 .shutter[data-side=out] .shutter-window[aria-pressed=true] img { translate:-43% calc(var(--row) - 38%); }
 .shutter-inspect {
   position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left));
-  padding:7px 12px 7px 40px; font:600 clamp(16px,1.4vw,20px)/1.1 var(--hud-font);
+  padding:7px 12px 7px 40px; font:600 clamp(16px,1.4 * var(--vw),20px)/1.1 var(--hud-font);
   color:#ffeabc; border:1px solid #be925a; border-radius:4px;
   background: #1d130be8 url('../cursors/inspect.svg') 6px center / 26px no-repeat;
   box-shadow:1px 3px 4px #29120252;
@@ -35,18 +35,18 @@
 .shutter-window:disabled { opacity:1; cursor:default; }
 .shutter-desk {
   display:flex; flex-direction:column; justify-content:safe center;
-  gap:clamp(10px,2vh,18px); padding:clamp(14px,2.4vw,44px);
-  padding-right:max(clamp(14px,2.4vw,44px), env(safe-area-inset-right));
+  gap:clamp(10px,2 * var(--vh),18px); padding:clamp(14px,2.4 * var(--vw),44px);
+  padding-right:max(clamp(14px,2.4 * var(--vw),44px), env(safe-area-inset-right));
   min-width:0; min-height:0; overflow:auto;
   border-left:3px ridge #b58b58;
   background:linear-gradient(110deg,#3b2b1f,#19110c 70%);
-  font:clamp(16px,1.6vw,23px)/1.24 var(--slab-font);
+  font:clamp(16px,1.6 * var(--vw),23px)/1.24 var(--slab-font);
 }
-.shutter-desk small { color:#ebc58b; font:600 clamp(16px,1.6vw,22px)/1.08 var(--hud-font); }
+.shutter-desk small { color:#ebc58b; font:600 clamp(16px,1.6 * var(--vw),22px)/1.08 var(--hud-font); }
 .shutter-desk h2, .shutter-desk p, .shutter-desk blockquote { margin:0; }
-.shutter-desk h2 { font-size:clamp(20px,2.2vw,34px); line-height:1.04; color:#ffcd83; }
-.shutter-desk p { font:italic clamp(16px,1.55vw,21px)/1.26 Georgia,serif; color:#efd9be; }
-.shutter-desk .btn { flex:none; width:100%; min-height:48px; padding:7px; font-size:clamp(16px,1.5vw,20px); }
+.shutter-desk h2 { font-size:clamp(20px,2.2 * var(--vw),34px); line-height:1.04; color:#ffcd83; }
+.shutter-desk p { font:italic clamp(16px,1.55 * var(--vw),21px)/1.26 Georgia,serif; color:#efd9be; }
+.shutter-desk .btn { flex:none; width:100%; min-height:48px; padding:7px; font-size:clamp(16px,1.5 * var(--vw),20px); }
 .shutter-desk .shutter-horn { border-color:#bb8256; background:#542d20; }
 .shutter-beats { color:#ffcf77; }
 .shutter-receipt { display:grid; place-items:center; cursor:auto; }
@@ -68,9 +68,9 @@
 @media (max-aspect-ratio:5/4) {
   #ui > .shutter {
     grid-template-columns:1fr;
-    grid-template-rows:min(109vw,55dvh) minmax(0,1fr);
+    grid-template-rows:min(109 * var(--vw),55 * var(--vh)) minmax(0,1fr);
   }
-  .shutter-desk { gap:9px; max-height:56dvh; border:0; border-top:3px ridge #b58b58; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+  .shutter-desk { gap:9px; max-height:calc(56 * var(--vh)); border:0; border-top:3px ridge #b58b58; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
 }
 @media (max-height:400px), (max-width:380px) {
   .shutter-desk { padding:8px; gap:5px; font:16px/1.1 var(--hud-font); }
@@ -80,6 +80,10 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .shutter-window img { transition:width .34s ease,top .34s ease,left .34s ease,translate .34s ease; }
+  .shutter-receipt { animation:shutter-behind .18s ease-out; }
   .shutter-slip { animation:shutter-slip-in .34s ease-out; }
+  .shutter-desk > * { animation:shutter-said .26s ease-out; }
+  @keyframes shutter-behind { from { opacity:0; } }
   @keyframes shutter-slip-in { from { translate:0 40%; rotate:10deg; opacity:0; } }
+  @keyframes shutter-said { from { opacity:0; translate:0 8px; } }
 }

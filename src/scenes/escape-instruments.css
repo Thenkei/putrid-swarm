@@ -1,32 +1,6 @@
-/* Match the till and handle to the painted station as its framing changes. */
-.escape[data-stop=station] {
-  --till: 15%;
-  --pump: 45%;
-  --tag-scale: max(1, calc(1 / var(--stage-scale)));
-}
-.escape[data-stop=station] .escape-clue[data-move=receipt],
-.escape .fuel-handle {
-  position:absolute; top:51%; height:43%; width:12%; min-width:calc(44px / var(--stage-scale)); min-height:0;
-  transform:translateX(-50%); left:var(--till);
-}
-.escape .fuel-handle { left:var(--pump); }
-.escape .fuel-handle, .escape .escape-cb button, .escape .escape-pump button {
+.escape .escape-cb button, .escape .escape-pump button {
   -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
-.escape .fuel-handle span, .escape[data-stop=station] .escape-clue .escape-label {
-  position:absolute; bottom:0; left:50%; width:max-content;
-  transform:translateX(-50%) scale(var(--tag-scale)); transform-origin:bottom center;
-}
-.escape .fuel-handle span {
-  display:grid; place-items:center;
-  min-height:46px; min-width:78px; padding:6px; background:#271d12f5;
-  border:2px solid #ffc867; color:#ffecc2; font:bold 20px var(--hud-font);
-  box-shadow:0 5px 20px #190e08b0;
-}
-.escape button.fuel-handle:enabled:is(:hover, :focus-visible) { background:none; }
-.escape .fuel-handle:enabled:is(:hover, :focus-visible, :active) span { background:#67421c; color:white; }
-.escape .fuel-handle[data-state=ready] span { background:#273522; border-color:#cddd89; }
-.escape .fuel-handle[data-state=high] span { background:#581e0d; border-color:#ff9761; }
 
 .escape-pump, .escape-cb {
   display:grid; gap:6px; align-items:center;
@@ -116,28 +90,35 @@
   @keyframes ticket-front { from { transform:rotate(2deg) rotateX(73deg); } }
 }
 @media (min-aspect-ratio:1001/1000) and (min-width:1161px) and (min-height:646px) {
-  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page { padding:8px 20px; width:490px; }
-  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page p { margin:8px 0; font-size:18px; }
-  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page h1 { font-size:28px; margin:6px 0; }
-  .escape[data-stop=bridge] .escape-cb { grid-template-columns:50px 1fr 50px 110px; }
+  :is(.escape, .escape-left):is([data-stop=station],[data-stop=bridge]) .escape-page { padding:8px 20px; width:490px; }
+  :is(.escape, .escape-left):is([data-stop=station],[data-stop=bridge]) .escape-page p { margin:8px 0; font-size:18px; }
+  :is(.escape, .escape-left):is([data-stop=station],[data-stop=bridge]) .escape-page h1 { font-size:28px; margin:6px 0; }
+  :is(.escape, .escape-left)[data-stop=bridge] .escape-cb { grid-template-columns:50px 1fr 50px 110px; }
   .escape-cb b { grid-column:4; grid-row:1; }
   .escape-cb input { grid-column:2; grid-row:1; }
-  .escape[data-stop=bridge] .escape-page button.fuel-receipt { margin:7px 0; min-height:56px; padding-block:4px; }
-  .escape[data-stop=bridge] .escape-back { margin-top:4px; }
+  :is(.escape, .escape-left):is([data-stop=station],[data-stop=bridge]) .escape-page button.fuel-receipt { margin:7px 0; min-height:56px; padding-block:4px; }
+  :is(.escape, .escape-left):is([data-stop=station],[data-stop=bridge]) .escape-back { margin-top:4px; }
+  /* The pump, with the ticket out, and the bus shelter, with four ways on, still end in view. */
+  :is(.escape, .escape-left)[data-stop=station] .escape-actions { margin-top:7px; gap:5px; }
+  :is(.escape, .escape-left)[data-stop=station] .escape-pump { padding:5px 8px; gap:4px; }
+  :is(.escape, .escape-left)[data-stop=forest] .escape-page { padding-block:10px; }
+  :is(.escape, .escape-left)[data-stop=forest] .escape-page p { margin:8px 0; font-size:18px; }
+  :is(.escape, .escape-left)[data-stop=forest] .escape-page h1 { margin:8px 0; }
 }
 @media (max-width:1160px), (max-height:645px), (max-aspect-ratio:1/1) {
-  .escape[data-stop=station] {
-    background-position:125% top; --pump:34%; --till:13%;
-    --tag-scale:calc(1 / var(--stage-scale));
-  }
-  .escape .fuel-handle span { min-height:44px; min-width:68px; font-size:16px; }
-  .escape[data-stop=station] .escape-clue .escape-label { padding:5px; gap:4px; }
-  .escape[data-stop=station] .escape-clue .escape-label::before { font-size:20px; }
+  .escape[data-stop=station] { background-position:125% top; --slide:-10.1%; }
   .escape-cb input { height:44px; }
   .escape-pump output, .escape-cb div { font-size:16px; }
   .escape-pump output b { font-size:19px; }
   .escape .escape-page button.fuel-receipt { font-size:14px; padding:5px 8px; }
 }
 @media (max-aspect-ratio:1/1) {
-  .escape[data-stop=station] { background-position:100% top; --pump:60%; --till:25%; }
+  .escape[data-stop=station] { background-position:100% top; --slide:15.15%; }
+}
+/* The station has the most on its sheet: in a short window it draws in rather than have its last lines scrolled to. */
+@media (min-aspect-ratio:1001/1000) and (max-height:600px) {
+  .escape[data-stop=station] .escape-page :is(h1, p) { margin-block:5px; }
+  .escape[data-stop=station] .escape-actions { margin-top:7px; gap:5px; }
+  .escape[data-stop=station] .escape-pump { padding:5px 8px; gap:4px; }
+  .escape[data-stop=station] .fuel-dial { width:min(100%,106px); }
 }

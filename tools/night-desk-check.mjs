@@ -61,6 +61,22 @@ try {
       await control.waitFor({state:'visible',timeout:6500});
       await control.click({timeout:3000});
     };
+    // What the nights add to the painted desk keeps off what hangs there: seven strokes of chalk between the map and
+    // the key, and the board of a house that was hit, nailed short of the lamp.
+    assert.deepEqual(await page.evaluate(async ()=>{
+      const {drawWatchRoom,warmWatchRoom}=await import('/src/render/refuge.ts');
+      await warmWatchRoom();
+      const painted=(wear,x,y,w,h)=>{
+        const c=new OffscreenCanvas(760,506).getContext('2d');
+        drawWatchRoom(c,{x:0,y:0,w:760,h:506},{mud:0,flags:{},...wear},0,true);
+        const {data}=c.getImageData(x,y,w,h);
+        // The brownout of the last nights darkens everything: chalk and wood are what is light.
+        return data.some((value,i)=>i%4===0&&value>90&&data[i+3]>200);
+      };
+      const eighth={day:8,damage:0}, hit={day:5,damage:12};
+      return {chalk:painted(eighth,446,60,34,20), key:painted(eighth,480,50,40,50), map:painted(eighth,425,55,19,30),
+        board:painted(hit,205,115,40,35), lamp:painted(hit,257,146,16,55), whole:painted({day:5,damage:0},100,55,165,140)};
+    }),{chalk:true,key:false,map:false,board:true,lamp:false,whole:false},'the count and the board keep off the key, the map and the lamp');
     // Play the same day-to-night transition as a player. Only take over
     // the clock once the real desk is interactive.
     await page.evaluate(async ()=>{
@@ -116,6 +132,12 @@ try {
       await page.keyboard.up('F1');
       await page.waitForTimeout(270);
       await shot(lesson.kind+'-'+i);
+      if(i===0){
+        await page.keyboard.press('Digit4');
+        assert.ok(await page.locator('.coach.on.hold').evaluate(node=>node.getAnimations().some(move=>!(move instanceof CSSAnimation))),
+          'a key the lesson does not take gets an answer');
+        assert.equal(await page.evaluate(()=>window.__app.scene.cam),cam);
+      }
       if(i<2){
         assert.equal(lesson.sector,i===1?'portail':'grange');
         assert.equal(await page.locator('.night-alert').isEnabled(),true);
@@ -141,6 +163,7 @@ try {
       window.deskFixture=async mode=>{
         let state=newCampaign(1);
         if(mode==='removed') state.yard.devices=state.yard.devices.filter(d=>d.type!=='log');
+        if(mode==='last') state={...state,day:7,flags:{...state.flags,chiefWhistleBlown:1,'epic.moped':1,'epic.lane':0}};
         if(mode==='full'){
           const {withHandCoached}=await import('/src/core/orchard.ts');
           const {takeCrossbow}=await import('/src/core/crossbow.ts');
@@ -202,8 +225,78 @@ try {
     assert.equal((await page.evaluate(()=>window.stepDesk()))[0].kind,'switch');
     await press('.night-alert');
     assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
+    // At the foot of the last night's picture, who is in the house, the moped, the whistle and Hugo's longest line each have their lane.
+    await page.evaluate(()=>window.deskFixture('last'));
+    const lanes=await page.evaluate(async ()=>{
+      const {S}=await import('/src/engine/i18n.ts'), {showSubtitle}=await import('/src/engine/voice.ts');
+      const scene=window.__app.scene;
+      Object.defineProperties(scene.sim,{intrudersInside:{get:()=>1},sortieIn:{get:()=>12}});
+      scene.syncHud();
+      showSubtitle(S().voice.vo_epic_neighbor_relay,30);
+      await new Promise(done=>setTimeout(done,500));
+      const words=document.createRange();
+      words.selectNodeContents(document.querySelector('#subtitle.on'));
+      const boxes=[...document.querySelectorAll('.desk-intruders,.epic-launch')].filter(n=>n.checkVisibility({visibilityProperty:true}));
+      const lanes=[...boxes,words].map(n=>n.getBoundingClientRect()).sort((a,b)=>a.top-b.top);
+      showSubtitle('',0);
+      return [lanes.length,lanes.every((lane,i)=>!i||lanes[i-1].bottom<=lane.top+1)];
+    });
+    assert.deepEqual(lanes,[4,true],'four lanes, one above the other');
+    // A banner takes the place of the one before: never two to read at once. The way in it names has its article.
+    await page.evaluate(()=>window.deskFixture('seen'));
+    const banners=await page.evaluate(async ()=>{
+      const {S,fmt}=await import('/src/engine/i18n.ts');
+      const scene=window.__app.scene;
+      const read=()=>[...document.querySelectorAll('.banner div')].filter(n=>Number(getComputedStyle(n).opacity)>.05).map(n=>n.textContent);
+      scene.banner(fmt(S().night.deskBack,{n:12}),'good');
+      await new Promise(done=>setTimeout(done,500));
+      scene.time+=2;
+      scene.banner(fmt(S().night.inside,{sector:S().theSector.arriere}),'bad',true);
+      let most=0;
+      for(const start=performance.now();performance.now()-start<600;){
+        await new Promise(requestAnimationFrame);
+        most=Math.max(most,read().length);
+      }
+      return [most,read()];
+    });
+    assert.deepEqual(banners,[1,[lang==='fr'?'Ils sont entrés par l’arrière':'They got in through the back']]);
+    // A double click on a small monitor counts once: the pictures change places under the hand, and its second click
+    // would open the one that has just come there.
+    await page.evaluate(()=>window.deskFixture('seen'));
+    const {x,y,width:w,height:h}=await page.locator('.mini[aria-keyshortcuts="2"]').boundingBox();
+    const cams=[];
+    for(const clickCount of [1,2]) {
+      await page.mouse.move(x+w/2,y+h/2);
+      await page.mouse.down({clickCount});
+      await page.mouse.up({clickCount});
+      cams.push(await page.evaluate(()=>{ window.stepDesk(60); return window.__app.scene.cam; }));
+    }
+    assert.deepEqual(cams,['grange','grange'],'a double click opens one camera');
+    // The desk takes no more presses once the night is decided. Its last word comes up all the same, over the picture.
+    for(const survived of [true,false]) {
+      await page.evaluate(()=>window.deskFixture('seen'));
+      const last=await page.evaluate(async survived=>{
+        const scene=window.__app.scene, update=Object.getPrototypeOf(scene).update.bind(scene);
+        // A blow lands on the door on the screen as the night is decided.
+        scene.sim.barricades[scene.cam].hp-=20;
+        scene.defenseMotion.update(scene.sim);
+        scene.consume([{type:'outcome',survived}]);
+        const door=()=>document.querySelector('.door-contact').dataset.contact;
+        update(1/30);
+        const struck=door();
+        for(let i=0;i<45;i++) update(1/30);
+        if(struck!=='hit'||door()!=='closed') return ['the door goes on saying it is struck',struck,door()];
+        await new Promise(done=>setTimeout(done,900));
+        const word=[...document.querySelectorAll('.banner div')].at(-1), at=word.getBoundingClientRect();
+        const frame=document.querySelector('.cam-frame').getBoundingClientRect();
+        return [word.textContent,Number(getComputedStyle(word).opacity)>.9,at.top>=frame.top&&at.bottom<=frame.bottom];
+      },survived);
+      const says=survived?{fr:'Aube',en:'Dawn'}:{fr:'La maison est tombée',en:'The house has fallen'};
+      assert.deepEqual(last,[says[lang],true,true],'the last word of the night is read');
+      await shot(survived?'dawn':'fallen');
+    }
     assert.deepEqual(errors,[]);
-    console.log(width,lang,'day → desk, both lesson orders, dismantled log, six keys and one-handed queue');
+    console.log(width,lang,'day → desk, both lesson orders, dismantled log, six keys, one-handed queue, the lanes of the last night, one banner at a time, a double click and the last word');
     await page.close();
   }
 } finally { await browser.close(); }

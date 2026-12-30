@@ -84,7 +84,7 @@ try {
       };
       return {kinds:examples,count:all.length};
     });
-    for (const [width,height] of [[844,390],[390,844],[320,568],[450,320],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720]]) {
+    for (const [width,height] of [[844,390],[390,844],[320,568],[450,320],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720],[1920,1080]]) {
       await resize(width,height);
       const failures=await page.evaluate(count=>{
         const bad=[];
@@ -120,6 +120,13 @@ try {
             const r = rect(node);
             if (r.width && r.height && words.right > r.left && words.left < r.right && words.bottom > r.top && words.top < r.bottom)
               bad.push([label,'subtitle over',node.className]);
+          }
+          // On a PC it is read at a glance under the open sheet, not in a column beside it.
+          if (innerWidth >= 1025) {
+            const text = document.createRange();
+            text.selectNodeContents(subtitle);
+            const lines = new Set([...text.getClientRects()].map(line => Math.round(line.top))).size, box = text.getBoundingClientRect();
+            if (lines > 2 || box.top < rect(root.querySelector('.salvage-case')).bottom || box.bottom > innerHeight) bad.push([label,'subtitle not under the sheet',lines]);
           }
           const warning=root.querySelector('.salvage-danger');
           if (warning) {
@@ -169,7 +176,7 @@ try {
         }
       }
     }
-    console.log(lang,examples.count,'spots, 10 layouts');
+    console.log(lang,examples.count,'spots, 11 layouts');
   }
   await resize(844,390);
   await shop();

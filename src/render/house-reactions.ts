@@ -1,4 +1,4 @@
-import { sprite } from '../engine/assets';
+import { sprite, warmArt } from '../engine/assets';
 import WALK from './hero-walk.json';
 import { smoothstep } from './noise';
 import { windAt } from './wind';
@@ -6,13 +6,25 @@ import type { Rot } from './projection';
 
 const silhouettes = new Map<string, HTMLCanvasElement>();
 
+const shadowKey = (oneArm: boolean) => oneArm ? 'walk_one_arm' : 'walk';
+
+/**
+ * Cuts his shadow out before the night begins. The atlas takes a tenth of a second to decode, and the first time he is
+ * seen behind the curtain is the instant a door gives way.
+ */
+export async function prepareCurtainShadow(oneArm: boolean): Promise<void> {
+  if (silhouettes.has(shadowKey(oneArm))) return;
+  await warmArt(['hero_walk']);
+  walkShadow(oneArm);
+}
+
 /**
  * The painted walk to the right (hero_walk, two rows of eight cels per painting, the two-armed one first, the
  * one-armed one next), cut out of the atlas and filled with the shadow colour: only those two rows, not the
  * whole atlas, which is many times larger.
  */
 function walkShadow(oneArm: boolean) {
-  const key = oneArm ? 'walk_one_arm' : 'walk';
+  const key = shadowKey(oneArm);
   let mask = silhouettes.get(key);
   if (mask) return mask;
   const art = sprite('hero_walk');

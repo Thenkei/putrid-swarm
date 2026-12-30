@@ -149,7 +149,7 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     mower: L('J’ai compté treize bandes droites. La quatorzième était piétinée. D’habitude, il me l’aurait fait remarquer.', 'I counted thirteen straight stripes. The fourteenth was trampled. Usually he’d have pointed it out.'),
     mechanic: L('Gérard faisait ses comptes debout. Quand il a levé la main de l’établi, j’ai cru qu’il allait tomber.', 'Gérard did his sums standing up. When he took his hand off the bench I thought he’d fall.'),
     mail: L('« Chien. » Un seul mot sur sa feuille de tournée. Elle a remis le coude dessus.', '“Dog.” One word on her route sheet. She put her elbow back over it.'),
-    chief: L('Sur le sous-main du Chef, 19 h souligné deux fois. Il a posé sa montre dessus.', 'On the Chief’s blotter, 7 p.m. underlined twice. He set his watch down on it.'),
+    chief: L('Sur le sous-main du Chef, 19 h souligné deux fois. Il a posé sa montre dessus.', 'On the Chief’s blotter, 7 pm underlined twice. He set his watch down on it.'),
     mayor: L('Sur sa procuration, à la place du mandataire, il y a mon nom. Elle avait déjà signé.', 'The proxy has my name on it. She’d already signed.'),
   };
   for (const boss of Object.keys(visits) as (keyof typeof visits)[]) {

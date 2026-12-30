@@ -99,12 +99,6 @@ export function emptyShelves(c: Brush, id: LocationId, key: string, top: number)
     case 'grocery/fridge':
       recess(c, 594, 139, 62, 47, -.27, true);
       break;
-    case 'post/cage':
-      recess(c, 954, 154, 77, 120, .18, true);
-      recess(c, 954, 282, 77, 105, .18, true);
-      c.fillStyle = '#d5a257'; c.fillRect(1031, 276, 19, 13);
-      c.fillStyle = '#312014'; c.fillRect(1034, 279, 13, 7);
-      break;
     case 'police/radios':
       recess(c, 102, 380, 113, 48, -.35, true);
       break;
@@ -113,6 +107,10 @@ export function emptyShelves(c: Brush, id: LocationId, key: string, top: number)
       break;
     case 'townhall/sideboard':
       recess(c, 787, 317, 77, 69, .18);
+      break;
+    // The lectern's front panel, left open on the place of the box.
+    case 'townhall/siren':
+      recess(c, 444, 440, 34, 90, .14);
       break;
     case 'townhall/leaflets':
       box(c, 'M972 532 L1019 497 L1074 511 L1025 546Z');

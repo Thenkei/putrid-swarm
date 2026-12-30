@@ -4,12 +4,12 @@
   "provider": "elevenlabs",
   "endpoint": "/v1/sound-generation",
   "request": {
-    "text": "A man takes one long slow drag on a hand-rolled cigarette, paper crackling, then exhales slowly. Very close microphone.",
+    "text": "Cigarette drag, loud and very close: tobacco crackling while he inhales, then a heavy sigh of smoke.",
     "model_id": "eleven_text_to_sound_v3",
-    "duration_seconds": 3.2,
+    "duration_seconds": 3.6,
     "prompt_influence": 0.45
   },
-  "generatedAt": "2026-11-17T09:42:01.349Z",
-  "bytes": 52287,
-  "sha256": "0b8c16a2da53f1a4d1063b1ea3831e232cf73ea445fa3159312f130bd2da5551"
+  "generatedAt": "2026-12-29T14:16:32.000Z",
+  "bytes": 58139,
+  "sha256": "15733ec70f1d6085902a7475fa8faded61808e0ae278bfea09d297d26989495d"
 }

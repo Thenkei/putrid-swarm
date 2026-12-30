@@ -2,10 +2,16 @@ import { drawSearch, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion }
 import { isGarageVice } from '../core/garage-vice';
 import type { LocationId, LocationProgress } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
+import { warmPictures } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
+import { pointedAt } from '../engine/pointing';
+import { closeSoftly } from '../engine/shade';
 import { drawForeground, pinnedPaper } from './place-foreground';
+import { warmSearched } from './searched';
+import ribbonUrl from '../assets/stash-ribbon.webp';
+import tornRibbonUrl from '../assets/stash-ribbon-torn.webp';
 import './place-depth.css';
 
 // Pin coordinates are shared by the paper and its hit target, in stage pixels.
@@ -94,7 +100,7 @@ function message(id: LocationId): [string, string, string] {
 
 function read(id: LocationId) {
   const [head, body, signature] = message(id);
-  const close = el('button', { class: 'btn', text: L('Reposer', 'Put back'), onClick: () => dialog.close() });
+  const close = el('button', { class: 'btn', text: L('Reposer', 'Put back'), onClick: () => closeSoftly(dialog) });
   const dialog = el('dialog', { class: 'place-letter' }, [
     el('h2', { text: head }),
     el('p', { text: body }),
@@ -103,7 +109,7 @@ function read(id: LocationId) {
   ]);
   dialog.setAttribute('aria-label', head);
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close();
+    if (event.target === dialog) closeSoftly(dialog);
   });
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   document.body.append(dialog);
@@ -138,6 +144,10 @@ export class PlaceDepth {
       },
     });
     this.note.setAttribute('aria-label', L('Lire le petit mot', 'Read the note'));
+    // On a slow line the place shows before the pictures of what its searches left: it is painted again once they are in.
+    void warmSearched(id).then(() => { this.details = undefined; });
+    // A ribbon is on the thing as soon as it is hidden (stash.css).
+    void warmPictures([ribbonUrl, tornRibbonUrl]);
   }
 
   get reading() {
@@ -206,7 +216,7 @@ export class PlaceDepth {
   fixtures(ctx: CanvasRenderingContext2D) {
     const [x, y] = this.room.pin;
     ctx.save();
-    if (this.note.matches(':hover,:focus-visible')) {
+    if (pointedAt(this.note)) {
       ctx.shadowColor = '#ffd57b';
       ctx.shadowBlur = 9;
     }
@@ -214,7 +224,7 @@ export class PlaceDepth {
     ctx.restore();
     if (this.slip && this.slipPaper) {
       ctx.save();
-      if (this.slip.button.matches(':hover,:focus-visible')) {
+      if (pointedAt(this.slip.button)) {
         ctx.shadowColor = '#ffd57b';
         ctx.shadowBlur = 9;
       }

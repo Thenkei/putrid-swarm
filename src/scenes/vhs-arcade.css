@@ -17,19 +17,28 @@
 .epic-field:has(.vhs-room) { background:#151612 !important; }
 .epic-field canvas.vhs-room { display:block; object-fit:contain; }
 .epic-field canvas.vhs-track:not(.vhs-gate) { cursor:crosshair; }
+.lived.epic-night:has(.vhs-track) { --told-row:auto; }
+/* Whoever runs in the film stands at the very foot of its picture: none of it goes under the transport, which it is laid
+   on in a tall window. It melts less far than a painting, short of the two counts in its corners. */
+@media (orientation:landscape) and (min-height:521px) {
+  .lived.epic-night:has(.vhs-track) .room-mat { place-items:end center; }
+  .lived.epic-night:has(.vhs-track) .room-board {
+    --board-wide:min(100cqw,var(--board-fits)); --melt-foot:0px; --melt-sides:clamp(0px,2 * (100cqw - var(--board-wide)),24px);
+  }
+}
 .lived.epic-night:has(.vhs-track) .lived-story {
-  margin:0; padding:8px clamp(8px,2vw,24px) 12px; min-height:0;
+  margin:0; padding:8px clamp(8px,2 * var(--vw),24px) 12px; min-height:0;
   background:linear-gradient(#1b1715,#0e0c0a); border-top:1px solid #4d3e2e; pointer-events:auto;
 }
 .lived.epic-night:has(.vhs-track) .epic-actions { margin-top:5px; }
 .epic-night:has(.vhs-console) .lived-note {
-  color:#eece93; font:clamp(16px,2.4vh,20px)/1.25 var(--hud-font);
+  color:#eece93; font:clamp(16px,2.4 * var(--vh),20px)/1.25 var(--hud-font);
   text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; animation:none;
 }
 .epic-night:has(.vhs-console) .lived-note b { color:#fff1ce; font-weight:500; }
 
 .vhs-console {
-  --type:clamp(16px,2.45vh,20px);
+  --type:clamp(16px,2.45 * var(--vh),20px);
   display:grid; width:100%; min-width:0; gap:7px; grid-template-columns:minmax(0,1fr);
 }
 .vhs-counter, .vhs-switches, .vhs-transport, .vhs-lanes { display:flex; gap:6px; }
@@ -61,7 +70,7 @@
 .vhs-lane.blocked span { color:#ffb49a; }
 .vhs-lane.blocked[aria-pressed=true] { border-color:#ffd48b; color:#fff1ce; }
 .epic-actions .vhs-switches .btn, .epic-actions .vhs-transport .btn, .vhs-end {
-  flex:1 1 0; min-width:0; min-height:44px; font-size:clamp(15px,2.2vh,18px); line-height:1.04; padding:4px;
+  flex:1 1 0; min-width:0; min-height:44px; font-size:clamp(15px,2.2 * var(--vh),18px); line-height:1.04; padding:4px;
   letter-spacing:.025em;
 }
 .vhs-switches .vhs-auto { gap:4px; }
@@ -70,7 +79,8 @@
 .vhs-switches .vhs-eject { color:#f2b496; }
 .vhs-end { display:grid; place-items:center; color:#d5b788; background:#0e0b09; text-transform:uppercase; }
 
-.epic-night:has(.vhs-gate) .lived-note { font-size:clamp(16px,2.55vh,20px); line-height:1.29; }
+/* Two lines are kept for what the tape does: the picture over them would change size with each sentence. */
+.epic-night:has(.vhs-gate) .lived-note { font-size:clamp(16px,2.55 * var(--vh),20px); line-height:1.29; min-height:2.58em; align-content:center; }
 .epic-actions:has(.vhs-transport) { align-items:center; justify-content:center; }
 .vhs-transport { flex:2 1 380px; }
 .vhs-label {
@@ -99,10 +109,10 @@
   .epic-night:has(.vhs-track) .epic-actions { max-width:540px; }
   .epic-night:has(.vhs-gate) .vhs-label { flex-basis:100%; }
   .vhs-counter { min-height:48px; }
-  .vhs-lane { min-height:clamp(68px,10dvh,100px); }
+  .vhs-lane { min-height:clamp(68px,10 * var(--vh),100px); }
   .epic-actions .vhs-switches .btn, .epic-actions .vhs-transport .btn { min-height:54px; }
-  .lived.epic-night:has(> .vhs-objects) .lived-picture { height:min(37dvh,100vw); }
-  .lived.epic-night:has(> .vhs-objects) .room-mat { width:max(100%,calc(min(37dvh,100vw) * var(--room-ratio))); }
+  .lived.epic-night:has(> .vhs-objects) .lived-picture { height:min(37 * var(--vh),100 * var(--vw)); }
+  .lived.epic-night:has(> .vhs-objects) .room-mat { width:max(100%,calc(min(37 * var(--vh),100 * var(--vw)) * var(--room-ratio))); }
 }
 @media (max-width:440px) {
   .vhs-objects .sleeve-open { flex-basis:100%; }
@@ -117,7 +127,7 @@
 }
 @media (orientation:landscape) and (max-height:520px) {
   .lived.epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) {
-    grid-template-columns:minmax(0,1fr) min(45vw,352px);
+    grid-template-columns:minmax(0,1fr) min(45 * var(--vw),352px);
     grid-template-rows:auto minmax(0,1fr) auto;
   }
   .lived.epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) .lived-top { grid-column:1/-1; }
@@ -158,16 +168,16 @@
 
 @media (orientation:portrait) and (min-height:640px) {
   .vhs-strip { display:grid; }
-  .vhs-console { gap:clamp(7px,1.8dvh,18px); }
-  .epic-night:has(.vhs-console) .lived-note { padding-block:6px; font-size:clamp(16px,4.6vw,21px); }
+  .vhs-console { gap:clamp(7px,1.8 * var(--vh),18px); }
+  .epic-night:has(.vhs-console) .lived-note { padding-block:6px; font-size:clamp(16px,4.6 * var(--vw),21px); }
   .epic-actions .vhs-strip { flex-basis:100%; }
   .epic-night:has(.vhs-gate) .lived-story { display:flex; flex-direction:column; }
   .epic-night:has(.vhs-gate) .lived-note {
-    flex:1 1 auto; min-height:0; max-height:clamp(140px,24dvh,230px);
+    flex:1 1 auto; min-height:0; max-height:clamp(140px,24 * var(--vh),230px);
     overflow-y:auto; width:100%; padding:8px;
   }
   .epic-night:has(.vhs-gate) .epic-actions { width:100%; gap:10px; }
-  .epic-night:has(.vhs-gate) .vhs-label { min-height:clamp(52px,10dvh,90px); }
+  .epic-night:has(.vhs-gate) .vhs-label { min-height:clamp(52px,10 * var(--vh),90px); }
   .vhs-label i { flex-basis:74px; height:55px; }
   .vhs-label.signed i { flex-basis:46px; }
 }

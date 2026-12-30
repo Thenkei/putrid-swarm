@@ -52,7 +52,8 @@ try {
   await tap('Lift the print');
   await page.getByText(/brass glints at the edge of a pocket/).waitFor();
   await tap('Back to the desk');
-  assert.equal(await page.locator('.epic-night').count(), 0);
+  // The page dissolves over the watch, which is already going on again.
+  await page.locator('.epic-night').waitFor({ state: 'detached' });
   // Decode the actual shipped samples from the same relative base as GitHub Pages.
   const decoded = await page.evaluate(async () => {
     const manifest = await (await fetch('./assets/audio/manifest.json')).json();

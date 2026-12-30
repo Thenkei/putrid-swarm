@@ -21,3 +21,13 @@ export function searchView(plate: string, key: string): { src: string; position:
   const src = portraits[`../assets/search-views/${spot}.webp`];
   if (src) return { src, position: `center ${focus[spot] ?? 50}%` };
 }
+
+let warm: HTMLImageElement | null = null;
+/** Paints the close-up in advance as the pointer comes to its spot: the search then opens on a finished picture. */
+export function warmView(plate: string, key: string): void {
+  const view = searchView(plate, key);
+  if (!view || warm?.getAttribute('src') === view.src) return;
+  warm = new Image();
+  warm.src = view.src;
+  void warm.decode().catch(() => undefined);
+}

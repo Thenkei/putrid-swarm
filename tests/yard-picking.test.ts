@@ -5,7 +5,8 @@ import { defensePaintMatrix, deviceArt } from '../src/render/defenses';
 import { hitsWhistle } from '../src/render/fallen-whistle';
 import { hitsInvoice, invoiceNail } from '../src/render/pinned-invoice';
 import { depthOf, project, type Rot, type View } from '../src/render/projection';
-import { pickDevice, pickDoor, pickProp, propSpriteKey, yardItemVisible, type DeviceVisual } from '../src/render/world';
+import { doorSill, pickDevice, pickDoor, pickProp, propSpriteKey, yardItemVisible, type DeviceVisual } from '../src/render/world';
+import { ENTRIES } from '../src/core/map';
 import { SECTOR_IDS } from '../src/core/types';
 import { mopedPath } from '../src/core/epics';
 import { VISIBLE_DOORS } from '../src/house-layout';
@@ -139,6 +140,43 @@ describe('yard pointer targets', () => {
       expect(pick(0, -18)).toBeNull();
       // Empty pixels inside the occupied tile still select it from the ground plan.
       expect(pick(25, 0)).toBe(spikes);
+    }
+  });
+
+  it('reaches a trap between its posts, once nothing seen through it can be pressed', () => {
+    for (const rot of [0, 1] as const) for (const facing of [0, 1] as const) for (const zoom of [.62, 1.5]) for (const night of [false, true]) {
+      const view = yard(rot, zoom), sign = rot === 0 ? 1 : -1;
+      const net: DeviceVisual = { id: 1, type: 'net', x: 16, y: 10, state: 'idle', facing, hpRatio: 1 };
+      const behind: DeviceVisual = { ...net, id: 2, type: 'spikes', x: net.x - sign, y: net.y - sign };
+      const p = project(view, net.x + .5, net.y + .5);
+      const pick = (dy: number, devices = [net], seenThrough?: () => boolean) =>
+        pickDevice(view, devices, p.x, p.y + dy * zoom, night, 1, undefined, seenThrough);
+      // Above its own tile and under its rope there is only the ground of the next one.
+      expect(yardItemVisible(view, p.x, p.y - 28 * zoom, depthOf(rot, behind.x + .5, behind.y + .5), 1, 0, [net])).toBe(true);
+      expect(pick(-28)).toBe(net);
+      expect(pick(-28, [net], () => true)).toBeNull();
+      expect(pick(-28, [net, behind])).toBe(behind);
+      // Its paint and its tile never ask what is behind. Over the rope there is no more trap, only its pip at night.
+      expect(pick(0, [net], () => true)).toBe(net);
+      if (!night) expect(pick(-74)).toBeNull();
+    }
+  });
+
+  it('does not reach a trap between its posts where the farmhouse stands before it', () => {
+    const net: DeviceVisual = { id: 1, type: 'net', x: 9, y: 7, state: 'idle', facing: 0, hpRatio: 1 };
+    const front = { ...yard(0, 1), cx: 9.5, cy: 7.5 }, p = project(front, 9.5, 7.5);
+    expect(pickDevice(front, [net], p.x, p.y - 28)).toBeNull();
+  });
+
+  it('tells the boards of a door from the ground before it', () => {
+    for (const rot of [0, 1] as const) for (const sector of VISIBLE_DOORS[rot]) {
+      const view = { ...yard(rot, 1), cx: 11, cy: 11 };
+      const sill = doorSill(view, sector), entry = ENTRIES[sector], step = project(view, entry.x + .5, entry.y + .5);
+      const door = (x: number, y: number, painted: boolean) => pickDoor(view, x, y, 1, 0, () => true, painted);
+      expect([door(sill.x, sill.y - 20, false), door(sill.x, sill.y - 20, true)]).toEqual([sector, sector]);
+      // Part of that ground can be behind the wagon or the oak.
+      const ground = [-24, -12, 0, 12, 24].flatMap(dx => [-4, 4, 12].map(dy => [step.x + dx, step.y + dy] as const));
+      expect(ground.filter(([x, y]) => door(x, y, false) === sector && door(x, y, true) === null).length).toBeGreaterThan(2);
     }
   });
 

@@ -9,6 +9,7 @@
 
 import { BOSS_NIGHT } from './data/locations';
 import { LAST_NIGHT } from './data/waves';
+import { DAWN_DUE_FLAG } from './dawn-due';
 import { endingId, type EndingId } from './endings';
 import { epicFlag } from './epics';
 import { SHED } from './shed';
@@ -120,6 +121,9 @@ export const keptOnLeaving = (stage: LeftStage): { readonly ending: true; readon
 /** Set on a run whose last scene was left before the song's first note. Absent, as in every older save, the song was given. */
 export const UNPLAYED_FLAG = 'finale.unplayed';
 
+const without = <T extends Pick<GameState, 'flags'>>(state: T, ...marks: readonly string[]): T =>
+  marks.some((mark) => state.flags[mark]) ? { ...state, flags: Object.fromEntries(Object.entries(state.flags).filter(([key]) => !marks.includes(key))) } : state;
+
 /** What the end text of the seventh dawn says of the song: `given`, whole or cut short, or `unplayed`. */
 export type DawnSong = 'given' | 'unplayed';
 
@@ -132,14 +136,21 @@ export const dawnSongOf = (state: Pick<GameState, 'flags'>): DawnSong => (state.
  */
 export function leftBeforeSong<T extends Pick<GameState, 'flags'>>(state: T, stage: LeftStage, encore: boolean): T {
   if (encore || keptOnLeaving(stage).song) return state;
-  return { ...state, flags: { ...state.flags, [UNPLAYED_FLAG]: 1 } };
+  const seen = without(state, DAWN_DUE_FLAG);
+  return { ...seen, flags: { ...seen.flags, [UNPLAYED_FLAG]: 1 } };
 }
 
-/** The first note clears the mark: from then on the song was given, even if the engine is cut early. */
-export function songStarted<T extends Pick<GameState, 'flags'>>(state: T): T {
-  if (!state.flags[UNPLAYED_FLAG]) return state;
-  return { ...state, flags: Object.fromEntries(Object.entries(state.flags).filter(([key]) => key !== UNPLAYED_FLAG)) };
-}
+/** Set on a run whose last song was given whole, at the seventh dawn or on an encore of it. */
+const WHOLE_SONG_FLAG = 'finale.whole';
+
+export const wholeSongGiven = (state: Pick<GameState, 'flags'>): boolean => !!state.flags[WHOLE_SONG_FLAG];
+
+/** The last chord rang: the photographs of the band stay at hand on the end screen, also when the run is opened again. */
+export const giveWholeSong = <T extends Pick<GameState, 'flags'>>(state: T): T =>
+  wholeSongGiven(state) ? state : { ...state, flags: { ...state.flags, [WHOLE_SONG_FLAG]: 1 } };
+
+/** The first note clears both marks: from then on the song was given, even if the engine is cut early. */
+export const songStarted = <T extends Pick<GameState, 'flags'>>(state: T): T => without(state, UNPLAYED_FLAG, DAWN_DUE_FLAG);
 
 /** La Maire as the seventh dawn finds her: `stopped` in the yard during the last night, or still `standing` at her lectern. */
 export type MayorAtDawn = 'stopped' | 'standing';
@@ -555,6 +566,16 @@ export function settle(jam: Jam, chart: readonly Note[], time: number, mode: Jam
   while (next < chart.length && time > (chart[next] as Note).time + JAM[mode].good) next++;
   const missed = next - jam.next;
   return missed === 0 ? jam : { ...jam, next, missed: jam.missed + missed, combo: 0 };
+}
+
+/** The notes that went by unplayed from one state of the jam to a later one. Another chart taken over in between lets go of none. */
+export const letGo = (before: Jam, after: Jam, chart: readonly Note[]): readonly Note[] =>
+  chart.slice(before.next, before.next + after.missed - before.missed);
+
+/** Seconds from `time` to the song's next semiquaver: whatever answers late still falls on its grid. */
+export function toSemiquaver(time: number): number {
+  const slot = 15 / FINALE.bpm;
+  return slot - ((((time - FINALE.offset) % slot) + slot) % slot);
 }
 
 /** The strings are hit at `time`, with a chord key held or not. */

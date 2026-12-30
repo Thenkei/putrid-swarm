@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayPeriod, pendingIncident, yardMoment } from '../src/core/day-rhythm';
+import { dayPeriod, pendingIncident, streetLight, yardMoment } from '../src/core/day-rhythm';
 import { canLeave } from '../src/core/escape';
 import { duskChoices } from '../src/core/dusk';
 import { arriveHome, newGame, travelTo } from '../src/core/game';
@@ -15,6 +15,11 @@ describe('week in the yard', () => {
       expect(dayPeriod(hours)).toBe(period);
       expect(dayPeriod(hours + 1e-12)).toBe(period);
       if (hours < 12) expect(dayPeriod(hours + 1 / 60)).not.toBe(period);
+    });
+
+  it.each([[12, 'early'], [9 + 1 / 60, 'early'], [9, 'day'], [2 + 1 / 60, 'day'], [2, 'late'], [0, 'late']] as const)
+    ('lights the street outside a search at %s hours remaining: %s', (hours, light) => {
+      expect(streetLight(hours)).toBe(light);
     });
 
   it.each([['visitor', 3], ['tracks', 9], ['rail', 9], ['fuse', 7], ['toll', 7], ['flood', 5]] as const)

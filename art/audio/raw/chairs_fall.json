@@ -1,0 +1,15 @@
+{
+  "id": "chairs_fall",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Metal folding chairs crash down in a heap on a wooden floor: bang, clang, clatter, bang. Four fast overlapping impacts of steel tubes and seats within one second, loud from the very first instant, then a last rattle that settles. Close, dry. No silence before it. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.4,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T02:38:01.006Z",
+  "bytes": 23030,
+  "sha256": "5a327586d153742b0814b4fe5ca39263d8c6410aca815800d835141862e87d3c"
+}

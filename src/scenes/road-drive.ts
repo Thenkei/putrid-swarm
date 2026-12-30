@@ -1,8 +1,10 @@
 import { wagonCondition } from '../core/wagon-condition';
 import { BRAKING_SECONDS, journey, roadMotion, type Approach, type Journey } from '../core/journey';
+import { convoyLeg, dayProgress, type ConvoyLeg } from '../core/escape';
 import type { GameState } from '../core/types';
-import { calmMotion } from '../render/lighting';
-import { countryRoad } from '../render/country-road';
+import { applyMorning, calmMotion } from '../render/lighting';
+import { CELLS_PER_METRE, countryRoad, ROAD_VIEW } from '../render/country-road';
+import { countryOf, type Country } from '../render/road-country';
 import { smoothstep } from '../render/noise';
 import { DAY_HOURS } from '../core/data/locations';
 import { oneArmed } from './common';
@@ -13,6 +15,9 @@ import './road-drive.css';
 export class RoadDrive {
   private readonly radio?: RoadRadio;
   private readonly plan: Journey;
+  /** The stretch of the last day's convoy this is, with its own road and its own hour. */
+  private readonly leg: ConvoyLeg | undefined;
+  private readonly country: Country;
   private elapsed = 0;
   private duration: number;
   private extraDistance = 0;
@@ -28,6 +33,8 @@ export class RoadDrive {
     bootKey?: string,
   ) {
     this.plan = journey(state, outbound, approach);
+    this.leg = convoyLeg(state);
+    this.country = countryOf(state);
     this.duration = this.plan.seconds + arrivalSeconds;
     if (resumeLoad) {
       // Return directly to the parked frame, with no second ignition or radio broadcast.
@@ -53,10 +60,10 @@ export class RoadDrive {
   stop(arrived = false) {
     if (this.stopped) return;
     this.stopped = true;
-    this.radio?.stop();
-    // A skip during boarding or on the road must not flash the arrival receipt.
+    // A skip during boarding or on the road must not flash the arrival receipt: what is written over the road stays as it
+    // is, and goes to black with it.
+    this.radio?.stop(!arrived);
     if (arrived) this.summary.classList.remove('on-road');
-    else this.summary.style.visibility = 'hidden';
   }
 
   /** Open the boot report here. Trim only the remaining cruise, so the
@@ -81,6 +88,8 @@ export class RoadDrive {
   /** Outbound travel has already charged the fare in hours. Let the light
    * travel with the car, reaching the committed clock at the arrival. */
   daylight(departureHours: number | undefined, arrivalAge: number | 'stop') {
+    // The convoy's clock is in its log: the hours of the refuge stand still while it is on the road.
+    if (this.leg) return dayProgress(this.leg.minutes);
     const end = this.state.hoursLeft;
     if (departureHours === undefined || arrivalAge === 'stop' || calmMotion()) return 1 - end / DAY_HOURS;
     const progress = smoothstep(0, this.plan.seconds, this.elapsed + arrivalAge);
@@ -97,9 +106,12 @@ export class RoadDrive {
     const motion = roadMotion(duration - time, true);
     const distance = roadMotion(duration, true).remaining - motion.remaining + this.extraDistance;
     const condition = wagonCondition(this.state, time);
-    return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,
+    const painted = countryRoad(ctx, this.state.seed + this.state.day*17 + (this.leg?.number ?? 0)*101, still ? 0 : distance,
       still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || !!this.state.escape,
       approach, still ? 0 : time, dusk, oneArmed(this.state),
-      this.outbound && !this.state.escape ? { ...condition, load: 0 } : condition);
+      this.outbound && !this.state.escape ? { ...condition, load: 0 } : condition,
+      { left: still ? 0 : duration - time }, this.country);
+    if (painted && this.leg) applyMorning(ctx, ROAD_VIEW, dusk, still ? 0 : distance * CELLS_PER_METRE, time);
+    return painted;
   }
 }

@@ -49,6 +49,8 @@ try {
   await page.keyboard.press('Digit1');
   const guideButton = page.locator('.guide-toggle');
   const guide = page.locator('.yard-guide-overlay');
+  // The controls are listed from the house panel.
+  await page.locator('.yard-home').click();
   await guideButton.click();
   await guide.waitFor();
   const snapshot = () => page.evaluate(() => {
@@ -227,10 +229,9 @@ try {
     await day(rot, 5.5, 2.5);
     await page.keyboard.press('Digit2');
     await moveTo(5, 2);
-    assert.equal(await page.evaluate(async () => {
-      const { S } = await import('/src/engine/i18n.ts');
-      return window.__app.scene.info.textContent.includes(S().day.onRoute);
-    }), true, 'A diagonal route passes within trigger range of the spikes');
+    // The coverage of a preview is counted at its door, in the house panel.
+    assert.equal(await page.locator('[data-door="arriere"] .cover').getAttribute('data-next'), '1',
+      'A diagonal route passes within trigger range of the spikes');
 
     await day(rot, 2.5, 2.5);
     await page.keyboard.press('Digit6');
@@ -405,7 +406,7 @@ try {
     await page.mouse.up();
     assert.deepEqual(await built(), [[5, 16, 0]]);
 
-    // Frame a buildable tile in the bottom margin of the larger dusk dialog.
+    // Frame a buildable tile between the dusk dialog and the bar of tools.
     await page.evaluate(rot => Object.assign(window.__app.scene, {
       cx: rot ? 14.5 : 7.5, cy: rot ? 14.5 : 7.5, zoom: 1.26,
     }), rot);
@@ -421,7 +422,7 @@ try {
     const card = await nightPrompt.boundingBox();
     const clear = p => p.x < card.x - 12 || p.x > card.x + card.width + 12 || p.y < card.y - 12 || p.y > card.y + card.height + 12;
     let beside, next;
-    for (const square of rot ? [[7, 5], [6, 6]] : [[14, 16], [15, 15]]) {
+    for (const square of rot ? [[8, 13], [9, 13]] : [[13, 8], [12, 8]]) {
       const at = await screen(...square);
       if (clear(at)) { beside = square; next = at; break; }
     }
@@ -597,7 +598,7 @@ try {
     });
     assert.deepEqual(landing, [true, true, true]);
 
-    // Both points are on the upright lamp head, outside its tile and the broken painting.
+    // The first point is on the upright lamp head, outside its tile and the broken painting.
     await page.evaluate(async rot => {
       const { newGame } = await import('/src/core/game.ts');
       const { DayScene } = await import('/src/scenes/day.ts');
@@ -608,22 +609,37 @@ try {
       app.state = { ...game, day: 2, inventory, yard: { ...game.yard, devices: [lamp, fence], nextDeviceId: 73 } };
       app.swap(new DayScene(app));
       Object.assign(app.scene, { rot, cx: lamp.x + .5, cy: lamp.y + .5, zoom: 1.35 });
+      app.scene.root.querySelector('.yard-home').click();
       app.scene.root.querySelector('.tool-row button.btn-alert').focus();
     }, rot);
     const finish = page.locator('.info-card .plan-end');
+    const previewed = () => page.evaluate(() => window.__app.scene.deviceVisuals().filter(d => d.repairPreview).map(d => d.id));
+    const paid = () => page.evaluate(() => {
+      const { hoursLeft, yard } = window.__app.state;
+      return [hoursLeft, ...yard.devices.map(d => d.broken)];
+    });
+    const quickRepair = async () => {
+      await page.keyboard.down('Shift');
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.keyboard.up('Shift');
+    };
     assert.match(await finish.innerText(), /07:18/);
-    await page.mouse.move(rot ? 776.5 : 770.5, 282.5);
+    await page.mouse.move(rot ? 636.5 : 630.5, 260.5);
     assert.equal(await page.evaluate(() => window.__app.scene.hoverDevice?.id), 71);
+    // The batch belongs to its button in the house panel: it keeps its own price over the lamp it shows upright,
+    // and a press on the yard puts the panel and the preview away without buying anything.
+    assert.match(await finish.innerText(), /07:18/);
+    assert.deepEqual(await previewed(), [71, 72]);
+    await quickRepair();
+    await page.locator('#yard-management').waitFor({ state: 'hidden' });
+    assert.deepEqual(await previewed(), []);
+    assert.deepEqual(await paid(), [12, true, true]);
+    // Over the wreck the note gives the price of this lamp, and that is what Shift + click pays for.
+    await page.mouse.move(640, 362);
     assert.match(await finish.innerText(), /07:15/);
-    assert.match(await page.locator('.keyboard-repair').innerText(), /18 min/);
-    assert.deepEqual(await page.evaluate(() => window.__app.scene.deviceVisuals().filter(d => d.repairPreview).map(d => d.id)), [71]);
-    await page.mouse.down();
-    assert.match(await finish.innerText(), /07:15/);
-    await page.mouse.up();
-    assert.equal(await page.evaluate(() => window.__app.state.yard.devices[1].broken), true);
-    assert.equal(await page.evaluate(() => window.__app.state.hoursLeft), 11.75);
-    assert.equal(await page.evaluate(() => window.__app.state.yard.devices[0].broken), false,
-      'Releasing over the displayed lamp repairs it even though pressing the canvas blurred the preview button');
+    await quickRepair();
+    assert.deepEqual(await paid(), [11.75, false, true], 'Only the lamp under the pointer is repaired, at the price shown');
 
     const damage = await page.evaluate(async rot => {
       const { NightScene } = await import('/src/scenes/night.ts');
@@ -635,7 +651,7 @@ try {
         scene.switchCam(rot ? 'arriere' : 'portail');
         sim.time = 10;
         scene.defenseMotion.update(sim);
-        sim.damageDevice(lamp, Math.floor(lamp.hp * fraction));
+        sim.damageDevice(lamp, Math.floor(lamp.hp * fraction), { id: 0, type: 'shambler', x: lamp.x, y: lamp.y }, 'attack');
         scene.defenseMotion.update(sim);
         sim.time += age;
         return scene;
@@ -660,6 +676,25 @@ try {
     assert.deepEqual(damage, ['active', 71, null, null], 'A stationary pointer follows the lamp through recoil and into the wreck');
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  // Everything mended with the one button of the house panel, the pointer resting on it: the note that gave the price of
+  // the batch goes with the button it belonged to. It stayed over the yard until the pointer moved.
+  await page.evaluate(async () => {
+    const { newGame } = await import('/src/core/game.ts');
+    const { DayScene } = await import('/src/scenes/day.ts');
+    const app = window.__app, game = newGame(5);
+    const lamp = { id: 71, type: 'floodlight', facing: 0, x: 10, y: 17, hp: 0, broken: true };
+    const inventory = Object.fromEntries(Object.keys(game.inventory).map(key => [key, 12]));
+    app.state = { ...game, day: 2, inventory, yard: { ...game.yard, devices: [lamp, { ...lamp, id: 72, type: 'fence', x: 3, y: 10 }], nextDeviceId: 73 } };
+    app.swap(new DayScene(app));
+  });
+  await page.locator('.yard-home').click();
+  await page.locator('#yard-management .tool-row button.btn-alert').hover();
+  await page.locator('.info-card .plan-end').waitFor();
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__app.state.yard.devices.every(device => !device.broken));
+  await page.locator('.info-card .plan-end').waitFor({ state: 'hidden', timeout: 2000 });
 
   await day(0, 7.5, 16.5);
   await page.keyboard.press('Digit1');
@@ -741,7 +776,9 @@ try {
   const trip = await page.evaluate(async () => {
     const scene = window.__app.scene, sim = scene.sim;
     const hovered = () => scene.frame(scene.cam, true).hoverCell;
-    sim.enterHouse('shambler', scene.cam, 1);
+    const intruder = sim.spawn('shambler', scene.cam, false);
+    intruder.alive = false;
+    sim.enterHouse(intruder, scene.cam);
     scene.update(.08);
     const away = hovered();
     // The sortie is over: nobody is left in the corridor and he is at the top of the stairs.
@@ -782,6 +819,8 @@ try {
   await page.mouse.up();
   assert.deepEqual(pinned, ['grange', true, 'active', 'armed'], 'A queued click retains the original camera and trap while held');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // The page hears of it a moment later, and nothing is shown being taken apart before that.
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-reduced-motion'));
   const timberLayers = await page.evaluate(async () => {
     const { drawWorld } = await import('/src/render/world.ts');
     const { newGame } = await import('/src/core/game.ts');
@@ -836,6 +875,45 @@ try {
     return hits;
   });
   assert.deepEqual(timberHits, [[2, 1, 1], [2, 1, 1]]);
+  // In the middle of the log by the front steps there is only the ground before the door, on both faces of the house.
+  for (const rot of [0, 1]) {
+    await day(rot, 11, 11);
+    const gap = await page.evaluate(async () => {
+      const { newGame } = await import('/src/core/game.ts');
+      const { pickDoor, project } = await import('/src/render/world.ts');
+      const app = window.__app, scene = app.scene;
+      app.state = { ...app.state, yard: newGame(11).yard };
+      scene.refresh();
+      const log = app.state.yard.devices.find(d => d.type === 'log'), p = project(scene.view, log.x + .5, log.y + .5);
+      const point = { x: p.x, y: p.y - 30 * scene.view.zoom };
+      return { ...point, id: log.id, door: pickDoor(scene.view, point.x, point.y), boards: pickDoor(scene.view, point.x, point.y, 1, 0, undefined, true) };
+    });
+    if (rot === 0) assert.deepEqual([gap.door, gap.boards], ['portail', null], 'The log hangs over the ground of the front door');
+    await page.mouse.move(gap.x, gap.y);
+    assert.deepEqual(await page.evaluate(() => [window.__app.scene.hoverDevice?.id, window.__app.scene.hoverDoor]), [gap.id, null]);
+    await page.mouse.click(gap.x, gap.y);
+    await page.locator('.device-survey[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.device-survey[open]').waitFor({ state: 'detached' });
+  }
+  const betweenPosts = await page.evaluate(async () => {
+    const { newGame, startNight } = await import('/src/core/game.ts');
+    const { NightScene } = await import('/src/scenes/night.ts');
+    const { project } = await import('/src/render/world.ts');
+    const app = window.__app;
+    app.state = startNight(newGame(11)).value;
+    app.swap(new NightScene(app));
+    const scene = app.scene, log = scene.sim.devices.find(d => d.type === 'log');
+    scene.switchCam('portail');
+    scene.render(app.canvas.getContext('2d'));
+    const view = scene.mainView, p = project(view, log.x + .5, log.y + .5);
+    Object.assign(app.pointer, { x: p.x, y: p.y - 30 * view.zoom, down: false, overCanvas: true });
+    scene.syncHud();
+    const hovered = scene.hoverDevice === log.id;
+    scene.onPointerDown(app.pointer, { button: 0 });
+    return [hovered, log.state];
+  });
+  assert.deepEqual(betweenPosts, [true, 'active'], 'The middle of a trap releases it on the feed');
   const porchTargets = await page.evaluate(async () => {
     const { ENTRIES } = await import('/src/core/map.ts');
     const { doorStance } = await import('/src/house-layout.ts');
@@ -876,7 +954,8 @@ try {
     scene.onPointerDown(app.pointer, { button: 0 });
     const first = horn.state;
     const enemy = scene.sim.spawn('shambler', 'verger', false);
-    Object.assign(enemy, { x: 5.5, y: 9.5 });
+    // Well past the hedge: whoever has only just come in is still in the shadow of the trees (render/treeline.ts).
+    Object.assign(enemy, { x: 5.5, y: 9.5, travel: 6 });
     const faded = hovered();
     scene.switchCam('portail');
     scene.switchCam('verger');

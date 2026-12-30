@@ -38,7 +38,7 @@ export function danceReplySpot(app: App, things: PlaceThings, reply: (portrait: 
     el('span', { class: 'tag' }, [name, el('small', { text: label }), el('span', { class: 'place-quote', text: danceInvite() })]),
   ]);
   button.setAttribute('aria-label', name + ' · ' + label);
-  const row = things.dress(button, 'dance-reply', false, [[628, 393], [660, 372], [735, 391], [705, 416], [636, 405]]);
+  const row = things.dress(button, 'dance-reply', false, [[641, 394], [661.5, 378.5], [722, 393.5], [702, 410]]);
   row.dataset.dance = 'ask-list';
   return button;
 }

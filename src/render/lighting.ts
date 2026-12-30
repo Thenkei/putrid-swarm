@@ -221,6 +221,40 @@ export function applyDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, '
 }
 
 /**
+ * The early hours on the road the convoy leaves by, over a view that has had its day grade. The sun is low ahead of the
+ * wagon, on the right; the mist lies on the ground and goes by with it. Both are gone by ten, as they are in the yard.
+ * `travelled` is how far the ground has gone by, in cells.
+ */
+export function applyMorning(ctx: CanvasRenderingContext2D, view: View, progress: number, travelled: number, time: number): void {
+  const { dawn } = daylightAt(progress);
+  if (dawn <= 0) return;
+  ctx.save();
+  const across = () => ctx.createLinearGradient(view.x, view.y + view.h * .8, view.x + view.w, view.y + view.h * .12);
+  // The same two colours as over the yard at that hour: cool where the sun does not reach, warm where it does.
+  const light = across();
+  light.addColorStop(0, `rgb(${255 - 50 * dawn},${255 - 38 * dawn},${255 - 14 * dawn})`);
+  light.addColorStop(1, `rgb(255,${255 - 10 * dawn},${255 - 38 * dawn})`);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = light;
+  ctx.fillRect(view.x, view.y, view.w, view.h);
+  const pattern = driftPattern(ctx, '236, 214, 184', 127, .5);
+  if (pattern) {
+    ctx.globalCompositeOperation = 'source-over';
+    const t = calmMotion() ? 0 : time;
+    layDrift(ctx, view, pattern, 13, -travelled + t * .16, t * .09, .25 * dawn);
+    layDrift(ctx, view, pattern, 7, 5.3 - travelled, 2.1 + t * .2, .13 * dawn);
+  }
+  const rake = across();
+  rake.addColorStop(0, 'rgba(255,166,90,0)');
+  rake.addColorStop(.45, `rgba(255,176,100,${.07 * dawn})`);
+  rake.addColorStop(1, `rgba(255,198,124,${.42 * dawn})`);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = rake;
+  ctx.fillRect(view.x, view.y, view.w, view.h);
+  ctx.restore();
+}
+
+/**
  * The hour of the day over the yard. `dusk` runs from 0 (morning) to 1 (the last of the light):
  * the picture warms through the afternoon, goes gold, then blue, and the lamps of the house
  * come on before it is dark.

@@ -60,6 +60,6 @@ describe('the return of daylight', () => {
     const held = flowerHead(0, 10, true);
     expect(right.x).toBeGreaterThan(held.x);
     expect(left.x).toBeLessThan(held.x);
-    for (const head of [left, right, held]) expect(Math.hypot(head.x - root.x, head.y - root.y)).toBeCloseTo(42 * .56);
+    for (const head of [left, right, held]) expect(Math.hypot(head.x - root.x, head.y - root.y)).toBeCloseTo(25 * .56);
   });
 });

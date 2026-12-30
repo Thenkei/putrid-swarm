@@ -1,7 +1,7 @@
-/* Keep the controls in screen pixels and the road in the same frame up to
+/* Keep the controls in screen pixels, larger ones in a window larger than the stage, and the road in the same frame up to
    the moment someone at the verge begins speaking. */
 #stage:has(.travel-hud, .road-talk) {
-  --road-gap: clamp(7px, 2vmin, 22px);
+  --road-gap: clamp(7px, 2 * var(--vmin), 22px);
   --road-right: max(var(--road-gap), env(safe-area-inset-right));
   --road-left: max(var(--road-gap), env(safe-area-inset-left));
   --road-top: max(var(--road-gap), env(safe-area-inset-top));
@@ -11,10 +11,10 @@
 #ui .travel-hud {
   position: absolute;
   inset: 50% auto auto 50%;
-  width: 100vw;
-  height: 100dvh;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
-  --dial: clamp(248px, 40vw, 404px);
+  width: calc(100 * var(--vw));
+  height: calc(100 * var(--vh));
+  transform: translate(-50%, -50%) scale(var(--overlay));
+  --dial: clamp(248px, 40 * var(--vw), 404px);
 }
 .travel-controls {
   position: absolute;
@@ -24,8 +24,8 @@
 }
 .travel-controls .btn {
   min-height: 44px;
-  padding: 4px clamp(8px, 1.4vw, 18px);
-  font-size: clamp(15px, 1.65vw, 21px);
+  padding: 4px clamp(8px, 1.4 * var(--vw), 18px);
+  font-size: clamp(15px, 1.65 * var(--vw), 21px);
   letter-spacing: .035em;
 }
 .travel-controls [hidden] { display: none; }
@@ -36,22 +36,22 @@
   background: linear-gradient(#140d07a8, transparent 26%, transparent 62%, #140d0791);
 }
 .travel-summary header {
-  max-width: calc(100% - clamp(153px, 23vw, 260px));
+  max-width: calc(100% - clamp(153px, 23 * var(--vw), 260px));
   display: flex;
   flex-wrap: wrap;
   gap: 3px 12px;
   text-align: left;
   text-shadow: 0 2px 6px #000;
 }
-.travel-summary:has(.travel-load) header { max-width: calc(100% - clamp(266px, 32vw, 380px)); }
+.travel-summary:has(.travel-load) header { max-width: calc(100% - clamp(266px, 32 * var(--vw), 380px)); }
 .travel-summary .center-col h1 {
   width: 100%;
-  font-size: clamp(16px, 2.1vw, 28px);
+  font-size: clamp(16px, 2.1 * var(--vw), 28px);
   letter-spacing: .035em;
   line-height: 1.08;
 }
 .travel-summary .center-col p {
-  font: clamp(15px, 1.55vw, 20px)/1.15 var(--hud-font);
+  font: clamp(15px, 1.55 * var(--vw), 20px)/1.15 var(--hud-font);
   letter-spacing: .015em;
   text-wrap: pretty;
 }
@@ -73,7 +73,7 @@
   gap: 6px 24px;
   width: fit-content;
   max-width: min(100%, 980px);
-  max-height: 34dvh;
+  max-height: calc(34 * var(--vh));
   padding: 10px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -115,7 +115,7 @@
 .travel-summary.reading .travel-load {
   width: min(1120px, 100%);
   max-width: 100%;
-  max-height: 36dvh;
+  max-height: calc(36 * var(--vh));
   border-color: #f6b94e;
   background: linear-gradient(110deg, #211710fa, #281b13fa);
   box-shadow: 0 5px 25px #150b06aa;
@@ -126,7 +126,7 @@
   display: grid;
   grid-template-columns: 1.15fr 1fr 1fr 1fr 1.25fr 1fr 1fr;
   align-items: center;
-  font: clamp(15px, 1.48vw, 19px)/1.13 var(--hud-font);
+  font: clamp(15px, 1.48 * var(--vw), 19px)/1.13 var(--hud-font);
   color: #dec7a1;
   border-bottom: 1px solid #916b4288;
   padding: 1px 0 8px;
@@ -243,20 +243,25 @@
   grid-row: 1;
   justify-self: start;
   max-width: 680px;
-  max-height: 34dvh;
+  max-height: calc(34 * var(--vh));
   overflow: auto;
   padding: 8px 13px;
   background: #160e09e6;
   border-left: 3px solid #e5a450;
   color: #fff1d2;
-  font: clamp(15px, 2vw, 24px)/1.18 var(--slab-font);
+  font: clamp(15px, 2 * var(--vw), 24px)/1.18 var(--slab-font);
   text-shadow: 0 2px 3px #160e09;
   pointer-events: auto;
 }
 .fm-caption:empty, .fm-listen[hidden] { display: none; }
+.fm-deck, .fm-caption { opacity: var(--kept, 1); }
+.fm-caption { transition: opacity .22s ease-out; }
+.fm-caption:not(.fm-quiet) { animation: fm-words .2s ease-out; }
+.fm-caption.fm-quiet { opacity: 0; pointer-events: none; }
+@keyframes fm-words { from { opacity: 0; } }
 #stage:has(.travel-hud) #subtitle {
   bottom: auto;
-  top: calc(96px / var(--stage-scale));
+  top: calc(96px * var(--overlay));
   max-width: 74%;
   font-size: max(23px, calc(14px / var(--stage-scale)));
 }
@@ -286,20 +291,20 @@
    during the ignition close-up, even on a short landscape phone. */
 #stage:has(.travel-summary[hidden]) #subtitle {
   top: auto;
-  bottom: calc(var(--road-bottom) / var(--stage-scale));
+  bottom: calc(var(--road-bottom) * var(--overlay));
   width: max-content;
 }
 @media (orientation: portrait) {
   #stage:has(.travel-hud, .road-talk) {
-    --road-height: min(94vw, 44dvh);
-    --road-y: calc(46dvh - var(--road-height) / 2);
+    --road-height: min(94 * var(--vw), 44 * var(--vh));
+    --road-y: calc(46 * var(--vh) - var(--road-height) / 2);
     --road-end: calc(var(--road-y) + var(--road-height));
   }
   #stage:has(.travel-hud, .road-talk.at-stop) #game {
-    inset: calc(360px - 4dvh / var(--stage-scale)) auto auto 50%;
+    inset: calc(360px - 4 * var(--vh) * var(--overlay)) auto auto 50%;
     transform: translate(-50%, -50%);
-    height: calc(var(--road-height) / var(--stage-scale));
-    width: calc(var(--road-height) * 16 / 9 / var(--stage-scale));
+    height: calc(var(--road-height) * var(--overlay));
+    width: calc(var(--road-height) * 16 / 9 * var(--overlay));
   }
   .travel-controls { top: max(var(--road-top), var(--road-y) - 138px); }
   .travel-summary .center-col.hit {
@@ -308,12 +313,12 @@
     background: none;
   }
   .travel-summary .center-col header { max-width: 100%; }
-  .travel-summary header h1 { font-size: clamp(17px, 4.9vw, 25px); }
+  .travel-summary header h1 { font-size: clamp(17px, 4.9 * var(--vw), 25px); }
   .travel-summary .travel-load, .travel-summary.reading .travel-load {
     position: absolute;
     top: calc(var(--road-end) + 5px);
     max-width: calc(100% - var(--road-left) - var(--road-right));
-    max-height: calc(100dvh - var(--road-end) - var(--road-bottom) - 6px);
+    max-height: calc(100 * var(--vh) - var(--road-end) - var(--road-bottom) - 6px);
     flex-direction: column;
     flex-wrap: nowrap;
     justify-content: flex-start;
@@ -337,15 +342,15 @@
   .fm-deck { width: min(100%, 404px); }
   .fm-caption {
     width: min(100%, 560px);
-    max-height: calc(100dvh - var(--road-end) - 108px - 2 * var(--road-gap) - var(--road-bottom));
+    max-height: calc(100 * var(--vh) - var(--road-end) - 108px - 2 * var(--road-gap) - var(--road-bottom));
     flex: none;
   }
   #stage:has(.travel-hud) #subtitle {
-    top: calc(360px + (var(--road-y) - 50dvh + 8px) / var(--stage-scale));
+    top: calc(360px + (var(--road-y) - 50 * var(--vh) + 8px) * var(--overlay));
     max-width: 96%;
   }
   #stage:has(.travel-summary[hidden]) #subtitle {
-    top: calc(360px + (var(--road-end) - 50dvh + 12px) / var(--stage-scale));
+    top: calc(360px + (var(--road-end) - 50 * var(--vh) + 12px) * var(--overlay));
     bottom: auto;
     max-width: 90%;
   }

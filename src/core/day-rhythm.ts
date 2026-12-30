@@ -30,6 +30,15 @@ export function dayPeriod(hoursLeft: number) {
   return hoursLeft > 1e-9 ? 'evening' : 'night';
 }
 
+/** The light in the street while a place is searched: pale before ten, low and copper from five, and the full day between. */
+export type StreetLight = 'early' | 'day' | 'late';
+
+export function streetLight(hoursLeft: number): StreetLight {
+  const period = dayPeriod(hoursLeft);
+  if (period === 'early') return 'early';
+  return period === 'evening' || period === 'night' ? 'late' : 'day';
+}
+
 export type YardMoment = 'carrier' | 'camera' | 'tins' | 'wifeNote' | 'slip' | 'lamp' | 'sirenBox' | 'tape' | 'stove' | 'convoy' | 'shed' | 'camper' | Incident;
 
 export function camperAtGate(state: GameState) {
@@ -46,6 +55,11 @@ export function callCamper(state: GameState) {
 export function pendingIncident(state: GameState) {
   const id = today(state);
   return id && !decision(state, id) ? id : null;
+}
+
+/** Whoever has come to the gate on foot and has not been heard yet. */
+export function callerAtGate(state: GameState): 'mail' | 'camper' | null {
+  return camperAtGate(state) ? 'camper' : yardMoment(state) === 'carrier' ? 'mail' : null;
 }
 
 /** The single thing asking for attention, independent of what is already usable.

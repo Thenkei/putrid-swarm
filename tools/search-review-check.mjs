@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { endsInFullLines } from './last-lines.mjs';
 import { getCaught } from './reach-hand.mjs';
 import { dropTimber, fillTimberOrder } from './timber.mjs';
 import { newCampaign, travelTo, prepareSearch, searchAttemptKey, concealSpot } from '../src/core/game.ts';
@@ -11,6 +12,7 @@ import { circuitFreeTurns, circuitTiles, spotRng } from '../src/core/scavenge.ts
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
 import { makeNoise, NOISE_PER_LOST_SEARCH } from '../src/core/street-noise.ts';
 import { distractAfterMiss } from '../src/core/search-review.ts';
+import { streetLight } from '../src/core/day-rhythm.ts';
 
 const [path, dir, mode] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -65,6 +67,7 @@ async function visit(lang,touch) {
     await lift(false);
     const failed=await read();
     assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'1');
+    assert.equal(await page.locator('.review-photo').getAttribute('data-light'),streetLight(before.hoursLeft),'the review keeps the hour of the search');
     const expected=prepareSearch(before,0).value.failure;
     // The first save also writes the opening journal and creates the rewind history.
     for(const field of ['hoursLeft','where','outing','inventory','rng','flags','locations','totals'])
@@ -92,6 +95,7 @@ async function visit(lang,touch) {
       });
       await shot(width+'-retry');
       assert.deepEqual(issues,[],width+'x'+height);
+      await endsInFullLines(page,'.review-message');
     }
     await page.setViewportSize(viewport);
     await page.waitForTimeout(150);
@@ -161,7 +165,8 @@ async function visit(lang,touch) {
     await resume(loud);
     await act(spot(0));
     await lift(false);
-    assert.match(await text('.review-noise'),/−1/);
+    // The gauge is full on the noise that costs the search, not empty again.
+    assert.match(await text('.review-noise'),/●●● · −1/);
     assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'3');
     assert.equal(await page.locator('.salvage-retry').count(),0);
     await shot('noise');
@@ -285,6 +290,38 @@ async function visit(lang,touch) {
       await act('.salvage-back');
       assert.deepEqual(await read(),fumbled);
       console.log(lang,'four extra minutes kept on a failed circuit OK');
+
+      // The tool wall is played in rhythm: the press after the last miss was meant for it, not for what the sheet has laid
+      // in the same place. Held off, it leaves nothing undone: the hand that goes to an option is answered at once.
+      const beatTools=async()=>{
+        await resume(room('shed',8));
+        await act(spot(4));
+        const tool=page.locator('.board-timing button.salvage-piece').first();
+        await tool.waitFor();
+        await page.waitForTimeout(700);
+        const {x,y,width,height}=await tool.boundingBox();
+        await page.mouse.move(x+width/2,y+height/2);
+        for(let n=0;n<40&&!await page.locator('.search-review').count();n++){
+          // Beside the mark every time, however slowly the page answers: what is caught would win the tool.
+          await page.waitForFunction(()=>!document.querySelector('.catch-ready'));
+          await page.mouse.down();
+          await page.mouse.up();
+          await page.waitForTimeout(n%2?750:250);
+        }
+        await page.locator('.search-review').waitFor();
+      };
+      await beatTools();
+      const lost=await read();
+      for(let n=0;n<3;n++){
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.waitForTimeout(90);
+      }
+      assert.deepEqual(await read(),lost,'a press meant for the tools charges nothing');
+      assert.ok(await page.locator('.search-review').isVisible(),'nor does it leave the sheet');
+      await act('.salvage-home');
+      await page.locator('.search-review').waitFor({state:'detached'});
+      console.log(lang,'a press meant for the last game does nothing on its sheet OK');
       await resume(room());
       await act(spot(2));
       await getCaught(page);

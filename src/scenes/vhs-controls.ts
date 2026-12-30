@@ -37,7 +37,7 @@ export function filmStrip() {
     if (total === score && shot.still.hasAttribute('aria-label')) return;
     total = score;
     const delta = score - before;
-    const text = (delta > 0 ? '+' : '') + delta + ' pts';
+    const text = (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta) + ' pts';
     shot.points.textContent = text;
     shot.still.setAttribute('aria-label', shot.name + ' · ' + text);
     shot.still.title = shot.name;
@@ -117,11 +117,11 @@ export function vhsControls(note: HTMLElement, actions: HTMLElement, toggle: () 
   const write = (node: Element, value: string) => {
     if (node.textContent !== value) node.textContent = value;
   };
-  const hold = L('Maintiens Espace pour tirer', 'Hold Space to fire');
+  const hold = L('Maintenez Espace pour tirer', 'Hold Space to fire');
   const auto = L('Tir automatique actif', 'Auto fire on');
   const warning = L('Obstacle', 'Obstacle');
   const decimal = L(',', '.');
-  const steer = L('Évite l’obstacle', 'Dodge the obstacle');
+  const steer = L('Évitez l’obstacle', 'Dodge the obstacle');
   const run = L('Série ', 'Streak ');
   const bumps = L('Chocs ', 'Hits ');
 

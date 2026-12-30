@@ -40,7 +40,7 @@
 .record-aisle[data-hit] { cursor: auto; }
 .record-shopper { filter: drop-shadow(2px 1px 1px #11080585); }
 .record-vinyl { filter: drop-shadow(0 1px 1px #ffdb8d); }
-.record-arc, .record-contact, .record-crack, .record-tip, .record-clink {
+.record-arc, .record-contact, .record-tip, .record-clink {
   fill: none; stroke: #ffe6ad; stroke-width: 3;
   stroke-linecap: round; filter: drop-shadow(0 1px 1px #070400);
 }
@@ -64,7 +64,8 @@
 .record-aisle[data-landing=rim] :is(.record-outline, .record-contact) { stroke: #ffac5c; }
 .record-aisle[data-aim=window] .record-contact { stroke: #ff7851; }
 .record-aisle[data-hit] .record-contact { stroke: #ff7851; }
-.record-crack { stroke: #e5ffff; stroke-width: 1.6; }
+/* It lies under the record. The frame put round what was missed on the other boards would stick out above and below it. */
+.scavenge .attempt-frozen .record-contact.missed-choice { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .record-aisle[data-hit=baskets][data-landing=rim]:not([data-restored]) .record-cart image {
     transform-box: fill-box; transform-origin: center bottom; animation: cart-clatter .52s ease-out;
@@ -124,7 +125,9 @@
 .record-controls input:focus-visible { outline: 2px solid #ffd583; }
 .scavenge .record-controls .salvage-piece { padding: 2px 5px; min-height: 44px; }
 .scavenge .record-controls .record-change { font: 16px/1.05 var(--hud-font); background: #291609ad; }
-.record-take { margin-top: 11px; width: 100%; }
+/* As high as the controls it replaces: the aisle above it stays where the player is looking. */
+.record-ready { display: grid; align-items: center; min-height: 91px; margin-top: 10px; }
+.record-take { width: 100%; }
 .record-controls .record-change { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .record-change::before {
   content: ''; flex: 0 0 29px; aspect-ratio: 1; background: var(--art) center / cover;
@@ -138,5 +141,5 @@
 }
 @media (orientation: landscape) and (max-height: 420px) {
   .record-aisle { margin: 0 auto; max-width: min(100%, calc((100dvh - 194px) * 2.4)); }
-  .record-controls, .record-tray { margin-top: 5px; }
+  .record-controls, .record-tray, .record-ready { margin-top: 5px; }
 }

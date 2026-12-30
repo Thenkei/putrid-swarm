@@ -4,16 +4,22 @@ import { smoothstep } from './noise';
 
 let kitchen: HTMLImageElement | undefined;
 
-/** A single scorched menu whirls down through the embers. A still frame for reduced motion. */
-export function drawLastMenu(ctx: CanvasRenderingContext2D, seconds: number): void {
+/** Loads the kitchen behind the menu, so that it is there from the first picture. */
+export function prepareLastMenu(): Promise<void> {
   if (!kitchen) {
     kitchen = new Image();
     kitchen.src = plateUrl;
   }
+  return kitchen.decode().catch(() => undefined);
+}
+
+/** A single scorched menu whirls down through the embers. A still frame for reduced motion. */
+export function drawLastMenu(ctx: CanvasRenderingContext2D, seconds: number): void {
+  if (!kitchen) void prepareLastMenu();
   ctx.save();
   ctx.fillStyle = '#231007';
   ctx.fillRect(0, 0, 1280, 720);
-  if (kitchen.naturalWidth) ctx.drawImage(kitchen, -210, 0, 1700, 720);
+  if (kitchen?.naturalWidth) ctx.drawImage(kitchen, -210, 0, 1700, 720);
   const glow = ctx.createRadialGradient(640, 320, 30, 640, 320, 750);
   glow.addColorStop(0, '#ffb45466');
   glow.addColorStop(.52, '#bc391363');

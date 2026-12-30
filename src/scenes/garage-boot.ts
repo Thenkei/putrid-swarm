@@ -2,6 +2,7 @@ import loadedMopedArt from '../assets/garage-loaded-moped.webp';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 
 function bootPicture(alt: string) {
   const image = el('img');
@@ -14,7 +15,7 @@ function bootPicture(alt: string) {
 
 export function showGarageBoot(app: App, justLoaded = false) {
   const picture = bootPicture(line('La mob de Gérard, sanglée dans le coffre ouvert du break.', 'Gérard’s moped strapped inside the open boot of the wagon.'));
-  const back = el('button', { class: 'btn', text: line('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
+  const back = el('button', { class: 'btn', text: line('Reprendre la fouille', 'Keep searching'), onClick: () => closeSoftly(dialog) });
   const dialog = el('dialog', { class: 'garage-key-dialog garage-boot-dialog' }, [
     picture,
     el('div', { class: 'garage-boot-actions' }, [

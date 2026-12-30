@@ -255,6 +255,14 @@ function show(motion: Motion, want: Want): Drawn {
   }
 }
 
+/** The cels he goes through a gate on: his face to the camera a moment, then over the sill on the two narrow ones of his run. */
+const GOING_IN = [moves.spin[0]!, run.cels[8]!, run.cels[20]!] as const;
+
+/** On his way in, `through` from 0 to 1. The gate's perspective moves him: his point stays the simulation's. */
+export function goingIn(x: number, through: number): Drawn {
+  return drawn(GOING_IN[Math.min(GOING_IN.length - 1, Math.floor(through * GOING_IN.length))]!, x, false, false);
+}
+
 /** Reduced motion: the pose for what he does, at his point, with no stride and no in-between. */
 export function stillFrame(want: Want): Drawn {
   if (want.moving === 'run' || want.moving === 'bolt') return drawn(run.cels[0]!, want.x, want.moving === 'bolt', false);

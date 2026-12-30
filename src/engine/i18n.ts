@@ -3,7 +3,20 @@ import { en } from '../i18n/en';
 import { fr, type Strings } from '../i18n/fr';
 
 export type Lang = 'fr' | 'en';
-const TABLES: Readonly<Record<Lang, Strings>> = { fr, en };
+
+/**
+ * French sets a space inside its quotes and before its marks of two parts. The browser ends a line at any plain one, and
+ * left « alone there or began the next line with a question mark: these hold on to the words. Every French text of the
+ * game comes through here, whichever way it was typed.
+ */
+const setMarks = (french: string): string => french.replace(/« /g, '«\u00a0').replace(/ (?=[»!?:;%])/g, '\u00a0');
+
+const typeset = <T>(value: T): T => (typeof value === 'string' ? setMarks(value)
+  : Array.isArray(value) ? value.map(typeset)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, typeset(entry)]))
+  : value) as T;
+
+const TABLES: Readonly<Record<Lang, Strings>> = { fr: typeset(fr), en };
 const STORAGE_KEY = 'putrid-swarm.lang';
 
 let current: Lang = 'fr';
@@ -33,7 +46,7 @@ export function setLang(lang: Lang): void {
 
 export const getLang = (): Lang => current;
 
-export const line = (french: string, english: string): string => current === 'fr' ? french : english;
+export const line = (french: string, english: string): string => current === 'fr' ? setMarks(french) : english;
 
 /** Typed access to the whole table, for structured lookups (`S().device[type].name`). */
 export const S = (): Strings => TABLES[current];
@@ -73,7 +86,8 @@ export function durationLabel(hours: number): string {
   if (!whole) return `${minutes} min`;
   const hourPart = current === 'fr' ? `${whole} h` : `${whole}h`;
   if (!minutes) return hourPart;
-  return current === 'fr' ? `${hourPart} ${minutes}` : `${hourPart} ${minutes}m`;
+  // French writes the minutes after an hour in two figures, as it does the time: 2 h 08.
+  return current === 'fr' ? `${hourPart} ${String(minutes).padStart(2, '0')}` : `${hourPart} ${minutes}m`;
 }
 
 export function daylightLabel(hours: number): string {

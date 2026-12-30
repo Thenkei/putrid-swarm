@@ -16,6 +16,8 @@ const SPEAKER: Point = { x: 84, y: 106 };
 /** Those in the street stand over the wall in cells this size, one every `step`. */
 const STREET = { x: 174, y: 1, step: 60, width: 62, height: 49 } as const;
 const TURN_SECONDS = 0.26;
+/** Found: they come to the wall one after the other, lean over it, and the howl dies with nobody left to hear it. */
+const COMING = { each: .07, seconds: .42, larger: .34, over: 5 } as const;
 
 /** The mic hangs back from its head by this much, in degrees, and swings a little farther behind a quick move. */
 const MIC = { lean: -32, swing: 16, length: 52 } as const;
@@ -156,6 +158,8 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     if (!quieter) return s.sweep;
     return quieter.x > 0 ? s.right : quieter.x < 0 ? s.left : quieter.y < 0 ? s.up : s.down;
   };
+  /** Seconds since the last head turned. */
+  let coming = 0;
   const sweeping = (): boolean => Math.hypot(howl.destination.x - howl.mic.x, howl.destination.y - howl.mic.y) > 26;
   const draw = (): void => {
     const shake = live && !still ? level : 0;
@@ -203,7 +207,11 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
       const lean = live ? relief > 0 ? 9 * Math.sin(Math.PI * relief) : -6 * howl.attention : 0;
       street.forEach(({ root }, i) => {
         if (i === howl.heads) setSvg(root, { transform: `rotate(${lean.toFixed(2)} ${listener.x} ${listener.y})` });
-        else root.removeAttribute('transform');
+        else if (coming > 0) {
+          const along = Math.min(1, Math.max(0, (coming - i * COMING.each) / COMING.seconds)), near = 1 - (1 - along) ** 3;
+          const middle = STREET.x + STREET.step * i + STREET.width / 2, sway = 2.5 * Math.sin(coming * 9 + i * 2) * near;
+          setSvg(root, { transform: `translate(${middle} ${STREET.y + STREET.height + COMING.over * near}) rotate(${sway.toFixed(2)}) scale(${(1 + COMING.larger * near).toFixed(3)}) translate(${-middle} ${-STREET.y - STREET.height})` });
+        } else root.removeAttribute('transform');
       });
       const along = Math.min(1, (1 - relief) * 2.8);
       if (along < 1) {
@@ -382,7 +390,17 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
           for (const one of street) one.update(TURN_SECONDS);
           count();
           quiet();
-          return desk.miss(s.found, bench);
+          const heard = level;
+          return desk.miss(s.found, bench, {
+            after: dt => {
+              if (!coming) audio.play('groan', .55);
+              coming += dt;
+              time += dt;
+              level *= Math.exp(-dt * 6);
+              draw();
+            },
+            before: () => { coming = 0; level = heard; draw(); },
+          });
       }
     }
     sing();

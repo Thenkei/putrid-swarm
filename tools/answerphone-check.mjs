@@ -40,6 +40,8 @@ try {
     const desk=async(day,home=false,flags={})=>{
       await page.evaluate(args=>window.visitDesk(...args),[day,home,flags]);
       await page.locator('.band-desk').waitFor();
+      // Lettered like the game's titles, not in whatever serif the browser falls back on.
+      assert.match(await page.locator('.band-desk').evaluate(n=>getComputedStyle(n).fontFamily),/Rockwell/);
       await tap('.band-desk');
       await page.locator('.band-room[open]').waitFor();
       await page.evaluate(()=>document.fonts.ready);
@@ -184,10 +186,32 @@ try {
       await tap(objects);
       assert.deepEqual(await keys(),['box','date','car','bike']);
       await views('items');
+      // What the Cook wrote is on the back of the photograph. Its front is seen first, unless nothing is to move.
+      await page.evaluate(()=>{
+        window.turns=[];
+        new MutationObserver(records=>records.forEach(({target,oldValue})=>
+          target.matches('.band-in-hand')&&window.turns.push(oldValue+'>'+target.dataset.side)))
+          .observe(document.body,{subtree:true,attributeFilter:['data-side'],attributeOldValue:true});
+      });
+      const showing=side=>page.waitForFunction(side=>{
+        const leaf=document.querySelector('.band-leaf');
+        return leaf&&new DOMMatrix(getComputedStyle(leaf).transform).m11*side>.999;
+      },side==='front'?1:-1);
       for(const [index,key] of ['box','date','car','bike'].entries()) {
         if(index<3)await tap('.band-phone .band-point:nth-of-type('+(index+2)+')');
         else await record(key);
         assert.equal(await flag(key),7);
+        if(key==='car') {
+          assert.deepEqual(await page.locator('.band-leaf > div').allInnerTexts(),['',lang==='fr'?'Les deux qui restent':'The two who stayed']);
+          await showing('back');
+          await shot('photo-back');
+          await tap('.band-turn');
+          await showing('front');
+          await shot('photo-front');
+          await page.keyboard.press('Enter');
+          await showing('back');
+          assert.deepEqual(await page.evaluate(()=>window.turns),[...(quiet?[]:['front>back']),'back>front','front>back']);
+        }
         await views(key);
         await tap('.tape-keepsake .btn');
         assert.equal(await active(),key);

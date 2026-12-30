@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
+import { messagesOn } from './messages.mjs';
 
 const dir = process.argv[2];
 if (dir) await mkdir(dir, { recursive: true });
@@ -193,6 +194,59 @@ async function tour(lang, hasTouch = false) {
     assert.match(await cursor(), /12 12, pointer$/, 'inspection remains available without repair time');
     await page.mouse.move(...await cell(15, 14));
     assert.match(await cursor(), /16 16, not-allowed$/, 'late departure unavailable');
+
+    // On the second day something waits in the kitchen. The mouse that comes back from it leaves the focus on the house,
+    // but neither its light nor its card. The keyboard has both, until the mouse points at something else.
+    await page.evaluate(async () => {
+      const { newCampaign } = await import('/src/core/game.ts');
+      const { DayScene } = await import('/src/scenes/day.ts');
+      const app = window.__app;
+      app.state = { ...newCampaign(11), day: 2 };
+      app.swap(new DayScene(app));
+    });
+    const room = page.locator('.house-room').first(), out = page.locator('.lived-leave');
+    const pointed = () => page.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      return { focus: document.activeElement.matches('.house-room'), lit: !!document.querySelector('.house-room-over'), read: document.querySelector('.info-card').textContent !== '' };
+    });
+    await room.click();
+    await out.click();
+    await out.waitFor({ state: 'detached' });
+    assert.deepEqual(await pointed(), { focus: true, lit: false, read: false }, 'back from the kitchen with the mouse');
+    await press('Enter');
+    await out.waitFor();
+    await press('Escape');
+    await out.waitFor({ state: 'detached' });
+    assert.deepEqual(await pointed(), { focus: true, lit: true, read: true }, 'back with the keyboard');
+    await page.mouse.move(...await cell(2, 12));
+    assert.deepEqual(await pointed(), { focus: true, lit: false, read: false }, 'then the mouse points');
+
+    // A refusal and a long line of Hugo's, both up: whatever the hand is at, neither lies on the other, on the card that is
+    // read, on what is aimed at or on a button.
+    const apart = async (what, aim) => {
+      const seen = await messagesOn(page, '.topbar, .info-card:not(:empty), .yard-desktop button:not(.house-room), .build-wheel, .wheel-preview:not([hidden]), #yard-management:not([hidden])', aim);
+      assert.deepEqual(seen, [], what);
+      if (dir) await page.screenshot({ path: dir + '/' + lang + '-' + width + '-said-' + what.replaceAll(' ', '-') + '.png' });
+    };
+    await apart('nothing pointed at');
+    await page.locator('.dev-card').nth(3).hover();
+    await apart('a trap in the bar');
+    await page.locator('.yard-home').click();
+    await apart('the house');
+    await press('Escape');
+    await press('Digit2');
+    for (const at of [[10, 19], [2, 2], [12, 17]]) {
+      const aim = await cell(...at);
+      await page.mouse.move(...aim);
+      await apart('aimed at ' + at, aim);
+    }
+    await press('Escape');
+    for (const at of [[6, 6], [18, 14]]) {
+      await page.mouse.click(...await cell(...at), { button: 'right' });
+      await page.locator('.wheel-choice').first().hover();
+      await apart('the wheel at ' + at);
+      await press('Escape');
+    }
     console.log(lang, width, 'desktop controls, messages, notebook, placement and undo OK');
   }
   await page.setViewportSize({ width: 860, height: 640 });

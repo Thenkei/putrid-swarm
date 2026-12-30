@@ -3,6 +3,7 @@ import { mopedTally, trackCell, type CorridorEntry, type NightTrack, type TraceM
 import { SECTOR_IDS, type Cell, type GameState, type SectorId } from '../core/types';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { sectorRotation } from '../render/projection';
 import { impactLabel, mopedResult } from './moped-result';
 import { drawMobStride } from '../render/infected';
@@ -64,7 +65,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
 
   function open() {
     const s = S();
-    const close = el('button', { class: 'traces-close', text: L('Reposer', 'Put back'), onClick: () => dialog.close() });
+    const close = el('button', { class: 'traces-close', text: L('Reposer', 'Put back'), onClick: () => closeSoftly(dialog) });
     const turn = el('button', { class: 'traces-turn', text: s.day.flip, onClick: flip });
     const canvas = el('canvas');
     const ink = el('canvas');
@@ -152,7 +153,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     let frame = 0;
     let group: readonly NightTrack[] = [];
     dialog.addEventListener('close', () => { stop(); dialog.remove(); });
-    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('click', event => { if (event.target === dialog) closeSoftly(dialog); });
     dialog.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.target === kind || event.target === seek) return;

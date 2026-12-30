@@ -1,0 +1,15 @@
+{
+  "id": "shed_latch",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One small iron thumb latch drops into its keeper on a wooden shed door: a single light metallic click with a very short iron ring. A quarter of a second, dry, close, starts immediately. No door, hinge, knock or chain. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:25.756Z",
+  "bytes": 8820,
+  "sha256": "baf5ce4d56021ae841e9caee2821518f9a2b3a3d9f75532e9d74e114f1627535"
+}

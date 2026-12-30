@@ -83,6 +83,12 @@
     "seconds": 0.601,
     "gain": 0.8
   },
+  "window_knock": {
+    "file": "window_knock.mp3",
+    "kind": "sfx",
+    "seconds": 0.601,
+    "gain": 0.72
+  },
   "photo_dip": {
     "file": "photo_dip.mp3",
     "kind": "sfx",
@@ -818,7 +824,7 @@
   "loot_wood_1": {
     "file": "loot_wood_1.mp3",
     "kind": "sfx",
-    "seconds": 0.888,
+    "seconds": 0.967,
     "gain": 0.75
   },
   "loot_wood_2": {
@@ -872,7 +878,7 @@
   "loot_battery_2": {
     "file": "loot_battery_2.mp3",
     "kind": "sfx",
-    "seconds": 0.888,
+    "seconds": 0.914,
     "gain": 0.8
   },
   "engine": {
@@ -1388,7 +1394,7 @@
   "zap_1": {
     "file": "zap_1.mp3",
     "kind": "sfx",
-    "seconds": 2.873,
+    "seconds": 3.004,
     "gain": 0.7
   },
   "zap_2": {
@@ -1412,8 +1418,8 @@
   "pour": {
     "file": "pour.mp3",
     "kind": "sfx",
-    "seconds": 1.384,
-    "gain": 0.75
+    "seconds": 1.411,
+    "gain": 0.95
   },
   "gulp_1": {
     "file": "gulp_1.mp3",
@@ -1502,8 +1508,8 @@
   "radio_squelch_1": {
     "file": "radio_squelch_1.mp3",
     "kind": "sfx",
-    "seconds": 0.81,
-    "gain": 0.6
+    "seconds": 0.862,
+    "gain": 0.42
   },
   "radio_squelch_2": {
     "file": "radio_squelch_2.mp3",
@@ -1514,7 +1520,7 @@
   "radio_squelch_3": {
     "file": "radio_squelch_3.mp3",
     "kind": "sfx",
-    "seconds": 0.366,
+    "seconds": 0.496,
     "gain": 0.6
   },
   "radio_off": {
@@ -1622,8 +1628,8 @@
   "exhale": {
     "file": "exhale.mp3",
     "kind": "sfx",
-    "seconds": 3.213,
-    "gain": 1
+    "seconds": 3.997,
+    "gain": 0.9
   },
   "dawn": {
     "file": "dawn.mp3",
@@ -2234,8 +2240,8 @@
   "shotgun_dry_2": {
     "file": "shotgun_dry_2.mp3",
     "kind": "sfx",
-    "seconds": 1.202,
-    "gain": 0.85
+    "seconds": 0.836,
+    "gain": 1
   },
   "shotgun_dry_3": {
     "file": "shotgun_dry_3.mp3",
@@ -3970,6 +3976,276 @@
     "kind": "voice",
     "seconds": 6.896,
     "gain": 1
+  },
+  "wagon_gravel": {
+    "file": "wagon_gravel.mp3",
+    "kind": "sfx",
+    "seconds": 0.94,
+    "gain": 0.84
+  },
+  "wagon_gravel_2": {
+    "file": "wagon_gravel_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.967,
+    "gain": 0.74
+  },
+  "wagon_gravel_3": {
+    "file": "wagon_gravel_3.mp3",
+    "kind": "sfx",
+    "seconds": 0.967,
+    "gain": 0.62
+  },
+  "rail_creak": {
+    "file": "rail_creak.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.92
+  },
+  "rail_creak_2": {
+    "file": "rail_creak_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.64
+  },
+  "rail_creak_3": {
+    "file": "rail_creak_3.mp3",
+    "kind": "sfx",
+    "seconds": 0.47,
+    "gain": 0.52
+  },
+  "wagon_spring": {
+    "file": "wagon_spring.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.6
+  },
+  "wagon_spring_2": {
+    "file": "wagon_spring_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.549,
+    "gain": 0.6
+  },
+  "effort_breath": {
+    "file": "effort_breath.mp3",
+    "kind": "sfx",
+    "seconds": 0.627,
+    "gain": 0.66
+  },
+  "effort_breath_2": {
+    "file": "effort_breath_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.627,
+    "gain": 0.48
+  },
+  "effort_breath_3": {
+    "file": "effort_breath_3.mp3",
+    "kind": "sfx",
+    "seconds": 0.627,
+    "gain": 0.52
+  },
+  "relief_breath": {
+    "file": "relief_breath.mp3",
+    "kind": "sfx",
+    "seconds": 1.724,
+    "gain": 0.9
+  },
+  "relief_breath_2": {
+    "file": "relief_breath_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.724,
+    "gain": 0.75
+  },
+  "boot_open": {
+    "file": "boot_open.mp3",
+    "kind": "sfx",
+    "seconds": 0.601,
+    "gain": 0.66
+  },
+  "boot_open_2": {
+    "file": "boot_open_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.967,
+    "gain": 0.9
+  },
+  "stick_tap": {
+    "file": "stick_tap.mp3",
+    "kind": "sfx",
+    "seconds": 0.313,
+    "gain": 0.84
+  },
+  "stick_tap_2": {
+    "file": "stick_tap_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.157,
+    "gain": 0.52
+  },
+  "stick_tap_3": {
+    "file": "stick_tap_3.mp3",
+    "kind": "sfx",
+    "seconds": 0.235,
+    "gain": 0.6
+  },
+  "marcel_cough": {
+    "file": "marcel_cough.mp3",
+    "kind": "sfx",
+    "seconds": 1.123,
+    "gain": 0.75
+  },
+  "fuel_stroke": {
+    "file": "fuel_stroke.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.58
+  },
+  "fuel_valve": {
+    "file": "fuel_valve.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.6
+  },
+  "fuel_prime": {
+    "file": "fuel_prime.mp3",
+    "kind": "sfx",
+    "seconds": 0.313,
+    "gain": 0.62
+  },
+  "river_ramp": {
+    "file": "river_ramp.mp3",
+    "kind": "sfx",
+    "seconds": 0.705,
+    "gain": 0.7
+  },
+  "river_ramp_2": {
+    "file": "river_ramp_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.705,
+    "gain": 0.7
+  },
+  "river_splash": {
+    "file": "river_splash.mp3",
+    "kind": "sfx",
+    "seconds": 1.176,
+    "gain": 0.66
+  },
+  "river_splash_2": {
+    "file": "river_splash_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.306,
+    "gain": 0.42
+  },
+  "wiper": {
+    "file": "wiper.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.5
+  },
+  "wiper_2": {
+    "file": "wiper_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.5
+  },
+  "wiper_3": {
+    "file": "wiper_3.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.5
+  },
+  "spring_snap": {
+    "file": "spring_snap.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.7
+  },
+  "spring_snap_2": {
+    "file": "spring_snap_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.9
+  },
+  "hedge_chimes": {
+    "file": "hedge_chimes.mp3",
+    "kind": "sfx",
+    "seconds": 2.403,
+    "gain": 0.95
+  },
+  "hedge_chimes_2": {
+    "file": "hedge_chimes_2.mp3",
+    "kind": "sfx",
+    "seconds": 2.403,
+    "gain": 0.6
+  },
+  "alarm_clock": {
+    "file": "alarm_clock.mp3",
+    "kind": "sfx",
+    "seconds": 1.907,
+    "gain": 0.5
+  },
+  "stamp": {
+    "file": "stamp.mp3",
+    "kind": "sfx",
+    "seconds": 0.209,
+    "gain": 0.9
+  },
+  "stamp_2": {
+    "file": "stamp_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.392,
+    "gain": 0.5
+  },
+  "shed_latch": {
+    "file": "shed_latch.mp3",
+    "kind": "sfx",
+    "seconds": 0.418,
+    "gain": 0.9
+  },
+  "board_falls": {
+    "file": "board_falls.mp3",
+    "kind": "sfx",
+    "seconds": 0.993,
+    "gain": 0.8
+  },
+  "board_falls_2": {
+    "file": "board_falls_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.123,
+    "gain": 0.68
+  },
+  "chairs_fall": {
+    "file": "chairs_fall.mp3",
+    "kind": "sfx",
+    "seconds": 1.358,
+    "gain": 0.8
+  },
+  "chairs_fall_2": {
+    "file": "chairs_fall_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.515,
+    "gain": 0.78
+  },
+  "cow_bolt": {
+    "file": "cow_bolt.mp3",
+    "kind": "sfx",
+    "seconds": 1.62,
+    "gain": 0.7
+  },
+  "cow_bolt_2": {
+    "file": "cow_bolt_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.515,
+    "gain": 0.7
+  },
+  "fuse_pop": {
+    "file": "fuse_pop.mp3",
+    "kind": "sfx",
+    "seconds": 0.522,
+    "gain": 0.7
+  },
+  "fuse_pop_2": {
+    "file": "fuse_pop_2.mp3",
+    "kind": "sfx",
+    "seconds": 0.575,
+    "gain": 0.46
   },
   "vo_finale_desk": {
     "file": "vo_finale_desk.mp3",

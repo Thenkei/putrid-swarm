@@ -103,11 +103,11 @@ async function onScreen(page, selector) {
 }
 
 const SCREEN = 'Sur l’écran 4, l’image du verger saute, se fige, revient.';
-const SHOP = 'Un câble, une caméra qui saute : au village, ça se dépose à la quincaillerie, au comptoir.';
+const SHOP = 'Un câble, une caméra qui saute\u00a0: au village, ça se dépose à la quincaillerie, au comptoir.';
 const HELD = 'Sur le bureau, le détecteur du Chef. Si la quatre coupe, il lui reste ses dix secondes.';
 const FLICKER = 'Deux fois avant l’aube, l’image de la quatre a décroché.';
 const LIT = 'Le petit écran ambré se rallume. Un point, un bip. À dix secondes, il s’éteint. Le motif du dépôt n’a pas changé.';
-const LATE = 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.';
+const LATE = 'Trop tard pour la quatre\u00a0: elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.';
 const PROMISE = 'C’est au Chef. Je le lui rapporte dès que ça se calme.';
 
 try {
@@ -188,7 +188,7 @@ try {
         const page = await open(start, phone);
         await pressThing(page.locator(`[data-spot="${CASE}"]`));
         const sheet = page.locator('.salvage-sheet');
-        assert.match(await sheet.innerText(), /“Poste de police\. Détecteur de mouvement\. Motif : s’éteint au bout de dix secondes\. Prêt jeudi\.” Dans la mallette, un circuit fendu\. Deux contacts entourés au crayon\./s);
+        assert.match(await sheet.innerText(), /“Poste de police\. Détecteur de mouvement\. Motif\u00a0: s’éteint au bout de dix secondes\. Prêt jeudi\.” Dans la mallette, un circuit fendu\. Deux contacts entourés au crayon\./s);
         assert.doesNotMatch(await sheet.innerText(), /Le chef a déposé/);
         if (n === 2) await shot(page, 'quincaillerie-fiche-' + side(phone));
         const board = circuitTiles(spotRng(start.seed, 'hardware', 'detector', searchAttemptKey(start)), PUZZLE_CURVE[puzzleLevel(start)].circuit);
@@ -220,8 +220,8 @@ try {
         await shot(page, 'quincaillerie-pris-jour-' + n + '-' + side(phone));
         // The notebook, under the Chief's name: the tag, and from day 3 that it came too late.
         const notes = await chiefNotes(page);
-        assert.match(notes, /pris dans sa mallette à la quincaillerie\. Sur l’étiquette : “S’éteint au bout de dix secondes\. Prêt jeudi\.” Je l’ai rallumé\. Dix secondes, pas mieux\./);
-        assert.equal(/récupéré trop tard : la quatre remarche, plus rien ne coupe\. Dix secondes qui ne serviront à personne\. Il est sur le bureau quand même\./.test(notes), n === 4, notes);
+        assert.match(notes, /pris dans sa mallette à la quincaillerie\. Sur l’étiquette\u00a0: “S’éteint au bout de dix secondes\. Prêt jeudi\.” Je l’ai rallumé\. Dix secondes, pas mieux\./);
+        assert.equal(/récupéré trop tard\u00a0: la quatre remarche, plus rien ne coupe\. Dix secondes qui ne serviront à personne\. Il est sur le bureau quand même\./.test(notes), n === 4, notes);
         if (n === 4) await shot(page, 'carnet-trop-tard-' + side(phone));
         await page.close();
       }
@@ -249,7 +249,7 @@ try {
       await page.evaluate(() => { window.__app.scene.speed = 1; });
       await page.waitForTimeout(700);
       const card = await page.locator('.night-beat').innerText();
-      assert.match(card, /Canal mort.*CAM 04 · Verger.*«\s*La quatre\. Plus d’image\. C’est pas le moment\.\s*».*La quatre ne donne plus que de la neige\. Tu poses le détecteur du Chef contre l’écran mort\. Il ne montre rien : il dit si ça bouge près de la porte du verger, et à combien de cases\..*Dix secondes, une batterie, une seule fois dans la nuit\. À toi de choisir quand\. “Scanner”, ou G\./si);
+      assert.match(card, /Canal mort.*CAM 04 · Verger.*«\s*La quatre\. Plus d’image\. C’est pas le moment\.\s*».*La quatre ne donne plus que de la neige\. Tu poses le détecteur du Chef contre l’écran mort\. Il ne montre rien\u00a0: il dit si ça bouge près de la porte du verger, et à combien de cases\..*Dix secondes, une batterie, une seule fois dans la nuit\. À toi de choisir quand\. “Scanner”, ou G\./si);
       assert.equal(await page.locator('.beat-count').innerText(), '', 'one page');
       // The scan control is in the frame and lit; the banner did not come; the night is in its second wave.
       const scan = page.locator('.dead-channel button');
@@ -345,7 +345,7 @@ try {
         const register = page.locator('.seal-register');
         await register.waitFor();
         const lines = await register.locator('li').allInnerTexts();
-        assert.equal(lines.findIndex(words => words === 'Détecteur de mouvement du poste. Déposé à la quincaillerie. Prêt jeudi. Jeudi : pas prêt. Repasser.'),
+        assert.equal(lines.findIndex(words => words === 'Détecteur de mouvement du poste. Déposé à la quincaillerie. Prêt jeudi. Jeudi\u00a0: pas prêt. Repasser.'),
           lines.findIndex(words => /Borne d’incendie/.test(words)) + 1, lines.join(' | '));
         const fits = await register.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return last.bottom <= box.bottom + 1 && last.right <= box.right + 1; });
         assert.ok(fits, 'the register holds its lines on the paper');
@@ -363,7 +363,7 @@ try {
       assert.equal(six.length, 6, six.join(' | '));
       assert.match(six[1], /Une demi-boîte de cartouches cal\. 12 sur le siège\. Saisie\. Au casier\./);
       assert.match(six[4], /^Détecteur de mouvement du poste\./);
-      assert.match(six[5], /manquant\. Carreaux : toujours néant\. Se rendre chemin du lavoir\./);
+      assert.match(six[5], /manquant\. Carreaux\u00a0: toujours néant\. Se rendre chemin du lavoir\./);
       // The paper's foot curls and is stained: the last line must end above it (seen on the screenshot: it does, with a line to spare).
       const foot = await page5.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return (box.bottom - last.bottom) / box.height; });
       await shot(fullest, 'poste-main-courante-six-lignes-' + side(phone));
@@ -386,7 +386,7 @@ try {
       const alone = await open(dawn7(held(day(6), 2)), phone);
       assert.deepEqual(await sheetOf(alone), [
         'Retrait d’un dépôt sans bon, quincaillerie.',
-        'Un détecteur de mouvement du poste, retrouvé chez le contrevenant. Réparation non conforme : dix secondes.',
+        'Un détecteur de mouvement du poste, retrouvé chez le contrevenant. Réparation non conforme\u00a0: dix secondes.',
         'Fait chemin du lavoir, à l’aube.',
       ]);
       await shot(alone, 'aube-7-pv-detecteur-seul-' + side(phone));
@@ -402,7 +402,7 @@ try {
       const rows = await sheetOf(both);
       assert.equal(rows.length, 8, rows.join(' | '));
       assert.match(rows[0], /^Bris de scellé n° \d+\.$/);
-      assert.equal(rows[5], 'Un détecteur de mouvement du poste, retrouvé chez le contrevenant. Réparation non conforme : dix secondes.');
+      assert.equal(rows[5], 'Un détecteur de mouvement du poste, retrouvé chez le contrevenant. Réparation non conforme\u00a0: dix secondes.');
       assert.match(rows[6], /^Carreaux/);
       await shot(both, 'aube-7-pv-complet-' + side(phone));
       await both.close();

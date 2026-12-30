@@ -1,5 +1,5 @@
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, putAway } from '../engine/dom';
 import './prompt-told.css';
 
 /** Capture held gestures on the layer because advancing the scene replaces its prompt buttons. */
@@ -46,9 +46,20 @@ export function bindPromptButton(button: HTMLButtonElement, layer: HTMLElement, 
 export function replacePrompts(layer: HTMLElement, nodes: HTMLElement[], fallback: HTMLElement, showLegend = true): void {
   const active = document.activeElement;
   const id = active instanceof HTMLElement && layer.contains(active) ? active.dataset['promptFocus'] : undefined;
+  // One more thing to do, or one less, is no reason for the others to come in again.
+  const there = new Set([...layer.children].filter(node => !node.classList.contains('put-away')).map(node => (node as HTMLElement).dataset['promptFocus']));
+  for (const node of nodes) node.classList.toggle('stays', there.has(node.dataset['promptFocus']));
   layer.replaceChildren(...nodes);
   if (showLegend) tell(nodes, fallback);
   if (id) (layer.querySelector<HTMLElement>(`[data-prompt-focus="${CSS.escape(id)}"]`) ?? fallback).focus({ preventScroll: true });
+}
+
+/** Things to say come and go together: once one is said, or the moment has passed, they dissolve. Others that come meanwhile take their place at once. */
+export function replaceAnswers(layer: HTMLElement, nodes: HTMLElement[], fallback: HTMLElement): void {
+  if (nodes.length) return replacePrompts(layer, nodes, fallback, false);
+  const focused = layer.contains(document.activeElement);
+  for (const said of [...layer.children] as HTMLElement[]) if (!said.classList.contains('put-away')) putAway(said);
+  if (focused) fallback.focus({ preventScroll: true });
 }
 
 /**

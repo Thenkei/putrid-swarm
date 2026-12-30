@@ -12,6 +12,7 @@ import { approachFrom, type Trail } from '../core/yard-forecast';
 import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
+import { closeOnAnswer, closeSoftly, closeThenAnswer } from '../engine/shade';
 import { deviceArt } from '../render/defenses';
 import type { View } from '../render/projection';
 import { markPaths, trailTarget } from './approach-report';
@@ -135,9 +136,15 @@ export function openDusk(state: GameState, work: Work, getPicture: () => Picture
   const dialog = el('dialog', { class: 'modal dusk-check' });
   const leave = (choice: Choice) => {
     if (!dialog.open) return;
-    dialog.close();
-    dialog.remove();
-    done(choice);
+    const answer = () => {
+      dialog.remove();
+      done(choice);
+    };
+    // The night comes down on the window, which dissolves in it: the yard is not lit again before it.
+    if (choice === 'wait') closeOnAnswer(dialog, () => done(choice), () => dialog.remove());
+    // What it leads to opens over it as it goes: the yard does not flash between the two. Not with the painted yard in it.
+    else if (desktop && choice !== 'stay') closeThenAnswer(dialog, answer);
+    else closeSoftly(dialog, answer);
   };
   const picture = desktop ? null : getPicture();
   const routes = picture && approaches(state, picture, leave);
@@ -155,7 +162,7 @@ export function openDusk(state: GameState, work: Work, getPicture: () => Picture
   }) : [];
   const choices = el('div', { class: 'dusk-tasks' }, [
     canLeave(state) && el('button', { class: 'dusk-task convoy-warning', onClick: () => leave('stay') }, [
-      el('span', {}, [el('b', { text: L('Le convoi partira sans toi', 'The convoy will leave without you') }),
+      el('span', {}, [el('b', { text: L('Le convoi partira sans vous', 'The convoy will leave without you') }),
         el('small', { text: L('Revenir à la cour · départ jusqu’à 10 h', 'Back to the yard · leave by 10 am') })]),
     ]),
     ...(desktop ? warnings(state) : [el('h3', { text: L('Encore possible aujourd’hui', 'Still possible today') })]),
@@ -166,7 +173,7 @@ export function openDusk(state: GameState, work: Work, getPicture: () => Picture
     ]) : null,
   ]);
   if (!desktop && choices.childElementCount === 1) choices.replaceChildren(el('p', { class:'muted',
-    text:L('Plus de travaux à temps. Vérifie une dernière fois les accès.', 'No time for more work. Check the approaches one last time.') }));
+    text:L('Plus de travaux à temps. Vérifiez une dernière fois les accès.', 'No time for more work. Check the approaches one last time.') }));
   const minutes = daylightMinutes(state.hoursLeft);
   dialog.classList.toggle('dusk-compact', desktop);
   dialog.classList.toggle('dusk-brief', !desktop && !plans.length && choices.childElementCount < 3);

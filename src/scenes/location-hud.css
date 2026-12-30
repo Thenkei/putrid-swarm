@@ -5,7 +5,7 @@
 }
 .place-desktop .topbar .place-name {
   position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:.78em;
-  font-size:1.16em; font-weight:600; color:#f5deb6; letter-spacing:.11em;
+  font-size:1.16em; font-weight:600; color:#f5deb6; letter-spacing:.11em; transition:opacity .18s ease-out;
 }
 .place-desktop .place-name::before, .place-desktop .place-name::after {
   content:''; width:3.3em; height:1px; background:linear-gradient(90deg,transparent,#bc8d4a);
@@ -134,7 +134,7 @@
 .place-desktop:has(.loot-pop) .supply-status { visibility:hidden; }
 .place-desktop:has(.garage-loaded-moped) .location-status { left:31%; }
 .place-desktop:has(.garage-loaded-moped) .place-shelf .cost { flex-wrap:wrap; max-width:250px; gap:3px 6px; }
-.place-desktop :is(.garage-load,.garage-moped-memory:not([hidden])) { bottom:125px; }
+.place-desktop :is(.garage-load,.garage-moped-memory) { bottom:125px; }
 
 /* No permanent instructions at the foot of the room. Keep consequential
    messages and expose the player's return target when it is relevant. */
@@ -149,9 +149,18 @@
 }
 .place-desktop .loc-title .place-notice { color:var(--cream); }
 .place-desktop .loc-title .conceal-button { pointer-events:auto; }
-#ui .place-desktop:has(.garage-load,.garage-moped-memory:not([hidden]),.supply-status,.stash[open]) .place-under .loc-title {
+#ui .place-desktop:has(.garage-load,.supply-status) .place-under .loc-title,
+#ui .place-desktop:has(.garage-moped-memory:not([hidden])) .place-under .loc-title:has(.is-cancelling) {
   top:74px; bottom:auto;
 }
+/* A thought is told in the place of the note, which is back with its last word. */
+.place-desktop .loc-title { transition:opacity .18s ease-out, translate .18s ease-out; }
+.place-desktop:has(.garage-moped-memory:not([hidden])) .loc-title:not(:has(.is-cancelling)) { opacity:0; }
+/* Nor is the note of the place left lying under what is told of the daisies. */
+#ui:has(> .flower-scene[open]) .place-desktop .loc-title { opacity:0; }
+/* So it is while the trunk is open beside it. The way out of the search for a hiding place only steps aside. */
+.place-desktop:has(.stash[open]):not(:has(.garage-load,.supply-status)) .loc-title:not(:has(.is-cancelling)) { opacity:0; }
+.place-desktop:has(.stash[open]):not(:has(.garage-load,.supply-status)) .loc-title:has(.is-cancelling) { translate:110px; }
 @media (hover:none) {
   .place-desktop .place-under .loc-title:has(.conceal-button) { display:flex; }
   .place-desktop .loc-title .conceal-button:not(.is-cancelling) { display:inline-flex; min-height:44px; }
@@ -184,11 +193,22 @@
 .place-desktop .loot-pop .find-details .res { font-size:23px; }
 .place-desktop .loot-pop .find-details img { width:36px; height:30px; }
 .place-desktop .loot-pop .loot-clean { font-size:19px; }
-#stage:has(.place-desktop:not([inert])) #subtitle { bottom:128px; }
-#stage:has(.place-desktop:not([inert])) #toast { inset:76px 280px auto; text-align:center; }
+/* Between the trunk and the way home, under the notes and the finds. */
+#stage:has(.place-desktop:not([inert])) #subtitle { bottom:14px; max-width:570px; }
+:root[data-text-size=large] #stage:has(.place-desktop:not([inert])) #subtitle { left:594px; font-size:25px; }
+/* Four kinds of things in the boot, or three in large text, and their counts come up to that place. So does the moped. */
+#stage:has(.place-desktop:not([inert]) :is(.garage-loaded-moped, .cargo-stock :nth-child(4 of .res:not([data-amount="0"])))) #subtitle,
+:root[data-text-size=large] #stage:has(.place-desktop:not([inert]) .cargo-stock :nth-child(3 of .res:not([data-amount="0"]))) #subtitle {
+  left:50%; top:var(--line-head); bottom:auto; max-width:720px;
+}
+/* A note is read in the bar, in the place of the name. Over the picture it lay on what hangs high on a wall, and on its card. */
+#stage:has(.place-desktop:not([inert])) #toast { top:calc(28.5px * var(--hud-scale) - 17px); }
+#stage:has(.place-desktop:not([inert])) #toast:not(.moves) .toast,
+#stage:has(.place-desktop[inert]) #toast.moves .toast { padding-block:4px 2px; }
+#stage:has(#toast > *) .place-desktop:not([inert]) .place-name { opacity:0; }
 
 #ui dialog.place-choice {
-  pointer-events:auto; width:min(440px,93vw); margin:auto; padding:22px; background:linear-gradient(160deg,#38281a,#1e140d 80%);
+  pointer-events:auto; width:min(440px,93 * var(--vw)); margin:auto; padding:22px; background:linear-gradient(160deg,#38281a,#1e140d 80%);
   color:var(--cream); border:1px solid #ad7843; border-radius:6px; box-shadow:0 7px 30px #130802bd,inset 0 0 0 2px #1d1008;
   font-size:19px;
 }

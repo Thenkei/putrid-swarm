@@ -1,0 +1,15 @@
+{
+  "id": "board_falls_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A wooden board loaded with metal tools falls on a concrete floor, clattering. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:25.000Z",
+  "bytes": 26792,
+  "sha256": "67377a5e96ead102d4865b6584e41e11422a421dc8d1eb3579fe9c11a814750e"
+}

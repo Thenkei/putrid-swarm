@@ -1,0 +1,15 @@
+{
+  "id": "wiper_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Close-up foley: a worn rubber wiper blade juddering once across a dry car windshield, a low stuttering squeak that lasts half a second. One pass only. No rain, no engine, no voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.8,
+    "prompt_influence": 0.7
+  },
+  "generatedAt": "2026-12-29T23:48:22.000Z",
+  "bytes": 13835,
+  "sha256": "cf406a24cbcf58cbad09ed65d96fdbf7a6816223afb73a53a7a63a44e1299b5a"
+}

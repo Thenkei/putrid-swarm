@@ -4,7 +4,7 @@
 [data-lead=stash] strong::before, .place-list-item[data-ribbon] b::before {
   content:"";
   display:inline-block;
-  background:center / contain no-repeat url('./stash-ribbon.svg');
+  background:center / contain no-repeat url('../assets/stash-ribbon.webp');
   filter:drop-shadow(0 1px 1px #0f1723aa);
   pointer-events:none;
 }
@@ -14,8 +14,10 @@
   aspect-ratio:1;
   top:0;
   right:0;
-  transform:translate(44%,-48%) rotate(9deg);
+  transform:translate(58%,-52%) rotate(9deg);
 }
+/* That sign touches the edge of the map: its bow would be cut in two. */
+.pin[data-stash][data-pin=townhall] .tag::after { right:auto; left:0; transform:translate(-62%,-54%) scaleX(-1) rotate(9deg); }
 [data-lead=stash] strong::before, .place-list-item[data-ribbon] b::before {
   width:1.28em; height:1.2em; vertical-align:middle; margin-right:5px;
 }
@@ -103,7 +105,7 @@
   transform:translate(-50%,-44%) rotate(-7deg);
   filter:drop-shadow(0 3px 2px #0b0b16bd);
 }
-.stash-tie[data-ribbon=torn], .place-list-item[data-ribbon=torn] b::before { background-image:url('./stash-torn.svg'); }
+.stash-tie[data-ribbon=torn], .place-list-item[data-ribbon=torn] b::before { background-image:url('../assets/stash-ribbon-torn.webp'); }
 .place-art .stash-tie[data-ribbon=torn] { width:42px; height:38px; transform:translate(-50%,-44%) rotate(7deg); }
 .stash-tie[data-receipt] { translate:-15px 0; }
 .place-art .place-shape.is-target {

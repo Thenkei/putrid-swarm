@@ -132,7 +132,7 @@ describe('the shade turned down onto the ashtray', () => {
     expect(shade(markEpic(print, 'found.shade'))).toBeUndefined();
     const note = shade(setLamp(print))!;
     expect(note.page).toBe('photo');
-    expect(note.text).toBe('Abat-jour rabattu sur le cendrier. Sur son tirage, on ne voit pas la lampe : seulement ce qu’elle éclaire.');
+    expect(note.text).toBe('Abat-jour rabattu sur le cendrier. Sur son tirage, on ne voit pas la lampe\u00a0: seulement ce qu’elle éclaire.');
     expect(note.picture?.crop).toBeTruthy();
   });
 });

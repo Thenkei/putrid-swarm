@@ -54,7 +54,8 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   const lost = report?.lost ?? (rang ? 0 : noiseLosses(street) - noiseLosses(street - bill.noise));
   const charge = el('strong', { class: 'search-cost paid', text: fmt(s.scavenge.spent, { duration: durationLabel(spent) }) });
   const loss = lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: lost }) : '';
-  const level = street % NOISE_PER_LOST_SEARCH;
+  // The noise that costs a search fills the gauge. It is empty again from the next one: shown so here, it read as silence.
+  const level = street % NOISE_PER_LOST_SEARCH || (lost ? NOISE_PER_LOST_SEARCH : 0);
   const noise = el('span', { class: 'review-noise', title: s.streetNoise.hint }, [
     s.streetNoise.label + ' +' + bill.noise + ' ',
     el('b', { text: '●'.repeat(level) + '○'.repeat(NOISE_PER_LOST_SEARCH - level) }),
@@ -64,6 +65,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
   inspectButton.setAttribute('aria-keyshortcuts', 'H ?');
   const art = el('aside', { class: 'review-photo' }, [windowView(photo.dataset.place, street, bill.divertedAt), inspectButton, stamp]);
+  if (photo.dataset.light) art.dataset.light = photo.dataset.light;
   art.style.backgroundImage = photo.style.backgroundImage;
   art.style.backgroundPosition = photo.style.backgroundPosition;
   const detail = photo.querySelector('.salvage-detail');

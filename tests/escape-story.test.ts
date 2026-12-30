@@ -82,8 +82,8 @@ it('remembers who holds the pink dance ticket on the last bus, including after a
   const posted = { ...answered, flags: { ...answered.flags, [DANCE.posted]: 5 } };
   const restored = deserialize(serialize({ ...posted, phase: 'escape', escape: solo }))!;
   expect(scene(solo, read).text).toBe(scene(solo).text);
-  expect(scene(solo, carried).text).toContain('Cette fois, la première ?');
-  expect(scene(solo, answered).text).toContain('son « Oui » dans la poche');
+  expect(scene(solo, carried).text).toContain('Cette fois, la première\u00a0?');
+  expect(scene(solo, answered).text).toContain('son «\u00a0Oui\u00a0» dans la poche');
   const reunion = scene(restored.escape!, restored);
   expect(reunion.text).toContain('souliers pleins d’herbe');
   expect(reunion.text).toContain('Ils dansent encore');

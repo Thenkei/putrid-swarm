@@ -7,6 +7,7 @@ import { el } from '../engine/dom';
 import { dayKey } from '../engine/bindings';
 import { S, daylightLabel, durationLabel, fmt, line as L } from '../engine/i18n';
 import { svg } from '../engine/svg';
+import { closeSoftly, closeThenAnswer } from '../engine/shade';
 import { daylightMeter, periodChip } from './common';
 import { desktopClock } from './yard-desktop';
 import './location-hud.css';
@@ -59,17 +60,13 @@ export function searchQuote(search: ReturnEstimate | null, stash: ReturnEstimate
 function choice(app: App, kind: string, title: string, body: HTMLElement, back: string, action: string, proceed: () => void) {
   const dialog = el('dialog', { class: 'place-choice ' + kind });
   dialog.setAttribute('aria-label', title);
-  const cancel = el('button', { class: 'btn', text: back, onClick: () => dialog.close() });
-  const accept = el('button', { class: 'btn btn-primary', text: action, onClick: () => {
-    if (!dialog.open) return;
-    dialog.close();
-    proceed();
-  } });
+  const cancel = el('button', { class: 'btn', text: back, onClick: () => closeSoftly(dialog) });
+  const accept = el('button', { class: 'btn btn-primary', text: action, onClick: () => closeThenAnswer(dialog, proceed) });
   dialog.append(el('h2', { text: title }), body, el('div', { class: 'actions' }, [cancel, accept]));
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('click', event => {
     const r = dialog.getBoundingClientRect();
-    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeSoftly(dialog);
   });
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   app.ui.append(dialog);

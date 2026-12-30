@@ -44,6 +44,13 @@ async function run(lang, width, height, reducedMotion) {
     if(id==='camper'){
       const greeting=page.getByRole('dialog',{name:lang==='fr'?'Devant l’épicerie':'Outside the grocery'});
       await greeting.getByRole('button',{name:'OK',exact:true}).waitFor();
+      // They have come out: the street in front of the shop is the whole screen, painted, and the shop is behind it.
+      await page.waitForFunction(()=>{
+        const street=document.querySelector('.greeting .street'), {width,height}=street;
+        return street.getContext('2d').getImageData(width>>1,height>>1,1,1).data[3]===255;
+      });
+      const [street,stage]=await Promise.all(['.greeting .street','#game'].map(shown=>page.locator(shown).boundingBox()));
+      for(const side of ['x','y','width','height'])assert.ok(Math.abs(street[side]-stage[side])<1,'the street covers the stage: '+side);
       await shot('greeting-family');
       await page.keyboard.press('Enter');
       // The camper takes focus straight from the family, with no keyboard input to the room.
@@ -108,6 +115,8 @@ async function run(lang, width, height, reducedMotion) {
     }
     await meet('dispute');
     assert.equal(await card.locator('.tin-washer').count(),3);
+    // The washers and the ticket are pictures: without them the lid and the bag would be bare.
+    await card.locator('.meeting-figure image').evaluateAll(nodes=>Promise.all(nodes.map(node=>Object.assign(new Image(),{src:node.href.baseVal}).decode())));
     const before = await save();
     const bounds = await reply('share').boundingBox();
     await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
@@ -154,9 +163,15 @@ async function run(lang, width, height, reducedMotion) {
       assert.equal(await card.locator('.meeting-witness').getAttribute('data-standing'),id==='van'?'grudge':'owes');
       if (id==='committee') {
         assert.equal(await card.locator('.toll-mark').count(),4);
+        const ink=()=>card.locator('.toll-mark path').first().evaluate(mark=>getComputedStyle(mark).fill);
+        const written=await ink();
+        await reply('pay').hover();
+        assert.notEqual(await ink(),written,'her strokes turn red when they are paid');
         await gesture('favor');
       }
       await gesture('detour');
+      // The way round is the painting of that very road, lit.
+      assert.match(await card.locator('.meeting-track image').getAttribute('href'),id==='van'?/plate_van/:/plate_roadblock/);
       await gesture('bargain');
       await reply('bargain').click();
       await page.locator('.meeting [data-outcome=bargained]').waitFor();

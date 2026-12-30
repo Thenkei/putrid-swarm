@@ -2,6 +2,7 @@
 // which keeps the phase order (day → night → morning → …) readable and avoids import knots.
 
 import { epicFlag } from '../core/epics';
+import { dawnDue } from '../core/dawn-due';
 import { shedInYard } from '../core/shed-time';
 import type { ChapterId } from '../core/chapters';
 import { LOCATIONS } from '../core/data/locations';
@@ -48,17 +49,17 @@ export function goDay(app: App, options: DayOptions = {}): void {
 }
 export function goMap(app: App, lead?: LocationId | MapDraft): void {
   // The notebook can also request a trip directly from a lead.
-  if (app.state && shedInYard(app.state)) return app.toast(L('Passe à la remise avant de prendre le break.', 'Check the shed before driving out.'));
+  if (app.state && shedInYard(app.state)) return app.toast(L('Passez à la remise avant de prendre le break.', 'Check the shed before driving out.'));
   app.go(() => new MapScene(app, lead));
 }
 /** Both the drive and Continue enter the same uncommitted road choice. */
-export function goOutbound(app: App, windscreen?: HTMLCanvasElement, seamless = false): void {
+export function goOutbound(app: App, seamless = false): void {
   const state = app.state;
   if (!state?.outbound) return goMap(app);
   const { stop, selected, searches, destination } = state.outbound;
   const target = departureTarget(state, selected, searches[selected]);
   if (stop === 'herd') return app.go(() => new CrossingScene(app, destination, target));
-  app.go(() => new RoadsideScene(app, state, destination, stop, windscreen, target), seamless ? 'cut' : 'fade');
+  app.go(() => new RoadsideScene(app, state, destination, stop, target), seamless ? 'cut' : 'fade');
 }
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void =>
   app.go(() => id === 'garage' && app.state && atShutter(app.state)
@@ -67,7 +68,7 @@ export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
 export function goNightfall(app: App, dusk?: DuskView): void {
   if (pastDemo(app)) return app.go(() => new DemoEnd(app));
-  if (app.state && shedInYard(app.state)) return app.toast(L('Passe à la remise avant la nuit.', 'Check the shed before nightfall.'));
+  if (app.state && shedInYard(app.state)) return app.toast(L('Passez à la remise avant la nuit.', 'Check the shed before nightfall.'));
   app.go(() => new NightfallScene(app, dusk));
 }
 export const goNight = (app: App): void => app.go(() => new NightScene(app));
@@ -92,7 +93,7 @@ export const chapterEndPlate = (chapter: ChapterId): string => CHAPTER_SCENES[ch
 export const goFinale = (app: App, options: FinaleOptions = {}): void => app.go(() => new FinaleScene(app, options));
 
 export function replayChapter(app: App, id: Replay, state: GameState) {
-  app.beginReplay(state, el('button',{class:'replay-exit',text:L('Quitter la reprise','Exit replay'),onClick:()=>goTitle(app)}));
+  app.beginReplay(state, el('button',{class:'btn replay-exit',text:L('Quitter la reprise','Exit replay'),onClick:()=>goTitle(app)}));
   if (id==='escape') goEscape(app);
   else if (id==='finale') goFinale(app);
   else goChapter(app,id);
@@ -155,10 +156,12 @@ export function resumeGame(app: App, state: GameState): void {
     case 'night':
       goNightfall(app);
       break;
-    // A run that is over reopens on its end screen, from which the song can still be played again.
+    // A run that is over reopens on its end screen, from which the song can still be played again; a page closed
+    // on the seventh dawn, on that dawn.
     case 'lost':
     case 'held':
-      goEnd(app);
+      if (dawnDue(state)) goFinale(app);
+      else goEnd(app);
       break;
   }
 }

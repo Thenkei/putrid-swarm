@@ -7,6 +7,7 @@ import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMech
 import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef, type SearchSpot } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
+import { owedDawn } from './dawn-due';
 import { signToday } from './day-signs';
 import { markRefuge } from './refuge';
 import type { NightSim } from './night';
@@ -676,7 +677,7 @@ export function concludeNight(state: GameState, sim: NightSim): GameState {
     report,
   );
   if (!report.survived) return { ...base, phase: 'lost' };
-  if (state.day >= LAST_NIGHT) return { ...base, phase: 'held' };
+  if (state.day >= LAST_NIGHT) return owedDawn({ ...base, phase: 'held' });
   return { ...base, phase: 'morning' };
 }
 
@@ -781,6 +782,14 @@ export const daylightMinutes = (hoursLeft: number) => clockMinutes(0) - clockMin
 
 /** The yard closes at 19:00. The desk runs from 21:00 through midnight to 06:00. */
 export const nightClockLabel = (progress: number): string => timeLabel(Math.round((21 + progress * 9) * 60) % (24 * 60));
+
+/** The same hour to the second, as a camera stamps it: read off one clock, it can neither part from the label nor go back. */
+export function nightTimestamp(progress: number): string {
+  const clock = nightClockLabel(progress);
+  // The label rounds to the nearest minute, so a minute of it starts half a minute early.
+  const seconds = clock === '06:00' ? 0 : Math.floor((((21 + progress * 9) * 60 + .5) % 1) * 60);
+  return `${clock}:${String(seconds).padStart(2, '0')}`;
+}
 
 export const clockLabel = (hoursLeft: number): string => timeLabel(clockMinutes(hoursLeft));
 

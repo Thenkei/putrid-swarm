@@ -1,11 +1,11 @@
 import { canWindTape, sleeveKept, TAPE_FREE_HOURS, tvCorner } from '../core/tape';
 import type { GameState } from '../core/types';
-import { el } from '../engine/dom';
+import { el, putAway } from '../engine/dom';
 import { durationLabel, line as L } from '../engine/i18n';
 import type { Lived } from './lived-scene';
 import type { paintedRoom } from './painted-room';
 import { sleeveButton } from './vhs-sleeve';
-import { pencilWinder } from './vhs-winder';
+import { pencilWinder, warmWinder } from './vhs-winder';
 import './television.css';
 
 export interface Television {
@@ -21,6 +21,7 @@ export function television(scene: Lived, room: ReturnType<typeof paintedRoom>, s
   dialog.querySelector('.tv-strip')?.remove();
   const strip = el('div', { class: 'work-progress tv-strip' });
   const stage = tvCorner(state);
+  if (stage === 'jammed') void warmWinder();
   const points = room.board.querySelectorAll<HTMLButtonElement>('.room-point');
   const deck = L('Lecteur', 'VCR');
   const labels = stage === 'card' ? [L('Carton', 'Card'), deck, L('Verrou', 'Bolt')] : [deck];
@@ -46,7 +47,7 @@ export function television(scene: Lived, room: ReturnType<typeof paintedRoom>, s
   let winder: ReturnType<typeof pencilWinder> | undefined;
   function select(index: number | null) {
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
-    winder?.root.remove();
+    if (winder) putAway(winder.root);
     winder = undefined;
     if (stage === 'jammed' && index !== null) {
       const advance = choices.querySelector<HTMLButtonElement>('button')!;

@@ -120,7 +120,7 @@ describe('the television corner on day 4', () => {
   });
 
   it('puts the four stills of the film on the back of the sleeve, and a fifth torn off, as it is pocketed and in the notebook', () => {
-    const back = 'Au dos, quatre vignettes : les halles, le cinéma, le dessous des rails, le garage. La cinquième est arrachée.';
+    const back = 'Au dos, quatre vignettes\u00a0: les halles, le cinéma, le dessous des rails, le garage. La cinquième est arrachée.';
     expect(story('vhs').result).toBe('La ficelle serre encore le bordereau. Tu gardes la jaquette et la dédicace du facteur. ' + back);
     const kept = notebookEntries(markEpic(on(TAPE_NIGHT), 'vhs')).find(entry => entry.id === 'vhs.kept')!;
     // The note ends on what he means to do with it: the film is for tonight, before they come.
@@ -296,7 +296,7 @@ describe('what the tape leaves in the notebook later', () => {
     expect(sleeveSeen(slip)).toBe(true);
     expect(tapeEcho(slip)).toBe(true);
     const echo = notebookEntries(slip).find(entry => entry.id === 'tape.echo')!;
-    expect(echo.text).toBe('Au jour 4, j’ai dit que la cassette n’était pas perdue, qu’elle était chez moi. Sur le double de Gérard, ce matin : « Une mobylette, retrouvée chez le client. »');
+    expect(echo.text).toBe('Au jour 4, j’ai dit que la cassette n’était pas perdue, qu’elle était chez moi. Sur le double de Gérard, ce matin\u00a0: «\u00a0Une mobylette, retrouvée chez le client.\u00a0»');
     // No sleeve read, so nothing said; no moped on the slip, so nothing to set it beside.
     expect(tapeEcho(dawn(withMoped(played('rewound'))))).toBe(false);
     expect(tapeEcho(dawn(readSleeve(played('rewound'))))).toBe(false);

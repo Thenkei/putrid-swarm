@@ -63,6 +63,16 @@ try {
       await help('menu', /touches|keys/i);
       await prefs();
       await shot('display');
+      // Nothing of the browser shows through a window of the game: no words lit in blue, no menu, no ghost of a picture.
+      const traces = await locator('.pc-settings').evaluate(sheet => {
+        const refused = event => !sheet.dispatchEvent(event);
+        return {
+          words: getComputedStyle(sheet.querySelector('button')).userSelect,
+          menu: refused(new MouseEvent('contextmenu', { bubbles:true, cancelable:true })),
+          ghost: refused(new DragEvent('dragstart', { bubbles:true, cancelable:true })),
+        };
+      });
+      assert.deepEqual(traces, { words:'none', menu:true, ghost:true }, 'the browser shows through a window');
       await click('[data-pref=size]');
       await tab(1);
       await click('[data-action=notebook]');

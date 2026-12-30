@@ -9,6 +9,7 @@ import { dayOf, type Checkpoint } from '../engine/campaign-storage';
 import { el } from '../engine/dom';
 import { S, fmt, line as L } from '../engine/i18n';
 import { hush } from '../engine/voice';
+import { closeOnAnswer, closeSoftly } from '../engine/shade';
 import { printView } from '../render/night-tracks';
 import { prepareWorld } from '../render/world';
 import { drawYardPicture } from '../render/yard-picture';
@@ -88,9 +89,11 @@ export function openRewind(app: App, current: GameState, onCancel?: () => void):
     onClick: () => {
       if (!confirming) return;
       const { point, state } = choices[active]!;
-      dialog.close('resume');
-      app.rewind(point, state);
-      resumeGame(app, state);
+      dialog.returnValue = 'resume';
+      closeOnAnswer(dialog, () => {
+        app.rewind(point, state);
+        resumeGame(app, state);
+      });
     },
   });
   accept.hidden = true;
@@ -139,7 +142,7 @@ export function openRewind(app: App, current: GameState, onCancel?: () => void):
     warning.replaceChildren(
       el('h2', { text: L('Revenir à ce moment ?', 'Return to this moment?') }),
       el('strong', { text: date(point) + ' · ' + hour(point) }),
-      el('p', { text: L('La suite de cette partie sera remplacée. Tes notes et les fins découvertes restent.',
+      el('p', { text: L('La suite de cette partie sera remplacée. Vos notes et les fins découvertes restent.',
         'Later progress will be replaced. Your notes and discovered endings stay.') }),
     );
     if (index > 0) warning.append(el('p', { class: 'rewind-erased', text: fmt(L(
@@ -153,7 +156,7 @@ export function openRewind(app: App, current: GameState, onCancel?: () => void):
   }
 
   function cancel() {
-    if (!confirming) { dialog.close(); return; }
+    if (!confirming) { closeSoftly(dialog); return; }
     confirming = false;
     list.hidden = hint.hidden = false;
     back.removeAttribute('aria-describedby');

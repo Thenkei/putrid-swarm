@@ -1,0 +1,15 @@
+{
+  "id": "river_splash_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Big water splash as a car wheel hits a shallow river, spray falling back. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:16.000Z",
+  "bytes": 24702,
+  "sha256": "381a49cc12fcd9aea349fb4a4869dfe2cd76ac71c9491d52e42697ed88b1f27d"
+}

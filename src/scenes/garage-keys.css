@@ -1,8 +1,8 @@
 .garage-key-dialog {
-  width: min(1000px, 95vw, 141dvh);
-  max-height: 96dvh;
+  width: min(1000px, 95 * var(--vw), 141 * var(--vh));
+  max-height: calc(96 * var(--vh));
   margin: auto;
-  padding: clamp(10px, 1.8vw, 20px);
+  padding: clamp(10px, 1.8 * var(--vw), 20px);
   overflow: auto;
   border: 1px solid #96734d;
   background: #211d18;
@@ -12,7 +12,7 @@
 }
 .garage-key-dialog::backdrop { background: #100d0ae6; }
 #ui > .garage-key-dialog { pointer-events: auto; }
-.garage-key-dialog h2 { margin: 0 0 8px; font: 600 clamp(21px, 3.4vh, 30px) var(--slab-font); }
+.garage-key-dialog h2 { margin: 0 0 8px; font: 600 clamp(21px, 3.4 * var(--vh), 30px) var(--slab-font); }
 .garage-key-dialog h2:focus { outline: none; }
 .garage-key-frame { position: relative; isolation: isolate; }
 .garage-key-scene {
@@ -37,16 +37,14 @@
 .garage-finds .garage-key-spot { transform: translate(-50%, -50%); }
 .garage-key-spot[data-place=pocket] { left: 57.2%; top: 15.8%; width: 4.4%; height: 9%; }
 .garage-key-spot[data-place=cart] { left: 86.3%; top: 38.1%; width: 3.3%; height: 7%; }
-.garage-key-spot > .garage-door-ring {
+.garage-ring-afar {
   position: absolute; left: 50%; top: 50%; width: 1.15cqw; transform: translate(-50%, -24%);
   filter: saturate(.66) brightness(.90) drop-shadow(0 .06cqw .04cqw #312016); pointer-events: none;
 }
-.garage-door-ring { position: relative; display: block; aspect-ratio: 1; container-type: inline-size; filter: drop-shadow(1px 2px 1px #27190fa8); }
-.garage-door-ring::before { content: ''; position: absolute; left: 33%; top: 3%; width: 34%; height: 30%; box-sizing: border-box; border: max(1px, 2.2cqw) solid #be9761; border-radius: 50%; box-shadow: inset 0 1px #f2dbab, 0 1px #493524; }
-.garage-door-ring::after { content: ''; position: absolute; left: 47%; top: 0; width: 7%; height: 7%; border-radius: 50%; background: radial-gradient(at 35% 25%,#b3a494,#4a423b 67%); }
-.garage-ring-key { position: absolute; top: 29%; left: 39%; width: 76%; border: 0; padding: 0; background: transparent; transform-origin: 10% 27.7%; transform: translate(-10%,-27.7%) rotate(118deg); }
-.garage-ring-key[data-slot="1"] { left: 50%; top: 32%; transform: translate(-10%,-27.7%) rotate(89deg); }
-.garage-ring-key:is([data-slot="2"],[data-slot="4"]) { left: 63%; transform: translate(-10%,-27.7%) rotate(61deg); }
+.garage-door-ring { position: relative; display: block; aspect-ratio: 1; filter: drop-shadow(1px 2px 1px #27190fa8); }
+.garage-door-ring::before { content: ''; position: absolute; left: 33%; top: 3%; width: 34%; height: 30%; background: url('../assets/garage-key-ring.webp') center / 100% 100%; }
+.garage-door-ring::after { content: ''; position: absolute; left: 46%; top: 0; width: 8%; height: 8%; background: url('../assets/garage-key-nail.webp') center / contain; }
+.garage-ring-key { position: absolute; width: 76%; border: 0; padding: 0; background: transparent; transform-origin: 10% 27.7%; }
 .garage-ring-key canvas { display: block; width: 100%; height: auto; }
 .garage-ring-key:is(:hover,:focus-visible) canvas { filter: drop-shadow(0 0 2px #fff1b0); }
 .garage-key-detail > .garage-door-ring { position: absolute; left: 43%; top: 13%; width: 40%; }
@@ -62,6 +60,31 @@
   content: ''; position: absolute; inset: 0; background: rgba(40, 30, 90, var(--veil, 0));
   mask: url('../assets/garage-drawer-closed.webp') center / 100% 100% no-repeat;
 }
+/* Pulled, the drawer of the plate, cut out of it, slides from under the lip of the bench and behind the brick post. The
+   cabinet stays as it was until it is there; then the painting has the same drawer in the same place, and all this goes. */
+.garage-drawer-sliding { position: absolute; inset: 0; pointer-events: none; }
+.garage-drawer-sliding * { animation: drawer-cabinet .4s linear both; }
+.garage-drawer-sliding > .garage-drawer-closed:first-child {
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 21.4% 29.9%, 74.5% 8%, 74.5% 23.9%, 21.4% 45.5%, 21.4% 29.9%, 0 0);
+}
+.garage-drawer-sliding > .garage-drawer-closed + .garage-drawer-closed { animation-name: drawer-front; }
+.garage-drawer-way {
+  position: absolute; left: 18.4375%; top: 42.15278%; width: 7.96875%; height: 12.77778%;
+  clip-path: polygon(0 48.9%, 80.9% 0, 100% 0, 100% 100%, 25.5% 100%, 25.5% 76.1%, 29.9% 65.2%, 19.6% 60.9%, 9.8% 55.4%, 0 50.5%);
+}
+.garage-drawer-sliding > .garage-drawer-way { animation-name: drawer-shows; }
+.garage-drawer-open { position: absolute; inset: 0; background: url('../assets/garage-drawer-open.webp') center / 100% 100% no-repeat; }
+.garage-drawer-way > .garage-drawer-open { animation-name: drawer-slides; animation-timing-function: cubic-bezier(.35, .05, .25, 1); }
+.garage-drawer-open::after {
+  content: ''; position: absolute; inset: 0; background: rgba(40, 30, 90, var(--veil, 0));
+  mask: url('../assets/garage-drawer-open.webp') center / 100% 100% no-repeat;
+}
+.place-art:has(> .garage-drawer-sliding) .garage-key-spot[data-place=notebook]::after { animation: drawer-notebook .4s ease-out both; }
+@keyframes drawer-cabinet { 60% { opacity: 1; } to { opacity: 0; } }
+@keyframes drawer-front { 10% { opacity: 1; } 26%, to { opacity: 0; } }
+@keyframes drawer-shows { from, to { opacity: 0; } 14%, 84% { opacity: 1; } }
+@keyframes drawer-slides { from { translate: -18.63% -23.91%; } 84%, to { translate: 0 0; } }
+@keyframes drawer-notebook { from, 45% { opacity: 0; translate: -.6cqw -.7cqw; } 84%, to { opacity: 1; translate: 0 0; } }
 /* The closed front, centred on (287,401.5) of the plate. */
 .garage-key-spot[data-place=drawer] { left: 22.42%; top: 46.53%; width: 4.8%; height: 6.2%; }
 .garage-key-spot[data-place=notebook] { left: 22.15%; top: 47.15%; width: 5.5%; height: 6.5%; }
@@ -81,15 +104,17 @@
 .garage-parked-moped::before { content: ''; position: absolute; inset: 87% 3% -3%; border-radius: 50%; background: #291e1c69; filter: blur(3px); }
 .garage-parked-moped:focus-visible { outline: 0; }
 /* The moped answers in its own shape, under the pointer or the keyboard, as the things of a place do. */
-.garage-parked-moped:is(:hover, :focus-visible) img { filter: brightness(.9) saturate(.8) drop-shadow(0 0 1px #fff0cc) drop-shadow(0 0 2px #fff0ccb0); }
+:root:not([data-keys-lead]) .garage-parked-moped:hover img, [data-keys-lead] .garage-parked-moped:focus-visible img { filter: brightness(.9) saturate(.8) drop-shadow(0 0 1px #fff0cc) drop-shadow(0 0 2px #fff0ccb0); }
 /* What Hugo thinks in front of it is told at the foot of the place, over its lower-left panel: nothing is written on the painting. */
-.garage-moped-memory:not([hidden]) { position: absolute; z-index: 3; pointer-events: auto; left: 18px; bottom: 64px; max-width: 640px; padding: 8px 14px 7px; background: rgba(18, 14, 10, .92); border-left: 3px solid #c9973f; border-radius: 0 6px 6px 0; color: #f2c261; font: italic 18px/1.4 Georgia, 'Times New Roman', serif; text-wrap: pretty; }
+.garage-moped-memory { position: absolute; z-index: 3; pointer-events: auto; left: 18px; bottom: 64px; max-width: 640px; padding: 8px 14px 7px; background: rgba(18, 14, 10, .92); border-left: 3px solid #c9973f; border-radius: 0 6px 6px 0; color: #f2c261; font: italic 18px/1.4 Georgia, 'Times New Roman', serif; text-wrap: pretty; transition: opacity .18s ease-out, display .18s allow-discrete; }
+.garage-moped-memory[hidden] { opacity: 0; }
+@starting-style { .garage-moped-memory { opacity: 0; } }
 /* The moped with its lock open: what loading it costs, and the gesture as the next line. */
 .garage-load { position: absolute; z-index: 2; left: 18px; bottom: 64px; max-width: 640px; padding: 8px 14px 6px; pointer-events: auto; background: rgba(18, 14, 10, .92); border-radius: 6px; color: #f3e8ca; }
 .garage-load p { margin: 0; font: 17px/1.4 Georgia, 'Times New Roman', serif; text-wrap: pretty; }
 .garage-load p b { font: 600 17px/1.2 var(--hud-font); letter-spacing: .06em; color: var(--amber); }
 .garage-load-button { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; margin-top: 2px; padding: 4px 2px 2px; border: 0; background: none; color: #f3e8ca; font: 600 19px/1.25 var(--hud-font); letter-spacing: .04em; cursor: pointer; }
-.garage-load-button::before { content: '›'; content: '›' / ''; color: var(--amber); font-size: 23px; line-height: 1; }
+.garage-load-button::before { content: '›'; content: '›' / ''; color: var(--amber); font-size: 23px; line-height: 1; clip-path: inset(0 0 .16em); } /* no dash under the sign (lived-scene.css) */
 .garage-load-button:is(:hover, :focus-visible) { color: #ffd98a; outline: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 /* The illustrated wagon covers (0,515)–(472,780) on the 1280 × 853 garage plate. */
 .garage-loaded-moped { position: absolute; left: 0; top: 62.2917%; width: 36.875%; height: 36.8056%; pointer-events: none; }
@@ -104,22 +129,22 @@
 }
 .garage-boot-inspect:focus-visible { outline: 2px solid var(--cream); }
 .garage-boot-dialog {
-  width: min(96vw, calc(171dvh - 120px), 1675px); padding: 0; overflow: auto;
+  width: min(96 * var(--vw), calc(171 * var(--vh) - 120px), 1675px); padding: 0; overflow: auto;
 }
 .garage-boot-dialog > img { display: block; width: 100%; height: auto; }
 .garage-boot-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; }
-.garage-boot-actions .btn { margin-left: auto; flex: none; font-size: clamp(14px, 2vw, 18px); }
+.garage-boot-actions .btn { margin-left: auto; flex: none; font-size: clamp(14px, 2 * var(--vw), 18px); }
 @media (width > 1100px) and (height > 620px) and (orientation: landscape) {
   .place-hud:has(.garage-loaded-moped) .loc-title { left: 31%; max-width: calc(69% - 322px); }
 }
 @media (max-width: 640px) {
   /* The stage is small on a phone: the line is set larger there, as the old tag was. */
   .garage-load { max-width: 900px; }
-  .garage-load p, .garage-load p b, .garage-moped-memory:not([hidden]) { font-size: 28px; }
+  .garage-load p, .garage-load p b, .garage-moped-memory { font-size: 28px; }
   .garage-load-button { font-size: 30px; }
-  .garage-moped-memory:not([hidden]) { max-width: 900px; }
+  .garage-moped-memory { max-width: 900px; }
 }
-.garage-key-status { margin: 8px 0; font-size: clamp(15px, 1.65vw, 19px); }
+.garage-key-status { margin: 8px 0; font-size: clamp(15px, 1.65 * var(--vw), 19px); }
 .garage-key-dialog canvas { display: block; width: 100%; height: auto; }
 .garage-key-detail:not([hidden]) {
   position: absolute;
@@ -129,11 +154,11 @@
   align-items: center;
   justify-content: safe center;
   overflow-y: auto;
-  gap: clamp(6px, 1.3vh, 14px);
-  padding: clamp(8px, 2vw, 20px);
+  gap: clamp(6px, 1.3 * var(--vh), 14px);
+  padding: clamp(8px, 2 * var(--vw), 20px);
   background: #18150fe8;
 }
-.garage-key-detail h3 { margin: 0; font: 600 clamp(17px, 2.4vw, 26px) var(--slab-font); }
+.garage-key-detail h3 { margin: 0; font: 600 clamp(17px, 2.4 * var(--vw), 26px) var(--slab-font); }
 .garage-key-rubbing { margin: 0; }
 .garage-key-frame:has(.garage-notebook-spread, [data-view=cart]) { overflow: hidden; }
 .garage-key-detail:has(.garage-notebook-spread) {
@@ -194,28 +219,34 @@
   filter: drop-shadow(0 .09cqw 0 #46382b) drop-shadow(.04cqw .04cqw .035cqw #56422e);
 }
 .garage-try-key { position: relative; min-height: 44px; }
+/* The steering lock seen close (garage-lock.ts). The barrel looks to the left, where the key comes from, along its axis.
+   The slot is at 65.33% of the width. What holds the key is cut off there, so the blade disappears into the slot however
+   it is turned. A key begins so much of its own length to the left of it: 38.6% when it is in to the shoulder, 73.3%
+   when it is in by a third, 100% when it is out, and --stub, which depends on its notches, when it breaks. */
 .garage-ignition {
   position: absolute; right: 4%; bottom: 8%; width: clamp(106px, 30%, 240px); aspect-ratio: 2 / 1;
-  overflow: hidden; border: 1px solid #aa8b64; border-radius: 2px;
-  background: linear-gradient(160deg, #76645170, transparent 46%), repeating-linear-gradient(169deg, #382d26 0 2px, #3c3028 2px 6px);
-  box-shadow: inset 0 0 14px #120f0c, 0 3px 8px #120e0bb8;
-  pointer-events: none;
+  overflow: hidden; border: 1px solid #aa8b64; border-radius: 2px; background: #a5380f;
+  box-shadow: 0 3px 8px #120e0bb8; pointer-events: none;
+  /* A turn about the axis of the barrel, as it is seen from the side: round things there are half as wide as high. */
+  --axis: scaleX(1.118) rotateY(-26.57deg);
 }
-.garage-ignition::before {
-  content: ''; position: absolute; right: 11%; top: 24%; width: 26%; aspect-ratio: 1;
-  border: 1px solid #372e25; border-radius: 50%;
-  background: radial-gradient(ellipse 52% 12% at 48% 50%, #221b16 68%, transparent 76%),
-    linear-gradient(148deg, #e0cba3, #a89980 32%, #5b5146 64%, #aba088);
-  box-shadow: 0 2px 4px #15110e, inset 0 0 0 2px #514239;
+.garage-ignition > * { position: absolute; }
+.garage-ignition-frame { inset: 0; width: 100%; height: 100%; }
+.garage-ignition-barrel { left: 59.33%; top: 22%; width: 24%; }
+.garage-ignition-core { left: 59%; top: 37.33%; width: 12.67%; transform: scaleX(.5) rotate(0deg); }
+.garage-ignition-key, .garage-ignition-shade {
+  left: 0; top: 0; width: 65.33%; height: 100%; transform-origin: 100% 50%;
+  clip-path: polygon(-50% -50%, 100% -50%, 100% 150%, -50% 150%);
 }
-.garage-ignition-key {
-  position: absolute; left: 8%; top: 25%; width: 76%;
-  transform-origin: 88% 49%; filter: saturate(.72) drop-shadow(0 2px 1px #21170d);
-}
-.garage-ignition[data-result=wrong] .garage-ignition-key { transform: translateX(-36%); }
-.garage-ignition[data-result=started] .garage-ignition-key { transform: rotate(12deg) scaleY(.47); }
-.garage-ignition[data-result=broken] .garage-ignition-key { transform: translate(-8%, 20%) rotate(-24deg); }
-.garage-ignition[data-result=broken]::before { transform: rotate(-24deg) translateY(3%); }
+.garage-ignition-shade { left: 2.8%; top: 7.7%; opacity: .5; }
+.garage-ignition canvas { position: absolute; left: 100%; top: 26.1%; width: 107.9%; translate: -38.6%; }
+.garage-ignition[data-result=wrong] canvas { translate: -100%; }
+.garage-ignition[data-result=started] .garage-ignition-core { transform: scaleX(.5) rotate(56deg); }
+.garage-ignition[data-result=started] :is(.garage-ignition-key, .garage-ignition-shade) { transform: var(--axis) rotateX(56deg); }
+.garage-ignition[data-result=broken] .garage-ignition-core { transform: scaleX(.5) rotate(17deg); }
+.garage-ignition[data-result=broken] :is(.garage-ignition-key, .garage-ignition-shade) { transform: var(--axis) rotateX(17deg); }
+.garage-ignition canvas.garage-ignition-stub { translate: var(--stub); }
+.garage-ignition canvas.garage-ignition-piece { translate: calc(var(--stub) - 8%) 70%; rotate: -20deg; transform-origin: 17% 48%; }
 @media (prefers-reduced-motion: no-preference) {
   .garage-model-portrait { animation: garage-reveal-model .34s ease-out both; }
   .garage-key-detail:is([data-view=pocket], [data-view=cart]) .garage-ring-key canvas {
@@ -223,11 +254,17 @@
   }
   .garage-key-detail .garage-ring-key:is([data-slot="1"], [data-slot="4"]) { --settle: .04s; }
   .garage-key-detail .garage-ring-key[data-slot="2"] { --settle: .08s; }
-  .garage-ignition[data-result=wrong] .garage-ignition-key { animation: garage-key-reject .46s ease-out both; }
-  .garage-ignition[data-result=resists] .garage-ignition-key { animation: garage-key-catch .47s ease-out both; }
-  .garage-ignition[data-result=started] .garage-ignition-key { animation: garage-key-release .55s ease-in-out both; }
-  .garage-ignition[data-result=broken] .garage-ignition-key { animation: garage-key-snap .38s ease-out both; }
-  .garage-ignition[data-result=broken]::before { animation: garage-lock-snap .38s ease-out both; }
+  .garage-ignition { animation: window-opens .1s ease-out; }
+  .garage-ignition[data-result=wrong] canvas { animation: garage-key-reject .46s ease-out both; }
+  .garage-ignition[data-result=resists] canvas { animation: garage-key-enter .47s ease-out both; }
+  .garage-ignition[data-result=resists] :is(.garage-ignition-key, .garage-ignition-shade) { animation: garage-key-catch .47s ease-out both; }
+  .garage-ignition[data-result=started] canvas { animation: garage-key-enter .55s ease-in-out both; }
+  .garage-ignition[data-result=started] :is(.garage-ignition-key, .garage-ignition-shade) { animation: garage-key-release .55s ease-in-out both; }
+  .garage-ignition[data-result=started] .garage-ignition-core { animation: garage-core-release .55s ease-in-out both; }
+  .garage-ignition[data-result=broken] :is(.garage-ignition-key, .garage-ignition-shade) { animation: garage-key-force .38s ease-out both; }
+  .garage-ignition[data-result=broken] .garage-ignition-core { animation: garage-core-force .38s ease-out both; }
+  .garage-ignition canvas.garage-ignition-stub { animation: garage-key-wrench .38s ease-out both; }
+  .garage-ignition canvas.garage-ignition-piece { animation: garage-key-snap .38s ease-out both; }
 }
 @keyframes garage-reveal-model {
   from { opacity: .7; transform: translate(-74%, -44%) scale(.97); }
@@ -236,48 +273,56 @@
   0% { rotate: -9deg; } 30% { rotate: 6deg; } 62% { rotate: -3deg; } 82% { rotate: 1deg; } 100% { rotate: none; }
 }
 @keyframes garage-key-reject {
-  0% { transform: translateX(-48%); } 31% { transform: none; } 46% { transform: translateX(-5%) rotate(-4deg); }
-  59% { transform: none; } 100% { transform: translateX(-36%); }
+  0% { translate: -118%; } 31% { translate: -73.3%; } 46% { translate: -76%; rotate: -1.5deg; }
+  59% { translate: -73.3%; } 100% { translate: -100%; }
 }
+@keyframes garage-key-enter { 0% { translate: -118%; } 33%, 100% { translate: -38.6%; } }
+/* The key has some play, the core does not move. */
 @keyframes garage-key-catch {
-  0% { transform: translateX(-48%); } 33% { transform: none; } 51% { transform: rotate(6deg) scaleY(.8); }
-  68% { transform: translateX(-3%) rotate(-5deg); } 83% { transform: rotate(2deg); } 100% { transform: none; }
+  0%, 33% { transform: var(--axis) rotateX(0deg); } 51% { transform: var(--axis) rotateX(17deg); }
+  68% { transform: var(--axis) rotateX(-9deg); } 83% { transform: var(--axis) rotateX(6deg); } 100% { transform: var(--axis) rotateX(0deg); }
 }
 @keyframes garage-key-release {
-  0% { transform: translateX(-48%); } 32%, 46% { transform: none; }
-  69% { transform: rotate(14deg) scaleY(.38); } 82%, 100% { transform: rotate(12deg) scaleY(.47); }
+  0%, 46% { transform: var(--axis) rotateX(0deg); } 69% { transform: var(--axis) rotateX(62deg); } 82%, 100% { transform: var(--axis) rotateX(56deg); }
 }
+@keyframes garage-core-release {
+  0%, 46% { transform: scaleX(.5) rotate(0deg); } 69% { transform: scaleX(.5) rotate(62deg); } 82%, 100% { transform: scaleX(.5) rotate(56deg); }
+}
+/* Forced, the core gives a little and the key comes half out of it, which is where it breaks. */
+@keyframes garage-key-force {
+  0% { transform: var(--axis) rotateX(0deg); } 41% { transform: var(--axis) rotateX(27deg); } 52%, 100% { transform: var(--axis) rotateX(17deg); }
+}
+@keyframes garage-core-force {
+  0% { transform: scaleX(.5) rotate(0deg); } 41% { transform: scaleX(.5) rotate(27deg); } 52%, 100% { transform: scaleX(.5) rotate(17deg); }
+}
+@keyframes garage-key-wrench { 0% { translate: -38.6%; } 41%, 100% { translate: var(--stub); } }
 @keyframes garage-key-snap {
-  0% { transform: none; } 41% { transform: rotate(8deg) scaleY(.6); }
-  52% { transform: translate(-13%, 24%) rotate(-31deg); } 100% { transform: translate(-8%, 20%) rotate(-24deg); }
-}
-@keyframes garage-lock-snap {
-  0%, 41% { transform: none; } 52% { transform: rotate(-30deg) translateY(5%); }
-  100% { transform: rotate(-24deg) translateY(3%); }
+  0% { translate: -38.6%; rotate: 0deg; } 41% { translate: var(--stub); rotate: 0deg; }
+  52% { translate: calc(var(--stub) - 6%) 12%; rotate: -11deg; } 100% { translate: calc(var(--stub) - 8%) 70%; rotate: -20deg; }
 }
 .garage-parked-moped .garage-frame-number { left: 61.5%; top: 42.2%; font-size: 5.8cqw; opacity: .72; }
 .garage-key-detail[data-view=pocket] { background: #494c52 url('../assets/garage-key-pocket.webp') center / cover; }
 .garage-key-detail[data-view=pocket] > .garage-door-ring { left: 55%; top: 35%; width: 32%; }
-.garage-key-detail[data-view=pocket] > .garage-door-ring::after { display: none; }
+:is(.garage-key-detail[data-view=pocket], .garage-print-photo) > .garage-door-ring::after { display: none; }
 .garage-key-detail[data-view=cart] { background: #663f34 url('../assets/garage-key-cart.webp') center / cover; }
 .garage-key-detail[data-view=cart] > .garage-door-ring { left: 41%; top: 48%; width: 20%; }
 /* Keep the close-up on its painted 16:9 plate. The actions never scroll out of reach. */
 .garage-workshop {
-  width: min(96vw, 1150px); height: min(96dvh, 725px); max-width: 96vw;
-  overflow: hidden; padding: clamp(6px, 1.8dvh, 16px);
-  --gap: clamp(4px, 1.3dvh, 12px);
+  width: min(96 * var(--vw), 1150px); height: min(96 * var(--vh), 725px); max-width: calc(96 * var(--vw));
+  overflow: hidden; padding: clamp(6px, 1.8 * var(--vh), 16px);
+  --gap: clamp(4px, 1.3 * var(--vh), 12px);
 }
 .garage-workshop[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: var(--gap); }
 .garage-workshop h2 {
   display: flex; align-items: baseline; justify-content: space-between; gap: 5px;
-  margin: 0; font-size: clamp(17px, 3.8dvh, 28px); line-height: 1.1;
+  margin: 0; font-size: clamp(17px, 3.8 * var(--vh), 28px); line-height: 1.1;
 }
-.garage-workshop h2 small { flex: none; font: 600 clamp(14px, 2.8dvh, 20px) var(--hud-font); color: #ffcd73; }
+.garage-workshop h2 small { flex: none; font: 600 clamp(14px, 2.8 * var(--vh), 20px) var(--hud-font); color: #ffcd73; }
 .garage-workshop .garage-key-status { margin: 0; line-height: 1.15; text-align: center; text-wrap: balance; }
 .garage-key-actions { display: flex; gap: var(--gap); justify-content: center; }
 .garage-key-actions .btn {
   flex: 1; min-height: 44px; max-width: 360px; padding: 3px 6px;
-  font-size: clamp(14px, 2.4vw, 19px); line-height: 1.05; letter-spacing: .02em; text-wrap: balance;
+  font-size: clamp(14px, 2.4 * var(--vw), 19px); line-height: 1.05; letter-spacing: .02em; text-wrap: balance;
 }
 .garage-inspection, .garage-gallery { display: grid; gap: var(--gap); min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .garage-inspection:has(.garage-key-paper) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
@@ -291,21 +336,21 @@
   background: #30271f; border: 1px solid #735b3d; border-radius: 4px;
 }
 .garage-key-tray button:is(:hover, [aria-pressed=true]) { border-color: #ffcd73; background: #533c1f; box-shadow: inset 0 0 0 1px #ffcd73; }
-.garage-key-tray canvas { width: min(100%, 22dvh); margin: auto; }
+.garage-key-tray canvas { width: min(100%, 22 * var(--vh)); margin: auto; }
 .garage-key-tray .rejected::after {
   content: '×'; position: absolute; top: 0; right: 2px; color: #ff9a76; font: bold 18px/1 var(--hud-font);
 }
 .garage-key-paper {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: clamp(4px, 1.6dvh, 12px); min-height: 0;
+  padding: clamp(4px, 1.6 * var(--vh), 12px); min-height: 0;
   background: repeating-linear-gradient(0deg, transparent 0 19px, #686e6433 19px 20px), #d7c49e;
-  color: #463729; border-left: 5px double #91634b; font-size: clamp(15px, 2.5dvh, 20px);
+  color: #463729; border-left: 5px double #91634b; font-size: clamp(15px, 2.5 * var(--vh), 20px);
 }
 .garage-key-paper > span { text-align: center; }
 .garage-tracings { display: flex; gap: 3px; align-self: stretch; justify-content: center; }
 .garage-key-paper button {
   flex: 1; max-width: 112px; min-height: 44px; background: #f5ecc344; border: 1px solid #8a7355; border-radius: 3px;
-  font: 600 clamp(15px, 2.8dvh, 20px) var(--hud-font); color: inherit; padding: 0 2px;
+  font: 600 clamp(15px, 2.8 * var(--vh), 20px) var(--hud-font); color: inherit; padding: 0 2px;
 }
 .garage-key-paper button[aria-pressed=true], .garage-key-paper .garage-overlay-key {
   background: #493725; color: #ffeabe; border-color: #604633;
@@ -320,18 +365,19 @@
 .garage-impression { transform: translateY(-50%); }
 .garage-impression + .garage-brass { transform: translateY(50%); }
 .garage-blades.together > div, .garage-brass:only-child { transform: none; width: min(100cqw, 276cqh); }
-.garage-blades.together .garage-brass { opacity: .8; }
+/* Clear enough for the notches the rubbing alone has to show through the brass. */
+.garage-blades.together .garage-brass { opacity: .6; }
 @media (prefers-reduced-motion: no-preference) {
   .garage-blades > div { transition: transform .18s ease, width .18s ease; }
 }
 @media (orientation: portrait) {
-  .garage-workshop { height: min(96dvh, 205vw, 1000px); }
-  .garage-workshop:has(.garage-notebook-spread) { height: min(96dvh, 124vw + 90px, 900px); }
-  .garage-workshop:not(:has(.garage-key-paper, .garage-notebook-spread)) { height: min(96dvh, 65vw + 152px); }
-  .garage-workshop h2 { font-size: clamp(17px, 4vw, 26px); }
-  .garage-workshop h2 small { font-size: clamp(14px, 3vw, 18px); }
+  .garage-workshop { height: min(96 * var(--vh), 205 * var(--vw), 1000px); }
+  .garage-workshop:has(.garage-notebook-spread) { height: min(96 * var(--vh), 124 * var(--vw) + 90px, 900px); }
+  .garage-workshop:not(:has(.garage-key-paper, .garage-notebook-spread)) { height: min(96 * var(--vh), 65 * var(--vw) + 152px); }
+  .garage-workshop h2 { font-size: clamp(17px, 4 * var(--vw), 26px); }
+  .garage-workshop h2 small { font-size: clamp(14px, 3 * var(--vw), 18px); }
   .garage-inspection:has(.garage-key-paper) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.25fr); }
-  .garage-key-tray canvas { width: min(100%, 16dvh); }
+  .garage-key-tray canvas { width: min(100%, 16 * var(--vh)); }
   .garage-key-frame:has(.garage-notebook-spread) { width: min(100cqw, 100cqh); aspect-ratio: 1; }
   .garage-key-frame:has(.garage-notebook-spread) .garage-key-scene { position: absolute; inset: 0; aspect-ratio: auto; background-size: auto 100%; background-position: 22.5% center; }
 }

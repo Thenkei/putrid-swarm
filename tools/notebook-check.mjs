@@ -6,7 +6,7 @@ import { createServer, preview } from 'vite';
 import { newCampaign } from '../src/core/game.ts';
 import { launch } from './browser.mjs';
 
-const [path = 'dev', dir, cases = 'touch,mouse,week'] = process.argv.slice(2);
+const [path = 'dev', dir, cases = 'touch,mouse,week,full'] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive: true });
 const host = '127.0.0.1';
 const server = path==='dev' ? await createServer({ server: { host, port: 4965, hmr:false, open:false } })
@@ -257,9 +257,66 @@ async function play(which) {
   } finally { await page.close(); }
 }
 
+// The last day's notebook, every find in it, with the mouse in a window of the stage's size and in a larger one.
+async function playFull(viewport) {
+  const found = ['dial','latch','hob','table','tongs','paper','signature','rewind','ashtray','shade','coat'].map(id=>'found.'+id);
+  const state = { ...base, day:7, hoursLeft:2, flags:{ 'road:asked':1, 'epic.garageTracing':3, ...Object.fromEntries(found.map(id=>['epic.'+id,1])) },
+    journal:['opening','road:asked','garage.tracing.0','garage.tracing.1',...found].map((id,i)=>({id,day:1+i%7,night:false})) };
+  // With the motion on: it is the cover, lifted as the notebook opens, that gave the book something to slide by.
+  const page = await browser.newPage({ viewport, locale:'fr', reducedMotion:'no-preference' });
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(15500);
+  page.setDefaultNavigationTimeout(90000);
+  const book = page.locator('.field-notebook[open]'), field = page.locator('.notebook-query'), bad = [];
+  const shot = async label => { if (dir) await page.screenshot({path:dir+'/full-'+viewport.width+'-'+label+'.png'}); };
+  await page.addInitScript(state=>{
+    const data={warned:1,coach:1,sound:'off',lang:'fr','save.v1':JSON.stringify(state)};
+    for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
+  },state);
+  try {
+    await page.goto(url);
+    await page.locator('[data-menu-item=continue]').click();
+    const open = async () => {
+      await page.locator('.notebook-shelf').click();
+      await book.waitFor();
+      await book.evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+    };
+    await open();
+    // The writing field takes the focus at the foot of the page: the book stays where it lies, its cover and its tabs in sight.
+    await page.locator('.notebook-write').click();
+    await page.locator('.notebook-leaf:not(.notebook-outgoing) textarea:focus').waitFor();
+    await page.waitForTimeout(300);
+    const slid = await book.evaluate(n=>n.scrollTop);
+    if (slid) bad.push('the book slides up by '+slid+' as the writing starts');
+    await shot('write');
+    // Whoever opens the index types at once. No letter is a shortcut in there, the one that shuts the notebook least of all.
+    await page.locator('.notebook-lookup').click();
+    await page.keyboard.type('nuit');
+    await page.waitForTimeout(300);
+    if (!await book.count()) {
+      bad.push('a letter typed in the index shuts the notebook');
+      await open();
+      await page.locator('.notebook-lookup').click();
+    } else if (await field.inputValue()!=='nuit') bad.push('the index took '+JSON.stringify(await field.inputValue())+' for nuit');
+    await field.fill('');
+    // As many pictures as there are, each one whole: the list scrolls, its rows do not shrink into one another.
+    await page.locator('[data-kind=pictures]').click();
+    await page.locator('.notebook-gallery .notebook-result').nth(8).waitFor();
+    await page.waitForTimeout(300);
+    const covered = await page.locator('.notebook-gallery .notebook-result').evaluateAll(cards=>{
+      const boxes=cards.map(card=>card.getBoundingClientRect());
+      return cards.filter((_,i)=>boxes.some((b,j)=>j>i&&b.top<boxes[i].bottom-1&&b.bottom>boxes[i].top+1&&b.left<boxes[i].right-1&&b.right>boxes[i].left+1)).length;
+    });
+    if (covered) bad.push(covered+' pictures of the index covered by the next row');
+    await shot('pictures');
+    assert.deepEqual(bad,[],viewport.width+' '+bad.join('; '));
+  } finally { await page.close(); }
+}
+
 try {
   for (const which of cases.split(',')) {
-    await play(which);
+    if (which==='full') for (const viewport of [{width:1280,height:720},{width:1920,height:1080}]) await playFull(viewport);
+    else await play(which);
     assert.deepEqual(errors,[]);
     console.log(which+' notebook OK');
   }

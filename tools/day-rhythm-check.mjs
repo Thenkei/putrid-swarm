@@ -73,8 +73,23 @@ async function run(lang, width, height) {
   await press('r');
   await cue('carrier');
   await click('.yard-moment button');
-  await wait('.crowd-warning');
+  // La Factrice stays by the mailbox to say it, turns round and walks back to the road. Her words stay among the reports.
+  await wait('.yard-words button');
+  const visitor = () => page.evaluate(() => window.__app.scene.visitor?.pose() ?? null);
+  const heard = await visitor();
+  assert.equal(heard.presence, 1);
+  assert.equal(await page.locator('#yard-management:not([hidden])').count(), 0);
+  await shot('heard');
+  assert.deepEqual(await visitor(), heard);
+  await click('.yard-words button');
+  if (lang === 'fr') {
+    await page.waitForFunction(x => window.__app.scene.visitor?.pose().x < x - 1, heard.x);
+    assert.equal((await visitor()).turned, -1);
+  }
+  await page.waitForFunction(() => !window.__app.scene.visitor);
   assert.equal((await state()).hoursLeft, 12);
+  await click('.yard-home');
+  await wait('.crowd-warning');
   await press('Escape');
   await press('r');
   await click('[data-lying=parcel] .yard-mark');

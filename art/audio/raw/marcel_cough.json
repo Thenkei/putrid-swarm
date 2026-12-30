@@ -1,0 +1,15 @@
+{
+  "id": "marcel_cough",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A man in his sixties coughs twice into the sleeve of a heavy coat, outdoors in the cold: two short dry muffled coughs, the second one weaker, then he holds his breath. Close, dry, one second in all, starts immediately. No speech, throat clearing or breathing afterwards. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:20.655Z",
+  "bytes": 20105,
+  "sha256": "5cf1dfdb75498b35225c8078f8169b9b4fb1109b5d56c65e2be294a933a791f2"
+}

@@ -3,7 +3,7 @@ import { smoothstep } from '../core/math';
 import { garageRing } from './garage-key-art';
 import { calmMotion } from '../render/lighting';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, giveKeys, magnified } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import './garage-print.css';
 
@@ -13,6 +13,22 @@ const OUTLINE = 1;
 const SHARP = 2.6;
 const DARK = 5.4;
 const SPOILED = 7;
+/** How the paper is held over the bath: its height, and its tilt in degrees. */
+interface Pose { readonly lift: number; readonly tilt: number }
+/** Lying in the tray, where the page before had painted it; then held over it, dry; then draining. */
+const IN_TRAY: Pose = { lift: 0, tilt: -1 };
+const HELD: Pose = { lift: 1, tilt: -4.4 };
+const DRAINED: Pose = { lift: 1.12, tilt: -5.8 };
+/** Seconds: the painted sheet has faded into this one before it is lifted out of the tray. */
+const TAKEN_UP = { from: .3, to: .88 } as const;
+/** Seconds from there until the last drop off the paper has left its ripple. */
+const DRIPPED = .85;
+/** How far the paper leans back, in degrees: flat in the tray as it is painted, up towards the eyes once it is lifted. */
+const lean = (lift: number): number => 40 - 20 * lift;
+/** The distance it is seen from, in widths of the painting (`perspective` in garage-print.css). */
+const EYES = .55;
+/** Milliseconds the print takes from there to the eyes. */
+const TO_THE_EYES = 640;
 
 /** Red safelight reflected by the water inside the painted tray. */
 function paintWater(ctx: CanvasRenderingContext2D, dip: number, drain: number) {
@@ -88,8 +104,35 @@ export function garagePrint(seed: number, held: number, outcome: PrintOutcome) {
   return sheet;
 }
 
+/** Where the bath and the paper over it were on the screen as the print was taken away. */
+interface Drained { readonly bath: DOMRect; readonly paper: DOMRect; readonly paperWidth: number }
+
+/** The print out of its bath: it comes to the eyes from where it was draining, and the bench falls into the dark behind it. */
+export function showGaragePrint(field: HTMLElement, seed: number, held: number, outcome: PrintOutcome, from: Drained): void {
+  const bench = el('div', { class: 'garage-print-bench' });
+  const sheet = garagePrint(seed, held, outcome);
+  field.replaceChildren(el('div', { class: 'garage-print-result' }, [bench, sheet]));
+  if (calmMotion()) return;
+  const timing = { duration: TO_THE_EYES, easing: 'cubic-bezier(.35, 0, .2, 1)' };
+  const pixel = magnified(bench);
+  const since = (was: DOMRect, now: DOMRect) =>
+    `${(was.x + was.width / 2 - now.x - now.width / 2) / pixel}px ${(was.y + was.height / 2 - now.y - now.height / 2) / pixel}px`;
+  const wide = bench.getBoundingClientRect();
+  bench.animate([{ translate: since(from.bath, wide), scale: String(from.bath.width / wide.width) }, {}], timing);
+  bench.animate([{ opacity: 0 }, {}], { ...timing, pseudoElement: '::after' });
+  const seen = `perspective(${EYES * from.bath.width / pixel}px)`;
+  sheet.animate([{
+    translate: since(from.paper, sheet.getBoundingClientRect()), rotate: DRAINED.tilt + 'deg',
+    transform: `${seen} rotateX(${lean(DRAINED.lift)}deg) scale(${from.paperWidth / sheet.offsetWidth})`,
+    boxShadow: '0 14px 16px #100807af',
+  }, { transform: seen + ' rotateX(0deg) scale(1)' }], timing);
+  // It is still red from the lamp.
+  sheet.animate([{ opacity: 1 }, {}], { ...timing, pseudoElement: '::after' });
+}
+
 /** The paper develops on the night clock so pausing also holds the exposure. */
-export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: number, held: number, onSharp: () => void, finish: (outcome: PrintOutcome) => void) {
+export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: number, held: number, onSharp: () => void,
+  finish: (outcome: PrintOutcome, from: Drained) => void) {
   void audio.prepareSample('photo_dip');
   void audio.prepareSample('photo_lift');
   const { emulsion, photo } = pocketPhoto(seed, held);
@@ -121,21 +164,26 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: 
   let finished = false;
   let lifting: boolean | null = null;
   let liftTime = 0;
-  let pose = { lift: 1, tilt: -4.4 };
-  let liftFrom = pose;
+  let pose = IN_TRAY;
+  /** Where the hand had it when it began to dip it, or to lift it. */
+  let moved = pose;
+  let opened = 0;
   let wet = 0, wetFrom = 0;
   const still = calmMotion();
   const waterCtx = still ? null : water.getContext('2d');
   function paperPosition(lift: number, tilt: number) {
     pose = { lift, tilt };
     frame.style.setProperty('--lift', String(lift));
+    frame.style.setProperty('--lean', lean(lift) + 'deg');
     frame.style.setProperty('--tilt', tilt + 'deg');
   }
-  paperPosition(still ? 0 : 1, still ? 0 : -4.4);
+  const paperBetween = (a: Pose, b: Pose, along: number, more = 0) =>
+    paperPosition(a.lift + (b.lift - a.lift) * along, a.tilt + (b.tilt - a.tilt) * along + more);
+  paperPosition(IN_TRAY.lift, IN_TRAY.tilt);
   const takeOut = (readable: boolean) => {
     if (finished || lifting !== null) return;
     lifting = readable;
-    liftFrom = pose;
+    moved = pose;
     wetFrom = wet;
     frame.disabled = true;
     audio.fadeOut('photo_dip', .045);
@@ -152,6 +200,7 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: 
       return;
     }
     dipped = true;
+    moved = pose;
     indicate(stages[0]!, 'wet');
     if (still) {
       audio.play('photo_dip');
@@ -172,26 +221,35 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: 
     indicate(L('Papier vierge · Une seule feuille', 'Blank paper · One sheet only'), 'ready');
     frame.disabled = false;
     const active = document.activeElement;
-    if (active === document.body || (active?.matches('.epic-pause') && field.closest('dialog')?.contains(active))) {
-      frame.focus({ preventScroll: true });
-    }
+    if (active === document.body || (active?.matches('.epic-pause') && field.closest('dialog')?.contains(active))) giveKeys(frame);
   }
   if (emulsion.complete) ready();
   else void emulsion.decode().then(ready, ready);
   return (dt: number) => {
-    if (!dipped || finished) return;
+    if (finished) return;
+    if (!dipped) {
+      if (still || opened >= TAKEN_UP.from + DRIPPED) return;
+      const before = opened;
+      opened += dt;
+      if (before < TAKEN_UP.from && opened >= TAKEN_UP.from) audio.play('photo_lift', .34);
+      paperBetween(IN_TRAY, HELD, smoothstep(TAKEN_UP.from, TAKEN_UP.to, opened));
+      if (waterCtx && opened > TAKEN_UP.from) paintWater(waterCtx, 0, opened - TAKEN_UP.from);
+      return;
+    }
     if (lifting !== null) {
       liftTime += dt;
       if (!still) {
         const rise = smoothstep(0, .54, liftTime);
-        paperPosition(liftFrom.lift + (1.12 - liftFrom.lift) * rise, liftFrom.tilt + (-5.8 - liftFrom.tilt) * rise);
+        paperBetween(moved, DRAINED, rise);
         frame.style.setProperty('--wet', String(wetFrom * (1 - .5 * rise)));
         if (waterCtx && elapsed >= CONTACT) paintWater(waterCtx, elapsed + liftTime, liftTime);
       }
       if (liftTime >= (still ? .20 : .84)) {
         finished = true;
         audio.play(lifting ? 'ready' : 'deny', .40);
-        finish(lifting ? 'sharp' : stage >= 2 ? 'spoiled' : 'early');
+        finish(lifting ? 'sharp' : stage >= 2 ? 'spoiled' : 'early', {
+          bath: bath.getBoundingClientRect(), paper: frame.getBoundingClientRect(), paperWidth: frame.offsetWidth * (1 + .07 * pose.lift),
+        });
       }
       return;
     }
@@ -201,7 +259,7 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: 
       if (before < CONTACT && elapsed >= CONTACT) audio.play('photo_dip');
       const approach = smoothstep(0, .51, elapsed);
       const settle = .62 * Math.sin(Math.PI * smoothstep(.29, .66, elapsed));
-      paperPosition(1 - approach, -4.4 + 3.4 * approach + settle);
+      paperBetween(moved, IN_TRAY, approach, settle);
       wet = smoothstep(CONTACT, .68, elapsed);
       frame.style.setProperty('--wet', String(wet));
       if (waterCtx) paintWater(waterCtx, elapsed, -1);

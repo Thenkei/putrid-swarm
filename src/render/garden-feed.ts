@@ -1,9 +1,10 @@
-import { GATEPOST, GATE_SECONDS, HEARING, roundAt, type GardenEscort } from '../core/garden-escort';
+import { GARDENS, GATEPOST, HEARING, roundAt, type GardenEscort } from '../core/garden-escort';
 import { lightPool, patrolCel } from './epic-night-light';
-import { gardenLaundry, paintGardenPlate, sheetContact, sheetSpan, signalWindow, windowIsRight } from './garden-scenery';
+import { clipGate, gateBeat, gateStand, paintLeaf, paintOpening } from './garden-gates';
+import { gardenLaundry, paintGardenPlate, sheetContact, sheetSpan, signalWindow, warmGardenArt, windowIsRight } from './garden-scenery';
 import { applyCctv, calmMotion, drawRetune } from './lighting';
 import { celPlace, NEIGHBOUR_CELS, palmReach } from './neighbour-cels';
-import { LIFT_HEADROOM, MOVES, startMotion, stepMotion, stillFrame, type Drawn, type Hold, type Motion, type Want } from './neighbour-moves';
+import { goingIn, LIFT_HEADROOM, MOVES, startMotion, stepMotion, stillFrame, type Drawn, type Hold, type Motion, type Want } from './neighbour-moves';
 import { seeded } from './noise';
 import gait from './mob-gaits.json';
 import movesArt from './neighbour-moves.webp';
@@ -28,11 +29,13 @@ const TUCK = 21;
 /** The scrap he is drawn on before the shade of his cover is laid over him: its size, and where his boots stand in it. */
 const FIGURE = { w: 220, h: 200, x: 110, y: 186 };
 const BREATH_SECONDS = 3.1;
+/** The cool exposure of the main yard cameras. */
+const COOL = 'rgba(12, 27, 40, .22)';
 const LEAVES = ['#d98a2b', '#c9561f', '#e0b23a', '#a8662a'] as const;
 
-let neighbourSheet: HTMLImageElement | undefined;
-let liftSheet: HTMLImageElement | undefined;
-let turnSheet: HTMLImageElement | undefined;
+/** The gardens, the man and those who turn on the lane, once every one of them can be drawn. */
+let art: { readonly moves: HTMLImageElement; readonly lift: HTMLImageElement; readonly turn: HTMLImageElement } | undefined;
+let warming: Promise<void> | undefined;
 let turnInk: HTMLCanvasElement | undefined;
 let prowlerInk: HTMLCanvasElement | undefined;
 let prowlerRim: HTMLCanvasElement | undefined;
@@ -49,13 +52,15 @@ interface Shot {
   motion: Motion | null;
   /** The cel he was last drawn on. */
   drawn: Drawn | null;
+  /** The camera was watched before it had a picture to send. */
+  late: boolean;
 }
 const shots = new WeakMap<GardenEscort, Shot>();
 
 function remember(game: GardenEscort): Shot {
   let shot = shots.get(game);
   if (!shot || shot.garden !== game.garden) {
-    shot = { garden: game.garden, earshot: false, relief: -Infinity, motion: null, drawn: null };
+    shot = { garden: game.garden, earshot: false, relief: -Infinity, motion: null, drawn: null, late: false };
     shots.set(game, shot);
   }
   const earshot = game.inEarshot;
@@ -64,6 +69,9 @@ function remember(game: GardenEscort): Shot {
   return shot;
 }
 
+/** Seconds given to the pictures of the garden before it is shown with those that are there. */
+const WAITED_FOR = 8;
+
 function load(url: string) {
   const image = new Image();
   image.decoding = 'async';
@@ -71,15 +79,28 @@ function load(url: string) {
   return image;
 }
 
+/**
+ * Asks for the gardens and for everyone who walks in them, and has them decoded. The night does it a page ahead: this
+ * scene is about one man, and nothing stands in for him. A sheet that never comes is left out and holds nobody up: not
+ * one that fails, nor one the network never answers for.
+ */
+export function warmGardenFeed(): Promise<void> {
+  return warming ??= (async () => {
+    const sheets = { moves: load(movesArt), lift: load(liftArt), turn: load(turnArt) };
+    const enough = new Promise(done => setTimeout(done, WAITED_FOR * 1000));
+    await Promise.allSettled([...warmGardenArt(), ...Object.values(sheets)].map(sheet => Promise.race([sheet.decode(), enough])));
+    art = sheets;
+  })();
+}
+
+/** Whether the camera has a picture to send, with him in it. */
+export function gardenReady(): boolean {
+  return art !== undefined;
+}
+
 /** The cel and column the neighbour was last drawn on in this escort's feed, for tools that check his motion. */
 export function drawnNeighbour(game: GardenEscort): Drawn | null {
   return shots.get(game)?.drawn ?? null;
-}
-
-function sheet() {
-  neighbourSheet ??= load(movesArt);
-  liftSheet ??= load(liftArt);
-  return neighbourSheet.complete && neighbourSheet.naturalWidth ? neighbourSheet : null;
 }
 
 /**
@@ -100,7 +121,7 @@ function wantOf(game: GardenEscort, x: number, acknowledging: boolean, lifting: 
   let hold: Hold;
   if (game.mode === 'gate') {
     // At the latch he looks back up at the window that brought him this far, and thanks it.
-    hold = game.time - game.gateTime < GATE_SECONDS * .55 ? `salute${side}` : `look${side}`;
+    hold = gateBeat(game.time - game.gateTime, calmMotion()).through > 0 ? `look${side}` : `salute${side}`;
   } else if (acknowledging) hold = `salute${side}`;
   else if (game.outcome === 'fled') hold = 'kneel';
   else if (game.found || game.pinned || game.closingIn || game.alert > .12) hold = 'listen';
@@ -115,18 +136,18 @@ function wantOf(game: GardenEscort, x: number, acknowledging: boolean, lifting: 
 }
 
 /** One cel of his atlas, on the registration every cel is baked on. */
-function paintCel(ctx: CanvasRenderingContext2D, art: HTMLImageElement, frame: Drawn) {
+function paintCel(ctx: CanvasRenderingContext2D, { moves, lift }: NonNullable<typeof art>, frame: Drawn) {
   const { cel } = NEIGHBOUR_CELS;
   const place = celPlace(0, 0);
   ctx.save();
   ctx.translate(frame.x, TRACK);
   if (frame.flip) ctx.scale(-1, 1);
-  if (frame.lifted !== undefined && liftSheet?.complete && liftSheet.naturalWidth) {
+  if (frame.lifted !== undefined && lift.naturalWidth) {
     // His arm up: the lifting atlas's cel, taller by its headroom, with his feet on the same row.
     const tall = cel + LIFT_HEADROOM;
     const k = frame.lifted;
-    ctx.drawImage(liftSheet, k % MOVES.columns * cel, Math.floor(k / MOVES.columns) * tall, cel, tall, place.x, place.y - LIFT_HEADROOM * NEIGHBOUR_CELS.scale, place.size, tall * NEIGHBOUR_CELS.scale);
-  } else ctx.drawImage(art, frame.cel % MOVES.columns * cel, Math.floor(frame.cel / MOVES.columns) * cel, cel, cel, place.x, place.y, place.size, place.size);
+    ctx.drawImage(lift, k % MOVES.columns * cel, Math.floor(k / MOVES.columns) * tall, cel, tall, place.x, place.y - LIFT_HEADROOM * NEIGHBOUR_CELS.scale, place.size, tall * NEIGHBOUR_CELS.scale);
+  } else ctx.drawImage(moves, frame.cel % MOVES.columns * cel, Math.floor(frame.cel / MOVES.columns) * cel, cel, cel, place.x, place.y, place.size, place.size);
   ctx.restore();
 }
 
@@ -144,36 +165,6 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
   ctx.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2);
 }
 
-/** Drawn only until the painted sheet has decoded. */
-function neighbour(ctx: CanvasRenderingContext2D, x: number, walking: boolean, time: number) {
-  const crouch = walking ? 0 : 15;
-  const swing = walking ? Math.sin(9 * time) * 6 : 0;
-  lightPool(ctx,x,TRACK,20,5,'#0d1514bf');
-  ctx.save();
-  ctx.translate(x, TRACK);
-  ctx.scale(1.25,1.25);
-  ctx.lineCap = 'round';
-  const hip=-20+crouch*.55;
-  for (const leg of [-1,1]) {
-    const foot=leg*swing;
-    line(ctx,[leg*2,hip,4+leg*2+foot*.55,-11+crouch*.23,foot-3*leg,-3], leg===1?'#414d4c':'#283331',5.7);
-    line(ctx,[foot-3*leg,-3,foot+2-3*leg,-2], '#202624',4);
-  }
-  ctx.translate(walking?0:3,crouch*.78);
-  ctx.rotate(walking?-.04:.12);
-  // Off-white with grey folds, as on the painted sheet: Hugo is the one in yellow.
-  const jacket=ctx.createLinearGradient(-8,0,10,0);jacket.addColorStop(0,'#8e949b');jacket.addColorStop(.35,'#e1e2df');jacket.addColorStop(1,'#a1a6ac');
-  ctx.fillStyle=jacket;ctx.strokeStyle='#4b4f53';ctx.lineWidth=1;
-  const body=new Path2D('M-7 -18 Q-7 -28 -2 -35 Q1 -40 8 -36 L10 -30 6 -20 5 -15 Q-2 -14 -9 -16 Z');
-  ctx.fill(body);ctx.stroke(body);
-  line(ctx,[-4,-32,-6,-25,-8,-21],'#f3f2ec',1);
-  line(ctx,[4,-32,2+swing*.6,-24,7+swing,-22],'#a9adb2',5.4);
-  line(ctx,[7+swing,-22,10+swing,-22.5],'#bba184',2.8);
-  ctx.fillStyle='#dac6a4';ctx.fill(new Path2D('M3 -38 Q2 -45 9 -45 Q14 -45 14 -41 L16 -39 14 -37 12 -34 7 -35 Z'));
-  ctx.fillStyle='#5a4d42';ctx.fill(new Path2D('M2 -41 Q0 -49 9 -49 Q14 -49 14 -45 L18 -43 14 -42 8 -44 4 -40 Z'));
-  ctx.restore();
-}
-
 /**
  * One of them, as a dark body on the lane. The gait sheet is pale; it is inked down on a scrap canvas and given a
  * thin cold edge, so that it stands out of hedge and mud alike and the only light figure is the white jacket.
@@ -183,8 +174,8 @@ function neighbour(ctx: CanvasRenderingContext2D, x: number, walking: boolean, t
  * gait atlas's cell and graded as patrolCel grades it. They are painted turning from facing left to facing right.
  */
 function turnCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, cel: number, flip: boolean) {
-  turnSheet ??= load(turnArt);
-  if (!turnSheet.complete || !turnSheet.naturalWidth) return false;
+  const turnSheet = art?.turn;
+  if (!turnSheet?.naturalWidth) return false;
   if (!turnInk) {
     const graded = document.createElement('canvas');
     graded.width = turnSheet.naturalWidth;
@@ -279,14 +270,13 @@ function nearTufts(garden: number) {
 export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const shot = remember(game);
+  if (!art) { shot.late = true; return; }
   const { length, cover, prowlers } = game.layout;
   const x = (metres: number) => 52 + metres / length * 790;
   const metre = 790 / length;
   const still = calmMotion();
   const time = still ? 0 : game.time;
-  const shot = remember(game);
-  // The prowlers' turning cels are fetched with the feed's first frame, so that the first turn already has them.
-  turnSheet ??= load(turnArt);
   ctx.fillStyle = '#131713';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -307,6 +297,11 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   ctx.scale(zoom, zoom);
 
   paintGardenPlate(ctx, game.garden);
+  const gate = game.mode === 'gate' ? gateBeat(game.time - game.gateTime, still) : null;
+  if (gate) {
+    paintOpening(ctx, game.garden, gate);
+    paintLeaf(ctx, game.garden, gate);
+  }
   const elapsed = game.time - game.signalTime;
   const point = x(game.position);
   const coverDepth = game.mode === 'path' ? Math.max(0, Math.min(1, game.position - cover[0], cover[1] - game.position)) : 0;
@@ -315,7 +310,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   const want = neighbourWant(game);
   const { lifting } = want;
   shot.motion ??= startMotion(point, want.hold);
-  const frame = still ? stillFrame(want) : stepMotion(shot.motion, want);
+  const settled = still ? stillFrame(want) : stepMotion(shot.motion, want);
+  const frame = gate && gate.through > 0 && gate.through < 1 ? goingIn(point, gate.through) : settled;
   shot.drawn = frame;
   const cx = frame.x;
   const rise = still ? 1 : Math.max(0, Math.min(1, elapsed / (game.lamp ? .16 : .28)));
@@ -329,7 +325,7 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   const laundry = () => gardenLaundry(ctx, game.garden, held.x, TRACK - coverDepth * TUCK - held.above, lifting, time);
   if (!veiled) laundry();
   // Match the cool exposure of the main yard cameras before drawing lit subjects.
-  ctx.fillStyle = 'rgba(12, 27, 40, .22)';
+  ctx.fillStyle = COOL;
   ctx.fillRect(0, 16, WIDTH, 328);
 
   // A signal comes from the operator's window. Wet earth picks it up across the lane.
@@ -438,6 +434,15 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   // The safe part of the trail bends in towards the hedge, clothesline or greenhouse.
   ctx.save();
   ctx.translate(0, -coverDepth * TUCK);
+  if (gate) {
+    // Past the posts he shows between them, until the leaf is home.
+    if (gate.inside) clipGate(ctx, game.garden);
+    ctx.globalAlpha = gate.him;
+    const at = gateStand(game.garden, [cx, TRACK], gate.through);
+    ctx.translate(at.x, at.y);
+    ctx.scale(at.scale, at.scale);
+    ctx.translate(-cx, -TRACK);
+  }
   // The signal reaches him as light on the jacket; held still in cover he sits in its shadow.
   lightPool(ctx, cx, TRACK - (game.walking ? 45 : 28), 33, 34, `rgba(224, 209, 164, ${.07 + .13 * intensity})`);
   lightPool(ctx, cx, TRACK + 1, 23, 5, '#0a1316cf');
@@ -450,14 +455,14 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
     cel.globalCompositeOperation = 'source-over';
     cel.clearRect(0, 0, FIGURE.w, FIGURE.h);
     cel.setTransform(1, 0, 0, 1, FIGURE.x - cx, FIGURE.y - TRACK);
-    const art = sheet();
-    if (art) {
+    if (art.moves.naturalWidth) {
       paintCel(cel, art, frame);
       headY = TRACK - (frame.palm ? frame.palm[1] : NEIGHBOUR_CELS.feet - frame.top) * NEIGHBOUR_CELS.scale - MARKER_GAP;
-    } else neighbour(cel, cx, game.walking && !still, time);
+    }
     // Still in his cover he is in its shade: the white jacket goes out, and that is what hides him.
-    const settled = still ? 1 : Math.max(0, Math.min(1, (game.time - game.paceTime) / .3));
-    const shade = game.hidden && game.position > GATEPOST ? .5 * settled : 0;
+    const settling = still ? 1 : Math.max(0, Math.min(1, (game.time - game.paceTime) / .3));
+    const shade = gate ? (game.garden === GARDENS.length - 1 ? .6 : .3) * gate.through
+      : game.hidden && game.position > GATEPOST ? .5 * settling : 0;
     if (shade > 0) {
       cel.setTransform(1, 0, 0, 1, 0, 0);
       cel.globalCompositeOperation = 'source-atop';
@@ -483,6 +488,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
       lightPool(ctx, mouth.x + 5 + puff * 15, mouth.y - puff * 9, 4 + puff * 11, 3 + puff * 8, `rgba(206, 218, 220, ${strength * (1 - puff)})`);
     }
   }
+  // Nothing is asked of him past the gate: the mark over him stays on the lane.
+  if (gate) ctx.globalAlpha *= Math.max(0, 1 - gate.through * 2);
   const marker = headY ?? TRACK - 72;
   // The text and the mark over the neighbour report the same thing coming.
   const watched = game.watched;
@@ -504,6 +511,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
     ctx.fillRect(left, y, 38 * game.noiseLevel, 4);
   }
   ctx.restore();
+  // The leaf comes home between him and the camera, in the same cool light as the garden it hangs in.
+  if (gate?.inside) paintLeaf(ctx, game.garden, gate, COOL);
   if (tucked) theirs();
 
   if (!still && game.garden === 0) {
@@ -533,7 +542,7 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   ctx.restore();
 
   applyCctv(ctx, PICTURE, time, .64);
-  if (game.garden > 0) drawRetune(ctx, PICTURE, game.time);
+  if (game.garden > 0 || shot.late) drawRetune(ctx, PICTURE, game.time);
 
   // A fixed overview of the lane, independent of the tracking shot. The line
   // is the jacket's position, the diamond the end of his last stride.

@@ -16,6 +16,7 @@ import {
 import { mobCycle, mobGaitAssetKey, mobStrikeAssetKey } from './mob-cycles';
 import { strideBeat, supportAt, waitingBeat } from './mob-stride';
 import { infectedStride, infectedTrait as trait } from './infected-stride';
+import type { MoonLot } from './moon-yard';
 import { fallCel, groundContactAge, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
 import { buckle, commonWalker, landingGrit, startle } from './infected-reaction';
 import type { SweepPose } from './log-sweep';
@@ -33,6 +34,7 @@ import { catchPose, drawCatchLine, drawCatchMark } from './hedge-catch';
 import { watchPoint } from './watch';
 import { netWrapAt } from './trap-fx';
 import type { DeviceVisual } from './world';
+import { HUD_FACE } from './hud-face';
 
 export interface Fallen {
   readonly sweep?: SweepPose;
@@ -1193,7 +1195,8 @@ interface Moment { readonly time: number; readonly night: boolean }
 function attackWarning(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, top: number, zoom: number): void {
   const boss = enemy.boss;
   const remaining = boss?.phase === 'rev' || boss?.phase === 'speech' ? boss.timer : enemy.windup;
-  if (remaining <= 0 || enemy.def.windupSeconds <= 0) return;
+  // Whoever is on his way back is only lowering his arms.
+  if (remaining <= 0 || enemy.def.windupSeconds <= 0 || enemy.ebb) return;
   const fraction = Math.min(1, remaining / enemy.def.windupSeconds);
   const ink = '#171a19';
   const amber = fraction <= .3 ? '#ffae64' : '#ffe08a';
@@ -1219,7 +1222,7 @@ function attackWarning(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, t
   ctx.fillRect(-size / 2, -size / 2, size, size);
   ctx.rotate(-Math.PI / 4);
   ctx.fillStyle = ink;
-  ctx.font = `700 ${12 * zoom}px "DIN Condensed","Arial Narrow",sans-serif`;
+  ctx.font = `700 ${12 * zoom}px ${HUD_FACE}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('!', 0, .6 * zoom);
@@ -1231,6 +1234,8 @@ type EnemyFrame = Moment & {
   entrance?: EntrancePerformance;
   fallen?: readonly Fallen[];
   defenseMotion?: DefenseMotion;
+  /** Set in the yard of the full-moon story: a picture, with no countdown and no life bar over anybody. */
+  moonLot?: MoonLot;
 };
 type Actor = Enemy & { threshold?: SectorId; sweep?: SweepPose };
 
@@ -1474,7 +1479,7 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
       }
     }
 
-    attackWarning(ctx, enemy, p.x, top, z);
+    if (!frame.moonLot) attackWarning(ctx, enemy, p.x, top, z);
     if (enemy.hasteFor > 0) {
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 1.2 * z;
@@ -1495,7 +1500,7 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
 
     // Health: bosses always, others once hurt.
     const ratio = enemy.hp / enemy.def.hp;
-    if (enemy.def.boss || ratio < 0.999) {
+    if (!frame.moonLot && (enemy.def.boss || ratio < 0.999)) {
       const barW = (enemy.def.boss ? 54 : 24) * z;
       const barH = (enemy.def.boss ? 5 : 3) * z;
       const by = top - (enemy.def.boss ? 8 : 5) * z;

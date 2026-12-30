@@ -6,8 +6,9 @@ import { sectorOf } from '../core/map';
 import { RESOURCE_IDS, SECTOR_IDS, type DeviceTypeId, type GameState } from '../core/types';
 import { isFresh } from '../core/yard';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, magnified } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { closeOnAnswer, closeSoftly, type Under } from '../engine/shade';
 import { paintDriveway, spotName } from '../render/clear-driveway';
 import type { Point } from '../render/projection';
 import { resourceChip } from './common';
@@ -73,7 +74,7 @@ export class ClearDriveway {
   } });
 
   constructor(private readonly state: GameState, private readonly draft: MapDraft | undefined, deviceId: number | undefined,
-    private readonly leave: (choice?: DrivewayChoice & { type: DeviceTypeId }) => void) {
+    private readonly yard: Under<DrivewayChoice & { type: DeviceTypeId }>) {
     this.obstacles = drivewayObstacles(state);
     this.index = Math.max(0, this.obstacles.findIndex(o => o.device.id === deviceId));
     this.preview = drivewayChoices(state, this.current);
@@ -118,7 +119,7 @@ export class ClearDriveway {
       const rect = this.canvas.getBoundingClientRect();
       const distance = (p: Point) => Math.hypot(p.x - (event.clientX - rect.x), p.y - (event.clientY - rect.y));
       const closest = this.markers.map((p, index) => ({ index, distance: distance(p) })).sort((a,b) => a.distance - b.distance)[0];
-      if (closest && closest.distance <= 24) this.select(this.preview.choices[closest.index]);
+      if (closest && closest.distance <= 24 * magnified(this.canvas)) this.select(this.preview.choices[closest.index]);
     });
     this.root.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
     this.root.addEventListener('keydown', event => {
@@ -176,7 +177,7 @@ export class ClearDriveway {
     this.instructionLine.textContent = plan.frontBlockers.length && plan.impacts.length
       ? fmt(L('Encore {n} {n:obstacle|obstacles} sur la sortie avant.', '{n} {n:obstacle|obstacles} left on the forward route.'),
         { n: plan.frontBlockers.length })
-      : L('Choisis un emplacement ou démonte la défense.', 'Pick a spot or take the defense down.');
+      : L('Choisissez un emplacement ou démontez la défense.', 'Pick a spot or take the defense down.');
     this.root.dataset.view = choice ? 'after' : 'before';
     this.compare.textContent = L('Avant', 'Before');
     this.compare.setAttribute('aria-pressed', String(!choice));
@@ -220,7 +221,7 @@ export class ClearDriveway {
     if (this.preview.short === 'no_time') return L('Trop tard pour remonter', 'Too late to rebuild');
     if (this.preview.short === 'cannot_afford') return L('Stock insuffisant pour remonter', 'Short on supplies to rebuild');
     if (!this.preview.choices.length) return L('Aucun passage plus sûr', 'No safer route here');
-    return this.preview.choices[0]?.target ? L('Choisis une lettre sur le terrain.', 'Pick a letter in the yard.')
+    return this.preview.choices[0]?.target ? L('Choisissez une lettre sur le terrain.', 'Pick a letter in the yard.')
       : L('Aucune place libre à proximité.', 'No nearby space available.');
   }
 
@@ -273,7 +274,11 @@ export class ClearDriveway {
   }
 
   private close(choice?: DrivewayChoice) {
-    this.dispose();
-    this.leave(choice && { ...choice, type: this.current.device.type });
+    const gone = () => {
+      this.dispose();
+      this.yard.gone();
+    };
+    if (choice) closeOnAnswer(this.root, () => this.yard.decided({ ...choice, type: this.current.device.type }), gone);
+    else closeSoftly(this.root, gone);
   }
 }

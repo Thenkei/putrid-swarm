@@ -4,6 +4,7 @@ import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, line as L } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { daylightAt } from '../render/sky';
 import { papers, printMessage } from './find-notes';
 import './study-window.css';
@@ -39,7 +40,7 @@ function sillDetail(layer: HTMLElement) {
 
 function compare(host: HTMLDialogElement, layer: HTMLElement, origin: HTMLElement) {
   const title = L('Depuis sa fenêtre', 'From his window');
-  const back = el('button', { class: 'lived-leave', text: L('Revenir au bureau', 'Back to the study'), onClick: () => dialog.close() });
+  const back = el('button', { class: 'lived-leave', text: L('Revenir au bureau', 'Back to the study'), onClick: () => closeSoftly(dialog) });
   const image = photo();
   image.alt = L('Le cendrier et le montant de la fenêtre sur le tirage.', 'The ashtray and window frame on the print.');
   const message = el('span', { class: 'print-message', text: printMessage() });

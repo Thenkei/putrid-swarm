@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Shuts the workbench drawer of the garage: one small picture laid over the plate, and nothing else.
+// Shuts the workbench drawer of the garage: one small picture laid over the plate. A second one, cut out of the plate
+// itself, is the drawer that slides out from under the bench when it is pulled.
 //
 //   node tools/garage-drawer-patch.mjs --piece   # art/raw/garage_drawer_crop.png, the picture given to the retouch
-//   node tools/garage-drawer-patch.mjs           # src/assets/garage-drawer-closed.webp
+//   node tools/garage-drawer-patch.mjs           # src/assets/garage-drawer-closed.webp and garage-drawer-open.webp
 //
 // The garage plate is painted with the drawer half open, spanners inside and a rag over its front. The retouch
 // (art/raw/garage_drawer_closed.png) was painted on an enlarged piece of the concept, and an image edit repaints the
@@ -23,6 +24,7 @@ const raw = (id) => join(ROOT, 'art', 'raw', `${id}.png`);
 const plateFile = (id) => join(ROOT, 'public', 'assets', 'plates', `${id}.webp`);
 const CONCEPT = join(ROOT, 'art', 'concepts', '15-neighbor-garage-interior.png');
 const OUT = join(ROOT, 'src', 'assets', 'garage-drawer-closed.webp');
+const OPEN = join(ROOT, 'src', 'assets', 'garage-drawer-open.webp');
 
 // The stage the plate is drawn on, covering it: 16:9, so the plate loses the same strip above and below.
 const STAGE = { width: 1280, height: 720 };
@@ -38,6 +40,12 @@ const FEATHER = 1.5;
 // The face of the cabinet under the drawer, door and uprights, and over how many pixels the retouch fades out down it.
 const CABINET = [[108, 118], [176, 88], [176, 181], [116, 213], [108, 213]];
 const FADE = 24;
+// The drawer as the plate has it, pulled out with its rag, in pixels of the plate: its picture, and its outline up to the
+// lip of the bench. The rag's end and the outer left side, half behind the brick post, go with it.
+const PULLED = { left: 236, top: 370, width: 102, height: 92 };
+const DRAWER = [[244.5, 411.5], [262, 401], [280, 391], [297, 382], [301.5, 383.5], [309, 387.5], [317, 391.5], [328, 396.3], [333.5, 394.8],
+  [336.3, 396.5], [336.3, 419.2], [314, 431.5], [293.5, 443.8], [293.2, 454], [289.5, 455.3], [286.5, 456.5], [283.5, 459], [279.5, 458],
+  [278.5, 451.5], [272, 449.5], [266, 447], [265.5, 430], [256, 426.5], [247, 422], [244.5, 417]];
 // How far around the outline the two pictures are compared, and how far a slipped retouch is looked for.
 const RING = 30;
 const SEARCH = 3;
@@ -136,8 +144,18 @@ for (let y = 0; y < PIECE.height; y++) {
 }
 await sharp(out, { raw: { width: RECT.width, height: RECT.height, channels: 4 } }).webp({ lossless: true, effort: 6 }).toFile(OUT);
 
+const size = { width: PULLED.width, height: PULLED.height };
+const cut = await sharp(Buffer.from(`<svg width="${size.width}" height="${size.height}" xmlns="http://www.w3.org/2000/svg"><polygon points="${
+  DRAWER.map(([x, y]) => `${x - PULLED.left},${y - PULLED.top}`).join(' ')}" fill="white"/></svg>`)).extractChannel('alpha').raw().toBuffer();
+const painted = await sharp(plateFile('plate_loc_garage')).removeAlpha().extract(PULLED).raw().toBuffer();
+await sharp(painted, { raw: { ...size, channels: 3 } }).joinChannel(cut, { raw: { ...size, channels: 1 } }).webp({ lossless: true, effort: 6 }).toFile(OPEN);
+
 const percent = (value) => `${Number((value * 100).toFixed(5))}%`;
 const lost = (853 - STAGE.height) / 2;
+const place = (name, rect) => {
+  console.log(`  ${name}: plate rectangle (${rect.left},${rect.top})–(${rect.left + rect.width},${rect.top + rect.height})`);
+  console.log(`  left: ${percent(rect.left / STAGE.width)}; top: ${percent((rect.top - lost) / STAGE.height)}; width: ${percent(rect.width / STAGE.width)}; height: ${percent(rect.height / STAGE.height)};`);
+};
 console.log(`✓ garage-drawer-closed: ${touched} pixels of the retouch, in register (mean difference around the patch: ${report.join(', ')})`);
-console.log(`  plate rectangle (${RECT.left},${RECT.top})–(${RECT.left + RECT.width},${RECT.top + RECT.height})`);
-console.log(`  left: ${percent(RECT.left / STAGE.width)}; top: ${percent((RECT.top - lost) / STAGE.height)}; width: ${percent(RECT.width / STAGE.width)}; height: ${percent(RECT.height / STAGE.height)};`);
+place('garage-drawer-closed', RECT);
+place('garage-drawer-open', PULLED);

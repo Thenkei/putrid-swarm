@@ -1,0 +1,15 @@
+{
+  "id": "effort_breath_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A man pushes air out hard through half-closed lips as he lifts a heavy box: one short rush of breath, only air, whispered, with no tone of the voice at all. Half a second, close and dry, starts immediately. No word, grunt, groan, cough or second breath. No music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:20:08.325Z",
+  "bytes": 13835,
+  "sha256": "58798212dd7fbc2fefc0e49612a504a238d634c3d96b932928eb6f8999c72d14"
+}

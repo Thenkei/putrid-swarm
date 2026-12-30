@@ -71,7 +71,7 @@
 .map-preview-time { display:flex; align-items:center; gap:.35em; color:#ffc66e; }
 .map-preview .res img { width:30px; height:27px; }
 .map-preview .map-risk { color:#ffa77f; }
-.map-preview .map-neighbor { color:#e4c49d; }
+.map-preview .map-neighbor { color:#e4c49d; text-wrap:balance; }
 .map-desktop .pin:is([data-pin=police],[data-pin=post],[data-pin=townhall]) .tag { bottom:calc(50% + 20px); }
 .map-desktop .pin:is([data-pin=police],[data-pin=post],[data-pin=townhall]) .map-cache {
   font-size:15px; flex-basis:auto;
@@ -127,6 +127,16 @@
 .map-desktop .map-notes button { padding:11px 0; }
 .map-desktop .map-notes strong { font-weight:600; margin-bottom:3px; }
 .map-desktop .map-notes button:is(:hover,:focus-visible) { background:#ffe8b557; }
+/* Five leads or more: they close up, and the photograph with them. */
+.map-desktop .map-rest.tight {
+  .map-details { gap:10px; }
+  .map-cover { min-height:0; }
+  .map-cover span { padding:26px 16px 10px; }
+  .map-notes { margin-top:0; padding:10px 14px 4px; }
+  .map-notes button { padding:7px 0; }
+  .map-notes strong { margin-bottom:1px; }
+}
+.map-desktop .map-details.scrolls { mask-image:linear-gradient(#000 calc(100% - 34px),transparent); }
 .map-desktop .map-card .map-route { font-size:18px; }
 .map-desktop .map-card .map-hooves { color:#ffaf7c; }
 .map-desktop .map-details:has(.map-plan) .village-line {

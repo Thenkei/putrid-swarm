@@ -13,7 +13,7 @@
   #ui .house-room { --mark-high:max(34px, calc(44px / var(--stage-scale, 1))); }
 }
 #ui .house-room:hover { background:none; filter:none; }
-#ui .house-room:focus-visible { outline:2px solid #f2a531; outline-offset:2px; }
+[data-keys-lead] #ui .house-room:focus-visible { outline:2px solid #f2a531; outline-offset:2px; }
 /* Its words are for a reader: the yard says them on its bottom line when the pointer or the focus is on the house. */
 .house-words { position:absolute; left:50%; top:50%; display:grid; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 /* The room's pane, lit from inside in full day: someone has left something on in there. */
@@ -30,7 +30,7 @@
   0%, 100% { opacity:.55; scale:.86; }
   50% { opacity:1; scale:1.14; }
 }
-#ui .house-room-over .house-light, #ui .house-room:focus-visible .house-light { opacity:1; animation:none; scale:1.2; }
+#ui .house-room-over .house-light { opacity:1; animation:none; scale:1.2; }
 /* While the yard is being built on, the house is not for stepping into: its light stays on. */
 #ui .house-room-aside { pointer-events:none; }
 /*

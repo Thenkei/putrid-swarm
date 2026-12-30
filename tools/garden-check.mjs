@@ -14,6 +14,10 @@ try {
       reducedMotion:'no-preference'});
     page.setDefaultTimeout(10500);
     page.on('pageerror', e=>errors.push(e.message));
+    // The neighbour's sheet is held back until the camera has been seen waiting for him.
+    let send;
+    const sheet=new Promise(resolve=>{send=resolve;});
+    await page.route(/neighbour-moves\.webp$/,async route=>{await sheet;await route.continue();});
     await page.addInitScript(lang=>{
       for (const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },lang);
@@ -54,6 +58,7 @@ try {
       const {NightScene} = await import('/src/scenes/night.ts');
       const {MorningScene} = await import('/src/scenes/morning.ts');
       const {serialize,deserialize} = await import('/src/core/save.ts');
+      window.gardenReady=(await import('/src/render/garden-feed.ts')).gardenReady;
       const a=window.__app;
       window.atWindow=(lamp,seed,first)=>{
         const state={...newCampaign(seed),day:3,orchard:'spared'};
@@ -85,11 +90,40 @@ try {
       if(first)for(let i=0;i<2;i++)await choose(/^(Suite|Next)$/i);
       await page.getByRole('button',{name:/Lui faire signe|Signal him/i}).first().waitFor();
     };
-    const play = async()=>{
+    const play = async(late=false)=>{
       await choose(/Lui faire signe|Signal him/i);
       await page.waitForTimeout(340);
+      if(late){
+        // No picture and no walk while he cannot be drawn: nothing stands in for him.
+        assert.match((await advance(120)).note,/1\/3.*(attend au portillon|Waiting at the wicket)/);
+        assert.ok(await page.locator('canvas.garden-feed').evaluate(feed=>
+          feed.getContext('2d').getImageData(0,0,feed.width,feed.height).data.every(value=>value===0)),'the feed drew without him');
+        send();
+      }
+      await page.waitForFunction(()=>window.gardenReady());
       await advance(1);
     };
+    // One second from the gate on. How far the painting of its leaf is from the shut one he leaves behind him: at the
+    // most, and three pictures before the camera moves on.
+    const passage=garden=>page.evaluate(garden=>{
+      const [x,y,w,h]=[[801,190,30,34],[801,174,30,38],[830,102,28,112]][garden];
+      const context=document.querySelector('canvas.garden-feed').getContext('2d'),seen=[];
+      for(let tick=0;tick<60;tick++){
+        if(!/Au portillon|At the wicket|À sa porte|At his door/.test(window.advanceGarden(1).note))continue;
+        seen.push(context.getImageData(1.15*x-135,1.15*y-51.6,1.15*w,1.15*h).data);
+      }
+      const shut=seen.at(-1),far=patch=>patch.reduce((sum,v,i)=>sum+Math.abs(v-shut[i]),0)/patch.length;
+      return {open:Math.max(...seen.map(far)),home:far(seen.at(-4))};
+    },garden);
+    // How wide the leaves leave the window open at the height of his face, where, and in how many colours they are painted.
+    const leaves=()=>page.locator('canvas.room-overlay').evaluate(canvas=>{
+      const row=canvas.getContext('2d').getImageData(230,300,1040,1).data,open=[],colours=new Set();
+      for(let x=0;x<1040;x++){
+        if(row[x*4+3]<200)open.push(230+x);
+        else colours.add(row[x*4]<<16|row[x*4+1]<<8|row[x*4+2]);
+      }
+      return {open:open.length,middle:open[open.length>>1],colours:colours.size};
+    });
     try {
       const buttonState=async (pressed,disabled=false)=>{
         assert.equal(await signal.getAttribute('aria-pressed'),String(pressed));
@@ -113,7 +147,7 @@ try {
       await choose(/Fermer le volet|Close the shutter/i);
       await choose(/Laisser le volet ouvert|Leave the shutter open/i);
       assert.equal((await advance(0)).flags['epic.gardenShut'],undefined);
-      await play();
+      await play(true);
       await views('ready');
       // These windows for seed 11 include the time taken to read the curtain.
       // Wait at the post, walk to cover, let them pass, walk to the next gate.
@@ -162,7 +196,9 @@ try {
         await tap('.garden-signal');
         await advance(cross);
         await buttonState(false,true);
-        await advance(60);
+        const {open,home}=await passage(i);
+        // On the computer the camera's framing at a gate is always the same: the leaf is seen to swing and to come home.
+        if(!phone)assert.ok(open>14&&home<open/3,JSON.stringify({cover,open,home}));
       }
       const result=await advance(0);
       assert.equal(result.time,0);
@@ -206,6 +242,12 @@ try {
       const shut=await advance(0);
       assert.equal(shut.flags['epic.gardenShut'],1);
       assert.equal(shut.flags['epic.gardenWalk'],undefined);
+      // The leaves start against the wall, hold a moment on him, and leave a slit with his white jacket in it.
+      assert.ok((await leaves()).open>1000,'the shutter starts closed');
+      await advance(110);
+      const [held,slit]=[await leaves(),(await advance(120),await leaves())];
+      assert.ok(held.open>70&&held.open<150&&slit.open>15&&slit.open<50,JSON.stringify({held,slit}));
+      for(const {middle,colours} of [held,slit])assert.ok(middle>660&&middle<760&&colours>150,JSON.stringify({held,slit}));
       await dawn('shut');
       console.log(lang,'retreat, second alert, refusal and both morning reports OK');
     } catch(error){await shot('failed'); console.error((await page.locator('body').innerText()).slice(-400),errors); throw error;}

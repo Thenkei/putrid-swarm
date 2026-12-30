@@ -1,19 +1,20 @@
 /* Keep the actual yard and the two ways out in view while the tools scroll. */
 body:has(.dusk-check[open]) #toast { visibility:hidden; }
 .dusk-check::backdrop { background:#0b0703ce; }
-dialog.dusk-check[open] {
-  --gap:clamp(7px,1.35vmin,16px);
+/* What is left of it dissolves as it stood (engine/shade.ts, closeThenAnswer). */
+dialog.dusk-check:is([open], .window-trace) {
+  --gap:clamp(7px,1.35 * var(--vmin),16px);
   position:fixed;
   display:grid;
   grid-template: 'head head' auto 'yard work' minmax(0,1fr) 'foot foot' auto / minmax(0,1.55fr) minmax(350px,1fr);
   gap:var(--gap);
   align-items:stretch;
   justify-content:stretch;
-  width:min(1120px,96vw);
-  max-width:100vw;
-  max-height:min(95dvh,670px);
+  width:min(1120px,96 * var(--vw));
+  max-width:calc(100 * var(--vw));
+  max-height:min(95 * var(--vh),670px);
   margin:auto;
-  padding:clamp(10px,2vw,22px);
+  padding:clamp(10px,2 * var(--vw),22px);
   border:2px solid #977042;
   border-radius:10px;
   overflow:hidden;
@@ -38,15 +39,15 @@ dialog.dusk-check[open] {
   border:1px solid #835d31;
   border-radius:4px;
   background:#130e09;
-  font-size:clamp(21px,3vw,32px);
+  font-size:clamp(21px,3 * var(--vw),32px);
   font-variant-numeric:tabular-nums;
 }
-.dusk-check h2 { font:normal clamp(18px,2.4vw,27px)/1.07 var(--hud-font); margin:0; color:#ffefcf; }
+.dusk-check h2 { font:normal clamp(18px,2.4 * var(--vw),27px)/1.07 var(--hud-font); margin:0; color:#ffefcf; }
 .dusk-check footer { grid-area:foot; justify-content:space-between; border-top:1px solid #785732; padding-top:var(--gap); }
 .dusk-check button, .day-actions > button:last-child { -webkit-tap-highlight-color:transparent; }
 .dusk-check button { min-height:44px; touch-action:manipulation; }
 .dusk-check button:focus-visible { outline:2px solid #ffcf74; outline-offset:-3px; }
-.dusk-check footer .btn { min-width:min(36vw,170px); font-size:clamp(17px,2vw,21px); }
+.dusk-check footer .btn { min-width:min(36 * var(--vw),170px); font-size:clamp(17px,2 * var(--vw),21px); }
 .dusk-routes {
   grid-area:yard;
   display:grid;
@@ -102,7 +103,7 @@ dialog.dusk-check[open] {
   background:#150d05e0;
   padding:6px 9px;
   gap:2px 6px;
-  font-size:clamp(15px,1.8vw,19px);
+  font-size:clamp(15px,1.8 * var(--vw),19px);
 }
 .dusk-caption strong { color:#c8dda0; font-weight:normal; }
 .dusk-caption .bare { color:#ffac8c; }
@@ -151,15 +152,15 @@ dialog.dusk-check[open] {
 .dusk-tasks small { display:flex; flex-wrap:wrap; align-items:center; gap:1px 5px; font-size:16px; color:#d5bf98; }
 .dusk-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
 .dusk-build { padding:5px; gap:4px; }
-.dusk-build > img { width:clamp(30px,3.8vw,44px); height:41px; object-fit:contain; }
+.dusk-build > img { width:clamp(30px,3.8 * var(--vw),44px); height:41px; object-fit:contain; }
 .dusk-tasks .cost, .dusk-tasks .res { gap:2px; font-size:16px; color:var(--cream); }
 .dusk-tasks .res img { width:19px; height:18px; object-fit:contain; }
 .dusk-check button:hover { border-color:#f0bb62; filter:brightness(1.13); }
 @media (max-width:900px), (max-height:590px) {
   dialog.dusk-check[open] {
     grid-template-columns:minmax(0,1.2fr) minmax(216px,1fr);
-    width:min(98vw,960px);
-    max-height:98dvh;
+    width:min(98 * var(--vw),960px);
+    max-height:calc(98 * var(--vh));
     padding:9px;
     font-size:17px;
   }
@@ -177,19 +178,19 @@ dialog.dusk-check[open] {
 @media (orientation:portrait) {
   dialog.dusk-check[open] {
     grid-template: 'head' auto 'yard' auto 'work' minmax(0,1fr) 'foot' auto / minmax(0,1fr);
-    width:min(716px,98vw);
-    max-height:97dvh;
+    width:min(716px,98 * var(--vw));
+    max-height:calc(97 * var(--vh));
   }
   .dusk-check header .cost { display:none; }
-  .dusk-picture { max-height:30dvh; }
+  .dusk-picture { max-height:calc(30 * var(--vh)); }
   .dusk-check footer .btn { flex:1; padding-inline:4px; letter-spacing:.03em; }
 }
 @media (min-height:580px) {
   dialog.dusk-check.dusk-brief[open] {
     grid-template: 'head' auto 'yard' minmax(0,1fr) 'work' auto 'foot' auto / minmax(0,1fr);
-    width:min(630px,97vw);
-    padding:clamp(8px,2vmin,16px);
-    --gap:clamp(6px,1vmin,12px);
+    width:min(630px,97 * var(--vw));
+    padding:clamp(8px,2 * var(--vmin),16px);
+    --gap:clamp(6px,1 * var(--vmin),12px);
   }
   .dusk-brief header .cost { display:none; }
 }
@@ -203,9 +204,9 @@ dialog.dusk-check[open] {
   .dusk-follow, .dusk-caption { padding:2px 4px; font-size:14px; }
 }
 
-dialog.dusk-check.dusk-compact[open] {
+dialog.dusk-check.dusk-compact:is([open], .window-trace) {
   grid-template: 'head' auto 'work' minmax(0,1fr) 'foot' auto / minmax(0,1fr);
-  width:min(580px,96vw);
+  width:min(580px,96 * var(--vw));
 }
 .dusk-compact h2 { text-wrap:balance; }
 .dusk-compact .breach, .dusk-compact .bare { color:#ffb390; }

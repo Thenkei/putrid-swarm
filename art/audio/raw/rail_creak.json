@@ -1,0 +1,15 @@
+{
+  "id": "rail_creak",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One short dry creak of an old wooden fence rail taking a man's weight: a single woody groan of the grain under strain, close microphone, under half a second, ends by itself. Starts immediately. No crack, snap, door, hinge or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:15.847Z",
+  "bytes": 12163,
+  "sha256": "fdcbb86059f5570e49d6f99c17ca08c515a1f3d1b2bf4816653354caa525d613"
+}

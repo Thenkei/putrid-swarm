@@ -1,4 +1,4 @@
-import { decision } from './week';
+import { decision, scheduled } from './week';
 import { BOSS_NIGHT, DAY_HOURS, DAY_START_HOUR } from './data/locations';
 import type { GameState } from './types';
 
@@ -14,7 +14,8 @@ export const TOW_TRUCK_HOUR = 14;
 export type MechanicWhereabouts = 'bench' | 'road' | 'gone';
 
 export function mechanicWhereabouts(day: number, hoursLeft: number, flags?: GameState['flags']): MechanicWhereabouts {
-  if (day === 2 && flags && decision({flags},'tow') === 'keep') return 'road';
+  // Broken down on the bend that Monday, he only gets to his garage if Hugo gives him a hand.
+  if (day === 2 && flags && scheduled({flags},'tow') && decision({flags},'tow') !== 'help') return 'road';
   if (day > BOSS_NIGHT.mechanic) return 'gone';
   // Daylight is spent in halves and quarters: the tolerance keeps a clock reading exactly 14 h on the road side.
   return hoursLeft <= DAY_HOURS + DAY_START_HOUR - TOW_TRUCK_HOUR + 1e-9 ? 'road' : 'bench';

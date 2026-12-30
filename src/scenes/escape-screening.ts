@@ -4,8 +4,9 @@ import { audio, type Sfx } from '../engine/audio';
 import { watched, markWatched } from '../engine/replays';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
-import { paintFilm, seconds, type Shot } from '../render/escape-film';
+import { paintFilm, seconds, WINDOW, WIPING, type Shot } from '../render/escape-film';
 import { calmMotion } from '../render/lighting';
+import { layDown } from './escape-turn';
 import duo from '../assets/band-duo.mp3';
 import solo from '../assets/band-solo.mp3';
 import drums from '../assets/band-kit.mp3';
@@ -23,6 +24,13 @@ const cues: Record<Shot, Cue[]> = {
   ridge: [[.12,'radio_ptt'],[.65,'stick_tap'],[1.12,'stick_tap'],[1.59,'stick_tap']],
   sunday: [[.05,'radio_ptt'],[.45,'stick_tap'],[.82,'engine_depart'],[3.55,'stick_tap'],[4.02,'stick_tap'],[4.49,'stick_tap'],[4.96,'stick_tap']],
 };
+
+/** The song in the car, and the faders of the band with nobody heard. */
+const SONG = .32;
+const SILENT = [0,0,0] as const;
+/** How loud the wipers are on the dry glass, by the seconds they have been at it: they are left to it under the card. */
+const wiping = (since: number) => .5 * Math.exp(-since / 5);
+const INAUDIBLE = .04;
 
 function caption(shot: Shot, drummer: boolean) {
   switch (shot) {
@@ -42,17 +50,27 @@ export class Screening {
   private age = 0;
   private running = false;
   private readonly strip = el('div', { class: 'escape-strip' });
-  private readonly skip = el('button', { class: 'escape-skip', text: L('Passer', 'Skip'), onClick: () => this.finish() });
+  private readonly words = el('span');
+  private readonly skip = el('button', { class: 'escape-skip', text: L('Passer', 'Skip'), onClick: () => {
+    this.cut();
+    this.finish();
+  } });
   private music: ReturnType<typeof audio.carSong>;
   private rehearsal: ReturnType<typeof audio.rehearsal> | undefined;
+  private band: readonly number[] = SILENT;
 
+  /** `cut` is told each time the film jumps to another of its pictures. */
   constructor(private readonly shot: Shot, private readonly route: Route,
-    private readonly panel: HTMLElement, private readonly heading: HTMLElement, private readonly wagon?: WagonCondition) {
+    private readonly panel: HTMLElement, private readonly heading: HTMLElement, private readonly cut: () => void, private readonly wagon?: WagonCondition) {
     if (shot === 'forest') return;
-    this.strip.append(el('span', { text: caption(shot, !!route.week?.drummer) }), this.skip);
+    this.words.textContent = caption(shot, !!route.week?.drummer);
+    this.strip.append(this.words, this.skip);
     panel.after(this.strip);
     if (!calmMotion()) {
-      panel.append(el('button', { class: 'escape-back escape-replay', text: L('Revoir la scène', 'Replay scene'), onClick: () => this.play() }));
+      panel.append(el('button', { class: 'escape-back escape-replay', text: L('Revoir la scène', 'Replay scene'), onClick: () => {
+        this.cut();
+        this.play();
+      } }));
       if (watched('skip') && watched(this.film)) this.finish();
       else this.play();
     } else this.finish();
@@ -68,18 +86,23 @@ export class Screening {
     this.running = true;
     this.panel.hidden = true;
     this.strip.hidden = false;
+    this.words.classList.remove('is-over');
     this.skip.focus({ preventScroll: true });
     if (this.shot === 'survivors') {
       this.music = audio.carSong(this.route.week?.drummer ? duo : solo);
-      this.music?.level(.32);
+      this.music?.level(SONG);
     }
   }
 
   private finish() {
+    const played = this.running;
     this.running = false;
     this.age = seconds[this.shot];
     this.strip.hidden = true;
     this.panel.hidden = false;
+    // Only a sheet that has been seen fades when the film is played again (escape.css).
+    this.panel.dataset['seen'] = '';
+    if (played) layDown(this.panel);
     this.heading.focus({ preventScroll: true });
     if (this.shot === 'ridge' && !this.rehearsal) this.startBand(false);
     if (this.shot === 'sunday' && !this.rehearsal) this.startBand(true);
@@ -87,11 +110,19 @@ export class Screening {
 
   private startBand(join: boolean) {
     this.rehearsal = audio.rehearsal([drums,bass,guitar]);
-    this.rehearsal.mix([1,1,join ? 1.5 : 0]);
+    this.band = [1,1,join ? 1.5 : 0];
+    this.rehearsal.mix(this.band);
+  }
+
+  /** While the game is paused nothing of the film is heard. */
+  hold(on: boolean) {
+    this.music?.level(on ? 0 : SONG);
+    this.rehearsal?.mix(on ? SILENT : this.band);
   }
 
   tick(dt: number) {
-    if (!this.running && this.shot !== 'forest') return;
+    // In the forest and in the ditch something still moves once the card is up.
+    if (!this.running && this.shot !== 'forest' && this.shot !== 'cold') return;
     if (calmMotion()) {
       if (this.running) this.finish();
       return;
@@ -104,6 +135,13 @@ export class Screening {
     for (const [at, sound, volume] of cues[this.shot]) {
       if (this.shot === 'farewell' && sound === 'stick_tap' && !week?.drummer) continue;
       if (crossed(at)) audio.play(sound, volume ?? .62);
+    }
+    // His knocks are written while he is at the window, and go with him.
+    if (this.shot === 'farewell' && week?.drummer && crossed(WINDOW.until - WINDOW.dark)) this.words.classList.add('is-over');
+    if (this.shot === 'cold') {
+      const strokes = (age: number) => Math.ceil((age - WIPING.from) / WIPING.stroke);
+      const volume = wiping(this.age - WIPING.from);
+      if (this.age > WIPING.from && strokes(this.age) > strokes(before) && volume > INAUDIBLE) audio.play('wiper', volume);
     }
     if (this.shot === 'bus') BUS_RIDERS.forEach((who,i) => {
       if ((!week || week.bus.includes(who)) && crossed(2.94 + i * 1.72)) audio.play('radio_knob', .62);

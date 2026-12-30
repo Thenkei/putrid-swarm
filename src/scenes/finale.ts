@@ -1,4 +1,5 @@
 import { remembers } from '../core/band';
+import { HUD_FACE } from '../render/hud-face';
 import { drawRig, prepareBand } from '../render/band-show';
 import { BandCredits } from './band-credits';
 import { danceCoda } from './dance-ticket';
@@ -15,7 +16,7 @@ import { chapterLook } from './chapter-look';
 // nothing played here changes how it ends. What it was worth is handed to the end screen, which is
 // the last picture of this scene held still.
 
-import { endingsOf, FINAL_CHORD, FINALE, GUITAR, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
+import { endingsOf, FINAL_CHORD, FINALE, giveWholeSong, GUITAR, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, letGo, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, toSemiquaver, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
 import { hasLeftArm } from '../core/orchard';
 import { fallenDeskArm, fallenDeskPicture, type Picture } from '../core/pictures';
 import { epicFlag } from '../core/epics';
@@ -25,20 +26,23 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite, warmArt } from '../engine/assets';
 import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { Decks } from '../engine/deck';
+import { el, putAway } from '../engine/dom';
 import { S, fmt, line } from '../engine/i18n';
 import { archiveReplay } from '../engine/replays';
-import { endingsTally, keepJam, rememberEnding } from '../engine/progress';
+import { keepJam, rememberEndings } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
 import { fallCel, mobFallAssetKey, mobFallLayout } from '../render/mob-falls';
 import { drawStrummingRider, riderFrame, strokeAt, STRUM, type Stroke } from '../render/finale-strum';
 import { calmMotion } from '../render/lighting';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
-import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
+import { clearLectern, drawDawnCrowd, drawLaneHouse, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
 import { TRAP_KEY_CODES, physicalRow as trapKeyLabels } from '../engine/keys';
-import { drawControlRoom, drawPlate } from './common';
+import { warmWatchRoom } from '../render/refuge';
+import { drawWhip, whipIn, whipOut } from '../render/whip';
+import { drawControlRoom, drawPlate, plateArt } from './common';
 import type { EndOptions } from './end';
 import { goEnd } from './flow';
 import { PauseMenu } from './pause';
@@ -47,8 +51,12 @@ type Stage = 'dawn' | 'fall' | 'devoured' | 'letter' | 'shed' | 'practice' | 'ja
 type JamCue = 'vo_finale_shed_dawn' | 'vo_finale_one_arm' | 'vo_finale_go';
 
 const SECONDS: Readonly<Record<Exclude<Stage, 'jam' | 'practice'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, letter: LETTER.end, shed: 9, swarm: 9 };
+/** When the last picture of a lost night starts going to black, and how long it takes. The mention of the way on goes with it (styles.css). */
+const DEVOURED_DARK = { at: 3.6, seconds: 1.6 } as const;
 /** The seventh dawn: the quiet picture, then the same picture with everyone in it. */
 const DAWN = { reveal: 4.4, dissolve: 1.8, line: 6.4 } as const;
+/** In the shed: the amplifiers are switched on, then the engine catches. */
+const SHED = { amp: 1.6, engine: 3.4 } as const;
 
 export interface FinaleOptions {
   /** Straight back to the shed, from the end screen: the song again, for the record. */
@@ -108,6 +116,21 @@ interface Ring {
   age: number;
 }
 
+/** A note let go by, from where it was when it could no longer be played. */
+interface Fallen {
+  readonly note: Note;
+  readonly x: number;
+  age: number;
+}
+/** Seconds it takes to go: its colour first, then its place on the lane. */
+const FALL_LIFE = .5;
+/**
+ * The strings under a note let go by: the deadened strum of the bank, far under the song and never twice running at
+ * one pitch. While nothing is played it fades out: whoever puts the guitar down to listen is left with the song.
+ */
+const DAMPED = { rates: [.7, .76, .83, .9], volumes: [.15, .1, .06] } as const;
+const damped = new Decks<number>();
+
 interface Pop {
   readonly text: string;
   readonly color: string;
@@ -157,6 +180,8 @@ export class FinaleScene implements Scene {
   private readonly helped: readonly Helped[];
   private stage: Stage = 'fall';
   private opening?: ReturnType<typeof chapterLook>;
+  /** How long the shed had been looked at when the guitar was picked up: its picture goes on from there. */
+  private shedSeconds: number = SECONDS.shed;
   private time = 0;
   private stageTime = 0;
   private left = false;
@@ -186,6 +211,9 @@ export class FinaleScene implements Scene {
   private readonly walkers: Walker[] = [];
   private readonly rings: Ring[] = [];
   private readonly pops: Pop[] = [];
+  private readonly fallen: Fallen[] = [];
+  /** Notes let go by since the strings were last hit. */
+  private unplayed = 0;
   private spawnDue = 0;
   private passive = 0;
   private scroll = 0;
@@ -252,8 +280,10 @@ export class FinaleScene implements Scene {
     return this.jam.mown + this.passive;
   }
 
-  prepare(): Promise<void> {
-    return warmArt([...artOf('finale'), 'plate_victory']);
+  async prepare(): Promise<void> {
+    // A lost house begins at the desk; everything else about it, and the whole of the dawn, carries the word in its name.
+    const first = this.dawn ? [] : [...plateArt('plate_control_room', this.oneArmed), ...plateArt(this.deskPlate)];
+    await Promise.all([warmArt([...first, ...artOf('finale'), 'plate_victory']), !this.dawn && warmWatchRoom()]);
   }
 
   enter(): void {
@@ -348,6 +378,8 @@ export class FinaleScene implements Scene {
         this.after(0.3, () => audio.play('groan'));
         this.after(2.6, () => audio.play('lost'));
         this.skipNote();
+        // The mention goes out with the picture, and is not left alone on the black.
+        this.after(DEVOURED_DARK.at, () => this.root.querySelector('.finale-skip')?.classList.add('gone-dark'));
         this.ending = this.remember();
         break;
       case 'letter': {
@@ -374,8 +406,7 @@ export class FinaleScene implements Scene {
         if (guestOf(this.state) === 'turned') this.after(0.35, () => audio.play('camper_inside_knock'));
         if (this.state.shed === 'chained') this.after(0.1, () => audio.play('baker_bowl_slide', .6));
         this.after(0.9, () => this.speakCue('vo_finale_shed_dawn'));
-        this.after(1.6, () => audio.play('amp_on'));
-        if (!this.carriesLetter) this.after(3.4, () => audio.play('mower_start'));
+        this.startRig(0);
         if (this.oneArmed) this.after(3.6, () => this.speakCue('vo_finale_one_arm'));
         this.modeEls.clear();
         this.root.replaceChildren(
@@ -406,6 +437,7 @@ export class FinaleScene implements Scene {
         break;
       }
       case 'practice':
+        this.startRig(this.shedSeconds);
         if (this.state.flags['fm:riff']) say('vo_fm_play', { interrupt: true, subtitle: false });
         this.buildPractice();
         this.root.focus();
@@ -431,13 +463,19 @@ export class FinaleScene implements Scene {
           el('div', { class: 'finale-swarm' }, [
             el('h1', { text: this.playedOut ? s.finale.swarmTitle : line('Le silence', 'Silence') }),
             el('p', { text: danceCoda(this.state, this.playedOut) ?? (this.playedOut ? s.finale.swarmFull : s.finale.swarmEarly) }),
-            el('p', { class: 'quote', text: `« ${s.voice[last]} »` }),
+            el('p', { class: 'quote', text: line(`« ${s.voice[last]} »`, `“${s.voice[last]}”`) }),
           ]),
           this.skipButton(),
         );
         break;
       }
     }
+  }
+
+  /** The amplifiers and the engine come on in their own time, whether or not he waits for them before trying his chord. */
+  private startRig(since: number): void {
+    if (since < SHED.amp) this.after(SHED.amp - since, () => audio.play('amp_on'));
+    if (since < SHED.engine && !this.carriesLetter) this.after(SHED.engine - since, () => audio.play('mower_start'));
   }
 
   private get chordCount(): number {
@@ -465,10 +503,9 @@ export class FinaleScene implements Scene {
   /** Counts the endings this last scene reached. Says whether its scene was seen for the first time. */
   private remember(): EndOptions {
     // The full song can add both the dawn and the last chord, or just the chord on an encore.
-    const before = endingsTally().seen;
-    for (const id of endingsOf(this.kind, this.playedOut)) rememberEnding(id);
+    const known = rememberEndings(endingsOf(this.kind, this.playedOut));
     if (this.dawn && !this.app.replaying) archiveReplay('finale',this.state);
-    return { firstTime: endingsTally().seen > before, previousCount: before };
+    return known;
   }
 
   /** The song is over, one way or the other: weigh it against the record, and keep it for the end screen. */
@@ -476,6 +513,10 @@ export class FinaleScene implements Scene {
     const { score, best, perfect, good } = this.jam;
     const result = { mode: recordMode([...this.played]), mown: this.tally, score, best, perfect, hits: perfect + good, full: this.playedOut };
     this.ending = { song: { result, record: keepJam(result) }, ...this.remember() };
+    if (this.playedOut && this.app.state && !this.app.replaying) {
+      this.app.state = giveWholeSong(this.app.state);
+      this.app.save();
+    }
   }
 
   /** Changing one's mind mid-song: the other chart takes over from the next bar, the tally carries on. */
@@ -507,6 +548,7 @@ export class FinaleScene implements Scene {
         this.go('shed');
         break;
       case 'shed':
+        this.shedSeconds = this.stageTime;
         this.go('practice');
         break;
       case 'jam':
@@ -532,7 +574,7 @@ export class FinaleScene implements Scene {
     const pad = el('button', { text: label, onClick: () => this.playPractice() });
     pad.setAttribute('aria-label', fmt(s.playChord, { key: label }));
     this.spaceEl = el('kbd', { class: 'space', text: s.space });
-    this.root.replaceChildren(el('div', { class: 'jam-practice' }, [
+    const panel = el('div', { class: 'jam-practice' }, [
       el('h2', { text: this.state.flags['fm:riff'] ? '96.7 FM · ' + S().voice.vo_fm_play : s.practice }),
       el('p', {}, [el('span', { class: 'jam-key-hint', text: fmt(s.practiceKey, { key: label, space: s.space }) }),
         el('span', { class: 'jam-touch-hint', text: s.practiceTap })]),
@@ -542,7 +584,15 @@ export class FinaleScene implements Scene {
         el('span', { text: fmt(s.scoring, { streak: GUITAR.streak }) }),
       ]),
       el('button', { class: 'btn', text: s.pause, onClick: () => this.pause(false) }),
-    ]));
+    ]);
+    // Keys that change their names are written again where they are. Otherwise the panel comes in as the shed's title leaves.
+    const shown = this.root.querySelector('.jam-practice');
+    if (shown) shown.replaceWith(panel);
+    else {
+      for (const left of [...this.root.children] as HTMLElement[]) putAway(left);
+      panel.classList.add('comes');
+      this.root.append(panel);
+    }
     this.spaceEl.classList.toggle('hit', this.chords.includes(0));
   }
 
@@ -567,6 +617,8 @@ export class FinaleScene implements Scene {
     this.shake = 12;
     this.chart = chartOf(this.mode);
     this.jam = startJam();
+    this.fallen.length = 0;
+    this.unplayed = 0;
     this.stroke = null;
     this.played.clear();
     this.played.add(this.mode);
@@ -646,21 +698,39 @@ export class FinaleScene implements Scene {
     const set = (node: HTMLElement, value: number) => {
       if (node.textContent !== String(value)) node.textContent = String(value);
     };
+    // A streak that breaks is seen to: its nought comes up out of the dark.
+    if (this.jam.combo === 0 && this.comboEl.textContent !== '0') {
+      this.comboEl.animate([{ opacity: .15, color: '#ffad95' }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
+    }
     set(this.countEl, this.tally);
     set(this.scoreEl, this.jam.score);
     set(this.comboEl, this.jam.combo);
     if (this.time >= this.replyUntil && this.replyEl.textContent) this.replyEl.textContent = '';
   }
 
+  /** The jam moves on, and the notes it let go of are seen to go. */
+  private settleInto(jam: Jam): void {
+    const gone = letGo(this.jam, jam, this.chart);
+    this.jam = jam;
+    if (gone.length === 0) return;
+    for (const note of gone) this.fallen.push({ note, x: LANE.hitX + (note.time - this.now) * this.laneSpeed, age: 0 });
+    const volume = DAMPED.volumes[this.unplayed];
+    this.unplayed += gone.length;
+    // Strings that have just been hit are still sounding: the wrong chord on this very note was its answer.
+    if (volume === undefined || this.time - this.lastStroke < .3) return;
+    this.after(toSemiquaver(this.now), () => audio.play('scratch', volume, damped.next('let go', DAMPED.rates)));
+  }
+
   private hitStrings(chord = this.chords.at(-1) ?? null): void {
     const result = strum(this.jam, this.chart, this.now, chord, this.mode);
     const gained = result.jam.score - this.jam.score;
-    this.jam = result.jam;
+    this.lastStroke = this.time;
+    this.settleInto(result.jam);
+    this.unplayed = 0;
     this.updateMeter();
     const verdict = result.verdict;
     const text = S().finale.verdict[verdict];
     this.showReply(gained ? `${text} +${gained}` : text, verdict);
-    this.lastStroke = this.time;
     this.stroke = strokeAt(this.stroke, (this.now - FINALE.offset) / (60 / FINALE.bpm));
     this.spaceEl.classList.add('hit');
     window.setTimeout(() => this.spaceEl.classList.remove('hit'), 90);
@@ -715,7 +785,7 @@ export class FinaleScene implements Scene {
       this.tapePlayed = true;
       say('vo_band_rehearse', { interrupt: true });
     }
-    this.jam = settle(this.jam, this.chart, now, this.mode);
+    this.settleInto(settle(this.jam, this.chart, now, this.mode));
     const progress = clamp01(now / FINALE.seconds);
 
     this.scroll += SCROLL * dt;
@@ -759,6 +829,8 @@ export class FinaleScene implements Scene {
     }
     for (const ring of this.rings) ring.age += dt;
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i] as Ring).age > 0.5) this.rings.splice(i, 1);
+    for (const note of this.fallen) note.age += dt;
+    while (this.fallen[0] && this.fallen[0].age > FALL_LIFE) this.fallen.shift();
     for (const pop of this.pops) pop.age += dt;
     for (let i = this.pops.length - 1; i >= 0; i--) if ((this.pops[i] as Pop).age > POP_LIFE) this.pops.splice(i, 1);
 
@@ -961,6 +1033,12 @@ export class FinaleScene implements Scene {
 
   // ───────────────────────────── Loop ─────────────────────────────
 
+  /** How long he has been in the shed, the first chord included. Null anywhere else. */
+  private get shedTime(): number | null {
+    if (this.stage === 'shed') return this.stageTime;
+    return this.stage === 'practice' ? this.shedSeconds + this.stageTime : null;
+  }
+
   update(dt: number): void {
     if (this.opening?.dialog.open) return;
     if (this.left || this.pausedAt !== null) return;
@@ -999,7 +1077,7 @@ export class FinaleScene implements Scene {
         }
       }
     }
-    if (this.stage === 'shed' && (this.carriesLetter || this.stageTime > 3.5)) {
+    if (this.shedTime !== null && (this.carriesLetter || this.shedTime > 3.5)) {
       // The engine has caught: the whole shed shakes with it, and it smokes.
       this.shake = Math.max(this.shake, 2.5);
       if ((this.smokeDue -= dt) <= 0) {
@@ -1024,7 +1102,7 @@ export class FinaleScene implements Scene {
   }
 
   /**
-   * The night pictures of the shed and the lane, at seven in the morning: a warm sky laid over them
+   * The shed under its bulb and the lane painted at night, at seven in the morning: a warm sky laid over them
    * (soft light) and a rose haze lifting the shadows (screen). Blend modes, not filters.
    */
   private daybreak(ctx: CanvasRenderingContext2D, strength: number): void {
@@ -1051,7 +1129,7 @@ export class FinaleScene implements Scene {
     const now = this.now;
     const beat = 60 / FINALE.bpm;
 
-    // The lane, scrolled past: the picture and its mirror image, side by side for ever.
+    // The lane, scrolled past: the picture and its mirror image, side by side for ever, each with its own house.
     const art = sprite('plate_finale_run');
     const scale = 1.08;
     const width = STAGE_W * scale;
@@ -1066,7 +1144,9 @@ export class FinaleScene implements Scene {
         ctx.translate(x + width, top);
         ctx.scale(-1, 1);
       } else ctx.translate(x, top);
-      ctx.drawImage(art.img, 0, 0, width, height);
+      // Half a pixel over each neighbour, or the dark behind them draws a line down every joint.
+      ctx.drawImage(art.img, -.5, 0, width + 1, height);
+      if (tile % 2 === 1) drawLaneHouse(ctx, { x: 0, y: 0, w: width, h: height });
       ctx.restore();
     }
     this.daybreak(ctx, 0.75);
@@ -1180,15 +1260,44 @@ export class FinaleScene implements Scene {
       ctx.fillRect(x - 1, LANE.y - lane, 2, lane * 2);
     }
     const labels = trapKeyLabels();
-    ctx.font = `700 ${font}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
+    ctx.font = `700 ${font}px ${HUD_FACE}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const still = calmMotion();
+    // The last one is the final chord: bigger, and ringed.
+    const sizeOf = (note: Note) => note === this.chart.at(-1) ? half + 9 : half;
+    for (const { note, x, age } of this.fallen) {
+      // Nobody played it: its colour goes out, the lane lets it slip, and it drops.
+      const t = age / FALL_LIFE, drop = still ? 0 : t * t, size = sizeOf(note);
+      ctx.save();
+      ctx.globalAlpha = 1 - t * t;
+      ctx.translate(x - (still ? 0 : this.laneSpeed * .07 * (1 - Math.exp(-age / .07))), LANE.y + drop * lane);
+      ctx.rotate(-.5 * drop);
+      for (const [color, alpha] of [['#746b60', 1], [CHORD_COLORS[note.chord] ?? '#fff', 1 - t * 5]] as const) {
+        if (alpha <= 0) continue;
+        ctx.globalAlpha = (1 - t * t) * alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-size, -size, size * 2, size * 2, 9);
+        ctx.fill();
+        if (size > half) {
+          ctx.strokeStyle = '#fff6e0';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-size - 7, -size - 7, size * 2 + 14, size * 2 + 14, 13);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1 - t * t;
+      ctx.fillStyle = '#17130d';
+      ctx.fillText(labels[note.chord] ?? '', 0, 2);
+      ctx.restore();
+    }
     for (let i = this.jam.next; i < this.chart.length; i++) {
       const note = this.chart[i] as Note;
       const x = LANE.hitX + (note.time - now) * this.laneSpeed;
       if (x > STAGE_W + half + 20) break;
-      // The last one is the final chord: bigger, and ringed.
-      const size = i === this.chart.length - 1 ? half + 9 : half;
+      const size = sizeOf(note);
       ctx.fillStyle = CHORD_COLORS[note.chord] ?? '#fff';
       ctx.beginPath();
       ctx.roundRect(x - size, LANE.y - size, size * 2, size * 2, 9);
@@ -1205,17 +1314,20 @@ export class FinaleScene implements Scene {
     }
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 4 + onBeat * onBeat * 4;
+    // The string under a note let go by goes dead a moment.
+    ctx.globalAlpha = .4 + .6 * clamp01((this.fallen.at(-1)?.age ?? 1) / .3);
     ctx.beginPath();
     const ring = half + 6;
     ctx.roundRect(LANE.hitX - ring, LANE.y - ring, ring * 2, ring * 2, 12);
     ctx.stroke();
+    ctx.globalAlpha = 1;
     for (const pop of this.pops) {
       const t = pop.age / POP_LIFE;
       ctx.globalAlpha = 1 - t * t;
       // Clear of the score and touch controls even on a short landscape screen.
       const rise = calmMotion() ? 0 : t;
       const y = 418 - rise * 20;
-      ctx.font = `700 ${Math.round(78 + rise * 26)}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
+      ctx.font = `700 ${Math.round(78 + rise * 26)}px ${HUD_FACE}`;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
       ctx.fillText(pop.text, STAGE_W / 2 + 104, y + 4, 872);
       ctx.fillStyle = pop.color;
@@ -1244,47 +1356,36 @@ export class FinaleScene implements Scene {
     }
     const t = this.stageTime;
     // Leaving the desk (or the garden at dawn) and landing on the next picture is one turn of the head, not a cut.
-    const out = this.stage === 'fall' || this.stage === 'dawn' ? clamp01((t - (SECONDS[this.stage] - WHIP)) / WHIP) : 0;
-    const into = this.stage === 'devoured' || this.stage === 'shed' ? 1 - clamp01(t / WHIP) : 0;
-    const whip = still ? 0 : out > 0 ? -out * out * STAGE_W : into * into * STAGE_W;
-    const smeared = (draw: () => void): void => {
-      if (whip === 0) {
-        draw();
-        return;
-      }
-      // The picture and two ghosts of itself, trailing: a blur with no blur filter.
-      for (const [lag, alpha] of [[0.36, 0.3], [0.18, 0.5], [0, 1]] as const) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(whip * (1 - lag), 0);
-        draw();
-        ctx.restore();
-      }
-    };
+    const inShed = this.shedTime;
+    const whip = still ? 0
+      : this.stage === 'fall' || this.stage === 'dawn' ? whipOut((t - (SECONDS[this.stage] - WHIP)) / WHIP, STAGE_W)
+        : this.stage === 'devoured' || inShed !== null ? whipIn((inShed ?? t) / WHIP, STAGE_W) : 0;
+    const turn = (): void => drawWhip(ctx, STAGE_W, STAGE_H, whip, WHIP);
     switch (this.stage) {
       case 'dawn': {
         // The same garden twice: empty, then — without a cut — full.
         const zoom = still ? 1.02 : 1.02 + t * 0.008;
         const full = clamp01((t - DAWN.reveal) / DAWN.dissolve);
         const there = full * full * (3 - 2 * full);
-        smeared(() => {
-          const quiet = drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
-          const plate = (full > 0 ? drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: there }) : null) ?? quiet;
-          if (!plate) return;
-          // Both paintings have her lectern on its side: not when she is still standing at it.
-          if (this.mayor === 'standing') clearLectern(ctx, plate, 1 - there);
-          drawDawnCrowd(ctx, plate, this.mayor, this.helped, there);
-        });
+        const quiet = drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
+        const plate = (full > 0 ? drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: there }) : null) ?? quiet;
+        if (!plate) break;
+        // Both paintings have her lectern on its side: not when she is still standing at it.
+        if (this.mayor === 'standing') clearLectern(ctx, plate, 1 - there);
+        drawDawnCrowd(ctx, plate, this.mayor, this.helped, there);
+        turn();
         break;
       }
       case 'fall':
-        smeared(() => drawControlRoom(ctx, this.state, still ? 1.06 : 1.06 + t * .02, t));
+        drawControlRoom(ctx, this.state, still ? 1.06 : 1.06 + t * .02, t);
         this.atmo.drawFront(ctx);
+        turn();
         break;
       case 'devoured': {
         // Turned round in the chair, and they are already at arm's length.
-        smeared(() => drawPlate(ctx, this.deskPlate, { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
+        drawPlate(ctx, this.deskPlate, { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 });
         this.atmo.drawFront(ctx);
+        turn();
         for (const grab of this.grabs) {
           const since = t - grab.at;
           if (since <= 0) continue;
@@ -1300,30 +1401,30 @@ export class FinaleScene implements Scene {
         if (!drawFinaleLetter(ctx, t)) drawPlate(ctx, 'plate_finale_shed');
         this.daybreak(ctx, .22);
         break;
-      case 'shed': {
-        const start = this.carriesLetter ? 1 : clamp01((t - 3.5) / 0.6);
-        smeared(() => {
-          const zoom = still ? 1.04 : 1.2 - Math.min(1, t / 5) * 0.16;
-          const plate = drawPlate(ctx, 'plate_finale_shed', { zoom, focusX: 0.55, focusY: 0.55 });
-          if (plate && this.helped.includes('neighbour')) drawWatchingWindow(ctx, plate);
-        });
+      case 'shed':
+      case 'practice': {
+        // The first chord is tried right there: the picture goes on behind it, lamps lit and engine running.
+        const here = inShed ?? t;
+        const start = this.carriesLetter ? 1 : clamp01((here - 3.5) / 0.6);
+        const zoom = still ? 1.04 : 1.2 - Math.min(1, here / 5) * 0.16;
+        const plate = drawPlate(ctx, 'plate_finale_shed', { zoom, focusX: 0.55, focusY: 0.55 });
+        if (plate && this.helped.includes('neighbour')) drawWatchingWindow(ctx, plate);
+        turn();
         this.daybreak(ctx, 0.6);
         // The headlights come up with the engine.
         if (start > 0) this.veil(ctx, '#ffdf9a', start * (still ? .1 : .1 + Math.sin(this.time * 38) * .03));
         this.atmo.drawFront(ctx);
         // The two doors, thrown open from the middle.
-        const open = still ? Number(t >= .34) : 1 - Math.pow(1 - clamp01((t - 0.15) / 0.55), 3);
+        const open = still ? Number(here >= .34) : 1 - Math.pow(1 - clamp01((here - 0.15) / 0.55), 3);
         if (!this.carriesLetter && open < 1) {
           ctx.fillStyle = '#060403';
           ctx.fillRect(0, 0, CENTRE.x * (1 - open), STAGE_H);
           ctx.fillRect(STAGE_W - CENTRE.x * (1 - open), 0, CENTRE.x * (1 - open), STAGE_H);
         }
-        this.band?.amp(ctx, t);
+        if (this.stage === 'shed') this.band?.amp(ctx, t);
+        else this.band?.amp(ctx, this.shedSeconds, t);
         break;
       }
-      case 'practice':
-        drawPlate(ctx, 'plate_finale_shed', { zoom: 1.04, focusX: .55, focusY: .55 });
-        break;
       case 'jam':
         this.drawJam(ctx);
         break;
@@ -1338,9 +1439,8 @@ export class FinaleScene implements Scene {
     this.veil(ctx, '#7a0d06', this.red * 0.55);
     if (this.stage === 'devoured') {
       this.veil(ctx, '#5a0804', clamp01((t - 1.2) / 2.6) * 0.75);
-      this.veil(ctx, '#000', clamp01((t - 3.6) / 1.6));
+      this.veil(ctx, '#000', clamp01((t - DEVOURED_DARK.at) / DEVOURED_DARK.seconds));
     }
-    if (this.stage === 'shed') this.veil(ctx, '#fff', clamp01((t - (SECONDS.shed - 0.35)) / 0.35));
     if (this.stage === 'jam') {
       this.veil(ctx, '#fff', 1 - this.clock / 0.4);
       this.drawChart(ctx);

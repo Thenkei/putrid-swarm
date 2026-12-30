@@ -1,0 +1,15 @@
+{
+  "id": "boot_open_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Close dry foley under one second: a car tailgate is unlatched with a hollow metal pop, then rises on worn hinges with a brief squeak and a small rattle as it stops at the top. Starts immediately. No slam, engine, keys or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:19.670Z",
+  "bytes": 18433,
+  "sha256": "ead255f82cd4550b8ae6d2628a4247b67195950804e14da9dff749d0ed5ce621"
+}

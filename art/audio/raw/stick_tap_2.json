@@ -1,0 +1,15 @@
+{
+  "id": "stick_tap_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Exactly one knock of a drumstick on an old wooden plank: a clear dry woody tock, immediate attack, gone in a tenth of a second. Close microphone. No second hit, drum, roll or echo. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:19.968Z",
+  "bytes": 8820,
+  "sha256": "eec458e36eb3fc7ab0251657598ba9e3e635dcf8c381e761bf46ed006eec6630"
+}

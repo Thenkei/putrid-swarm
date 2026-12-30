@@ -66,9 +66,9 @@ async function onScreen(page, selector) {
 const boxOf = (page, selector) => page.locator(selector).first().evaluate(n => { const q = n.getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom }; });
 
 const IDEA = 'Mon radar de recul. Ça sonne quand je vois pas derrière. Et la quatre qui voit plus grand-chose… Ça me donne une idée.';
-const STAKE = 'Deux boîtes de conserve sur un piquet, au bord du gravier. Ton radar de recul : quand elles sonnent, c’est que le pare-chocs y est.';
+const STAKE = 'Deux boîtes de conserve sur un piquet, au bord du gravier. Ton radar de recul\u00a0: quand elles sonnent, c’est que le pare-chocs y est.';
 const PANEL = 'Les boîtes sont dans ta main, le piquet sous le bras.';
-const RING = /Les boîtes.*CAM 04 · Verger.*Verger\. Les deux boîtes se cognent : quelqu’un vient de passer la haie\. Tant que le fil tient, chaque passage sonne, et tu l’entends du bureau, quelle que soit la caméra\. Il compte ceux qui entrent\. Il ne dit pas où ils vont\..*Ce qui court ne s’arrêtera pas pour un fil\./is;
+const RING = /Les boîtes.*CAM 04 · Verger.*Verger\. Les deux boîtes se cognent\u00a0: quelqu’un vient de passer la haie\. Tant que le fil tient, chaque passage sonne, et tu l’entends du bureau, quelle que soit la caméra\. Il compte ceux qui entrent\. Il ne dit pas où ils vont\..*Ce qui court ne s’arrêtera pas pour un fil\./is;
 const NOBODY = /Les boîtes.*CAM 04 · Verger.*Verger\. Les boîtes se cognent\. La quatre montre la haie, l’herbe, le fil par terre\. Personne\..*À la cheville, il a suffi de peu\. Il ne sonnera plus cette nuit\./is;
 
 /** Night 2 from its evening, doors reinforced so nobody gets in while the pages are read. */
@@ -194,7 +194,7 @@ try {
       await hedge('verger').click();
       assert.equal(await rig.isDisabled(), true, 'nothing is strung before both questions are answered');
       await scene.locator('[data-wire-height="low"]').click();
-      assert.match(await note(), /À la cheville\. Ils traînent les pieds : pas un ne passera par-dessus\./);
+      assert.match(await note(), /À la cheville\. Ils traînent les pieds\u00a0: pas un ne passera par-dessus\./);
       await scene.locator('[data-wire-height="knee"]').click();
       assert.match(await note(), /Au genou\. Plus dur à tendre, et un nœud de plus\./);
       assert.equal(await scene.locator('[data-wire-height="knee"]').getAttribute('aria-pressed'), 'true');
@@ -209,7 +209,7 @@ try {
       await rig.click();
       const unrig = scene.locator('[data-wire-act="unrig"]');
       await unrig.waitFor();
-      assert.match(await note(), /Deux piquets, un fil, les boîtes au milieu\. Tu tires dessus : ça s’entend\. Reste à savoir si ça s’entend du bureau\./);
+      assert.match(await note(), /Deux piquets, un fil, les boîtes au milieu\. Tu tires dessus\u00a0: ça s’entend\. Reste à savoir si ça s’entend du bureau\./);
       assert.match(await scene.locator('.room-clock').innerText(), /^−15 min · 07:15/);
       const after = await saved(page);
       assert.equal(after.hoursLeft, before.hoursLeft - RATTLE_HOURS);
@@ -238,7 +238,7 @@ try {
       await unrig.waitFor();
       await unrig.click();
       await hedge('portail').waitFor();
-      assert.match(await note(), /Tu reprends tout, le quart d’heure avec : il fait encore jour\./);
+      assert.match(await note(), /Tu reprends tout, le quart d’heure avec\u00a0: il fait encore jour\./);
       const back = await saved(page);
       assert.equal(back.hoursLeft, before.hoursLeft);
       assert.equal(back.inventory.wire, before.inventory.wire);
@@ -296,11 +296,11 @@ try {
       // The orchard has no picture: the count stands at the foot of the monitor, and climbs.
       await page.waitForFunction(() => document.querySelector('.rattle-caption.counting'), null, { timeout: 20000 });
       const count = () => page.locator('.rattle-caption').innerText();
-      assert.match(await count(), /^Verger, sans image · passés à la haie : \d+$/);
+      assert.match(await count(), /^Verger, sans image · passés à la haie\u00a0: \d+$/);
       await speed(page, 4);
       await page.waitForFunction(() => { const s = window.__app.scene.sim; return s.rattleRings - s.rattleSeen >= 2; }, null, { timeout: 60000 });
       await speed(page, 1);
-      await page.waitForFunction(() => /passés à la haie : [2-9]/.test(document.querySelector('.rattle-caption.counting')?.textContent ?? ''), null, { timeout: 20000 });
+      await page.waitForFunction(() => /passés à la haie\u00a0: [2-9]/.test(document.querySelector('.rattle-caption.counting')?.textContent ?? ''), null, { timeout: 20000 });
       const now = await sim(page);
       assert.equal(now.seen, 5, 'five on the picture before it went');
       await onScreen(page, '.rattle-caption');

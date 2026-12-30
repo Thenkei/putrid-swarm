@@ -8,7 +8,7 @@ import { daylightLabel, durationLabel, fmt, line as L, S } from '../engine/i18n'
 import { say } from '../engine/voice';
 import { costLine } from './common';
 import { livedScene } from './lived-scene';
-import { paintedRoom, type Detail, type Outline } from './painted-room';
+import { leaveRoom, paintedRoom, showRoom, type Detail, type Outline } from './painted-room';
 import './wire-scene.css';
 
 /** The yard as the scene needs it: a still of it, and its word on what a gesture changed. */
@@ -77,6 +77,7 @@ export function openWireScene(app: App, yard: WireYard, idea = false): void {
     let height: WireHeight | null = null;
     let arriving = false;
     chosen = null;
+    const left = room && leaveRoom(room);
     scene.release();
 
     /** What can be done at this hedge, on the hedge: the two heights and the gesture, or taking the wire down. */
@@ -149,8 +150,7 @@ export function openWireScene(app: App, yard: WireYard, idea = false): void {
     });
     frame.style.setProperty('--room-ratio', String(painted.ratio));
     // The yard after the gesture comes in over the yard before it.
-    painted.host.classList.add('room-arrives');
-    frame.replaceChildren(painted.host);
+    showRoom(frame, painted, left);
     scene.narrate(told ?? opening);
     tell(spent);
     if (spent > 0) scene.pass(fmt(L('{duration} plus tard', '{duration} later'), { duration: durationLabel(spent) }));

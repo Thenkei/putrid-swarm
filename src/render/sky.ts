@@ -22,22 +22,14 @@ export function paintMoon(c: Brush, x: number, y: number, r: number, day: number
   halo.addColorStop(1, 'rgba(151,192,255,0)');
   c.fillStyle = halo;
   c.fillRect(-4, -4, 8, 8);
-  c.fillStyle = '#28354b';
-  c.beginPath();
-  c.arc(0, 0, 1, 0, Math.PI * 2);
-  c.fill();
-  // One fixed limb, one ellipse which crosses the centre at first quarter.
-  c.beginPath();
-  c.arc(0, 0, 1, -Math.PI / 2, Math.PI / 2);
-  c.ellipse(0, 0, Math.abs(1 - 2 * lit), 1, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5);
-  c.closePath();
-  c.clip();
   const face = c.createLinearGradient(-1, 0.6, 1, -0.6);
   face.addColorStop(0, '#98b1cb');
   face.addColorStop(0.52, '#fff0cc');
   face.addColorStop(1, '#fffdf0');
   c.fillStyle = face;
-  c.fillRect(-1, -1, 2, 2);
+  c.beginPath();
+  c.arc(0, 0, 1, 0, Math.PI * 2);
+  c.fill();
   c.fillStyle = '#74738942';
   for (const [a, b, size] of [
     [-0.27, -0.23, 0.33],
@@ -48,6 +40,29 @@ export function paintMoon(c: Brush, x: number, y: number, r: number, day: number
   ] as const) {
     c.beginPath();
     c.arc(a, b, size, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+  // A little wider than this drawn face: its dark limb must not shine.
+  shadeMoon(c, x, y, r * 1.06, day, 'rgba(36,48,70,.3)');
+}
+
+/** The night over the side of a full painted moon that the sun does not reach that evening. Its seas still show under it. */
+export function shadeMoon(c: Brush, x: number, y: number, r: number, day: number, layer = 'rgba(34,51,82,.165)') {
+  const { lit, waning } = moonPhase(day);
+  if (lit === 1) return;
+  c.save();
+  c.translate(x, y);
+  c.scale(waning ? -r : r, r);
+  c.rotate(0.28);
+  c.fillStyle = layer;
+  // Thin layers, each a little smaller and reaching a little further into the light: the night has no edge.
+  for (let i = 0; i < 9; i++) {
+    const limb = 1 - i * 0.011;
+    const edge = limb * (1 - 2 * lit + (i - 4) * 0.13 * lit * (1 - lit));
+    c.beginPath();
+    c.arc(0, 0, limb, Math.PI / 2, -Math.PI / 2);
+    c.ellipse(0, 0, Math.abs(edge), limb, 0, -Math.PI / 2, Math.PI / 2, edge < 0);
     c.fill();
   }
   c.restore();
@@ -110,6 +125,43 @@ export function roofOutline(x: number, y: number) {
   return hull;
 }
 
+/** Yard pixels to one of the small canvas the roof's shadow is outlined on: stretched back to size it comes out soft on
+ * every side, as the shadows of the trees do. */
+const SOFT = 12;
+/** What that canvas covers on each side of the house: the ridge under the lowest sun, and room for the soft edge. */
+const REACH = { x: 408, y: 72 } as const;
+let outlined: { readonly ink: Brush; rot: Rot; progress: number } | null = null;
+
+function roofShape(rot: Rot, progress: number, dx: number, dy: number): HTMLCanvasElement | null {
+  if (!outlined) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2 * REACH.x / SOFT;
+    canvas.height = 2 * REACH.y / SOFT;
+    const ink = canvas.getContext('2d');
+    if (!ink) return null;
+    ink.setTransform(1 / SOFT, 0, 0, 1 / SOFT, REACH.x / SOFT, REACH.y / SOFT);
+    outlined = { ink, rot, progress: NaN };
+  }
+  const { ink } = outlined;
+  if (outlined.rot === rot && outlined.progress === progress) return ink.canvas;
+  Object.assign(outlined, { rot, progress });
+  ink.clearRect(-REACH.x, -REACH.y, 2 * REACH.x, 2 * REACH.y);
+  const g = ink.createLinearGradient(0, 0, dx, dy);
+  g.addColorStop(0, '#181427');
+  g.addColorStop(1, '#282037');
+  ink.fillStyle = g;
+  ink.globalAlpha = .095;
+  // Sweep from the base to the eaves and ridge. The fixed corners do not
+  // drift when the three projected outlines spread at the far edge.
+  for (const scale of [.93, 1, 1.07]) {
+    ink.beginPath();
+    for (const [px, py] of roofOutline(dx * scale, dy * scale)) ink.lineTo(px, py);
+    ink.closePath();
+    ink.fill();
+  }
+  return ink.canvas;
+}
+
 // A gabled shadow projected onto the ground before tracks, traps and route highlights.
 // The sun crosses the same world coordinates in both orientations of the yard.
 export function drawRoofShadow(c: Brush, view: View, progress: number) {
@@ -118,23 +170,11 @@ export function drawRoofShadow(c: Brush, view: View, progress: number) {
   const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
   // The painted footprint is wide and shallow. The collision diamond would
   // put its nearest corner halfway down the path, well beyond the steps.
-  const dx = sun.x * 246, dy = sun.y * 246;
+  const shape = roofShape(view.rot, progress, sun.x * 246, sun.y * 246);
+  if (!shape) return;
+  const { zoom } = view;
   c.save();
-  c.translate(root.x, root.y);
-  c.scale(view.zoom, view.zoom);
-  const g = c.createLinearGradient(0, 0, dx, dy);
-  g.addColorStop(0, '#181427');
-  g.addColorStop(1, '#282037');
-  c.fillStyle = g;
-  c.globalAlpha = .095 * sun.strength;
-  // Sweep from the base to the eaves and ridge. The fixed corners do not
-  // drift when the three projected outlines spread at the far edge.
-  for (const scale of [.93, 1, 1.07]) {
-    const x = dx * scale, y = dy * scale;
-    c.beginPath();
-    for (const [px, py] of roofOutline(x, y)) c.lineTo(px, py);
-    c.closePath();
-    c.fill();
-  }
+  c.globalAlpha = sun.strength;
+  c.drawImage(shape, root.x - REACH.x * zoom, root.y - REACH.y * zoom, 2 * REACH.x * zoom, 2 * REACH.y * zoom);
   c.restore();
 }

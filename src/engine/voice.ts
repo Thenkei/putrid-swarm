@@ -75,13 +75,21 @@ export function linesFor(moment: Moment, oneArmed = false, quietTrip = false, ho
   return moment === 'home' && hoursLeft !== undefined && hoursLeft > 3
     ? available.filter(line => line !== 'vo_home_8') : available;
 }
-let hideTimer: number | null = null;
+
+/** What is written under the picture: the seconds it still has to be read, and the clock taking it off while it can be. */
+interface Caption { readonly seconds: number; readonly since: number; readonly timer: number | null }
+let caption: Caption | null = null;
+/** The screen is black, or on its way there, between two scenes. */
+let curtain = false;
 
 const host = (): HTMLElement | null => document.getElementById('subtitle');
-export const subtitleActive = (): boolean => hideTimer !== null;
+export const subtitleActive = (): boolean => caption !== null;
+
+/** A caption with less than this left to be read is not worth showing again (seconds). */
+const LEAST_READING = 0.7;
 
 /** Reading time for a line that has no recording. */
-const readingSeconds = (text: string): number => Math.min(6, 1.2 + text.length * 0.055);
+export const readingSeconds = (text: string): number => Math.min(6, 1.2 + text.length * 0.055);
 
 export interface SayOptions {
   /** Hide the subtitle when the same words are already on screen. */
@@ -128,18 +136,46 @@ export function showSubtitle(text: string, seconds: number): void {
   const node = host();
   if (!node) return;
   node.textContent = text;
+  if (caption?.timer != null) window.clearTimeout(caption.timer);
+  if (curtain) caption = { seconds, since: 0, timer: null };
+  else runCaption(node, seconds);
+}
+
+function runCaption(node: HTMLElement, seconds: number): void {
   node.classList.add('on');
-  if (hideTimer !== null) window.clearTimeout(hideTimer);
-  hideTimer = window.setTimeout(() => {
+  const timer = window.setTimeout(() => {
     node.classList.remove('on');
-    hideTimer = null;
+    caption = null;
   }, seconds * 1000);
+  caption = { seconds, since: performance.now(), timer };
+}
+
+/**
+ * Between two scenes the voice may run on, but the words wait: every scene has its own place for them, and a caption
+ * left up through the black jumped from one to the other. Its reading time waits with it.
+ */
+export function dropCurtain(): void {
+  if (curtain) return;
+  curtain = true;
+  host()?.classList.remove('on');
+  if (caption?.timer == null) return;
+  window.clearTimeout(caption.timer);
+  caption = { seconds: caption.seconds - (performance.now() - caption.since) / 1000, since: 0, timer: null };
+}
+
+export function raiseCurtain(): void {
+  if (!curtain) return;
+  curtain = false;
+  const node = host();
+  // Words that were about to leave are not brought back for a blink.
+  if (node && caption && caption.seconds > LEAST_READING) runCaption(node, caption.seconds);
+  else caption = null;
 }
 
 /** Cuts the current line and its subtitle (scene changes, skipping a cut-scene). */
 export function hush(): void {
   audio.stopVoice();
-  if (hideTimer !== null) window.clearTimeout(hideTimer);
-  hideTimer = null;
+  if (caption?.timer != null) window.clearTimeout(caption.timer);
+  caption = null;
   host()?.classList.remove('on');
 }

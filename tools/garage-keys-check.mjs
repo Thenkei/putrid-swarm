@@ -47,7 +47,8 @@ try {
 
     const resize = async ([width,height]) => {
       await page.setViewportSize({width,height});
-      await page.waitForTimeout(100);
+      // The drawer and the keys slide to their new places.
+      await page.waitForTimeout(400);
     };
     const dialog = '.garage-workshop[open]';
     const flag = async key => (await save()).flags['epic.' + key] ?? 0;
@@ -99,6 +100,15 @@ try {
       await shot(name);
       assert.deepEqual(clipped,[],name);
     };
+    // How much of the key is past the slot, in hundredths of its length, once it has come to rest.
+    const depth = async () => {
+      await page.waitForFunction(()=>document.querySelector('.garage-ignition').getAnimations({subtree:true}).every(a=>a.playState==='finished'));
+      return page.locator('.garage-ignition').evaluate(lock=>{
+        const key = lock.querySelector('.garage-ignition-key canvas').getBoundingClientRect();
+        const core = lock.querySelector('.garage-ignition-core').getBoundingClientRect();
+        return Math.round(100*(key.right-(core.left+core.right)/2)/key.width);
+      });
+    };
     const views = async name => {
       for (const layout of layouts) {
         await resize(layout);
@@ -108,6 +118,8 @@ try {
     };
 
     await enter();
+    // Across the room the keys are painted for the size they are seen at, not shrunk to it.
+    if (!phone) assert.deepEqual(await page.locator('.garage-ring-afar').evaluateAll(rings=>rings.map(ring=>ring.width<ring.getBoundingClientRect().width*2.5)),[true,true]);
     await inspect('pocket');
     assert.equal(await page.locator('.garage-overlay-key').count(),0);
     assert.equal(await page.locator(dialog+' h2 small').count(),0);
@@ -151,6 +163,8 @@ try {
     await views('model');
     assert.match(await text('.garage-key-status'),/15:00/);
     await click('.garage-try-key');
+    assert.equal(await page.locator('.garage-ignition img').evaluateAll(all=>all.every(image=>image.complete && image.naturalWidth)),true);
+    assert.ok(await depth()<=0,'pulled back out');
     await check('wrong');
     assert.equal(await flag('garageRejectedKeys'),1);
     await back();
@@ -168,6 +182,7 @@ try {
     await page.locator('.garage-force-key').waitFor();
     assert.equal(await flag('garageStarterBroken'),0);
     await page.waitForFunction(()=>document.querySelector('.garage-force-key:enabled'));
+    assert.equal(await depth(),61);
     await views('resists');
     await back();
     assert.equal(await flag('garageStarterBroken'),0);
@@ -209,13 +224,18 @@ try {
     await inspect('model');
     await click('.garage-try-key');
     await click('.garage-force-key');
+    assert.equal(await page.locator('.garage-ignition-key > :is(.garage-ignition-stub, .garage-ignition-piece)').count(),2);
     await closed();
     assert.equal(await flag('garageStarterBroken'),1);
     assert.equal(await page.locator('.garage-load-button').count(),0);
-    await enter(garage({},7));
+    // This Monday his tow truck is stuck on the bend: before two o'clock he is at his bench only if Hugo gave him a hand.
+    await enter(garage({'week.answer.tow':1},7));
     await inspect('model');
     assert.equal(await flag('garageNoticed'),0);
     assert.equal(await page.locator('.garage-key-spot').count(),0);
+    await enter(garage({},7));
+    await inspect('model');
+    assert.equal(await flag('garageNoticed'),1);
     console.log(lang,'late, legacy, broken starter and watched garage OK');
     await page.close();
   }

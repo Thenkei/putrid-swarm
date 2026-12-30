@@ -8,6 +8,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { endingsTally, issues, seenEndings } from '../engine/progress';
+import { closeOnAnswer, closeSoftly } from '../engine/shade';
 import './ending-album.css';
 import { endingNames } from './escape-story';
 
@@ -58,7 +59,7 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
     const known=seenEndings(), names=captions(), pool=issues(known);
     const paper=L('Le Courrier de la Vallée','The Valley Gazette');
     const dialog=el('dialog',{class:'ending-album'});
-    const close=el('button',{class:'press-close',text:S().title.back,onClick:()=>dialog.close()});
+    const close=el('button',{class:'press-close',text:S().title.back,onClick:()=>closeSoftly(dialog)});
     const feature=el('article');
     const open=(id:EndingId,n:number)=>{
       if(id==='finale.rampage') return;
@@ -106,7 +107,7 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
         if (import.meta.env.MODE === 'demo' && id !== 'orchard') continue;
         const snapshot=readReplay(id);
         if(snapshot) nav.append(el('button',{text:labels[id],data:{replay:id},onClick:()=>{
-          dialog.close(); replay(id,snapshot);
+          closeOnAnswer(dialog,()=>replay(id,snapshot));
         }}));
       }
       if(nav.children.length>1) dialog.append(nav);

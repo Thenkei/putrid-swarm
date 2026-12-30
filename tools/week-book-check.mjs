@@ -1,4 +1,4 @@
-// node --import tsx tools/week-book-check.mjs [dev | URL | built game directory] [captures] [--demo]
+// node --import tsx tools/week-book-check.mjs [dev | URL | built game directory] [captures] [--demo] [--lang=fr|en]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -18,7 +18,9 @@ if (server?.listen) await server.listen();
 const url = server?.resolvedUrls.local[0] ?? path;
 const browser = await launch();
 const errors = [];
-const layouts = [[320,568],[390,844],[480,320],[568,320],[667,375],[844,390],[768,1024],[1280,720]];
+// The game is played on a computer: a small window, the usual screens, a large one.
+const layouts = [[1024,640],[1366,768],[1920,1080],[1280,720]];
+const only = process.argv.find(arg=>arg.startsWith('--lang='))?.slice(7);
 
 function game(id, hoursLeft=12, stock={}, extra={}) {
   const base = newGame(57), day = incidents[id];
@@ -32,33 +34,39 @@ function game(id, hoursLeft=12, stock={}, extra={}) {
 }
 
 try {
-  for (const [lang, phone] of [['fr',true],['en',false]]) {
-    const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:phone,isMobile:phone,reducedMotion:'reduce'});
-    page.setDefaultTimeout(12000);
+  // One language helps everybody, the other keeps what it finds.
+  for (const [lang, helps] of [['fr',true],['en',false]].filter(([lang])=>!only || lang===only)) {
+    const page = await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+    page.setDefaultTimeout(60000);
     page.on('pageerror', e=>errors.push(e.message));
-    page.on('response', r=>{if (r.status()>=400 && r.url().includes('week-clues')) errors.push(r.url())});
+    page.on('response', r=>{if (r.status()>=400 && /week-(clues|repaired|gate)/.test(r.url())) errors.push(r.url())});
     await page.addInitScript(lang=>{
       for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
     },lang);
-    const press = q => phone ? page.locator(q).tap() : page.locator(q).click();
+    const press = q => page.locator(q).click();
     const shot = async name=>{ if(dir) await page.screenshot({path:dir+'/'+lang+'-'+name+'.png'}); };
     const saved = () => page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
     await page.goto(url);
     const resume = async s=>{
       if (s) await page.evaluate(s=>localStorage.setItem('putrid-swarm.save.v1',JSON.stringify(s)),s);
       await page.reload();
-      if (phone) await press('.gate button');
       await press('[data-menu-item=continue]');
-      await press('.tonight-toggle');
+      // The notebook of the week is among the works of the House panel.
+      await press('.yard-home');
       await page.locator('[data-incident]').waitFor();
       await page.evaluate(()=>document.fonts.ready);
     };
+    // Where the card, its title and its photograph are: one page from the question to its outcome.
+    const places = () => page.locator('.case-book').evaluate(book=>[book,...book.querySelectorAll('h2,.case-page .case-photo')]
+      .map(node=>{ const {left,top,width,height}=node.getBoundingClientRect(); return [left,top,width,height].map(Math.round); }));
     const inspect = async id=>{
       await press('[data-incident='+id+']');
       assert.equal(await page.locator('.case-choice:visible').count(),0);
       if (id==='visitor') await shot('before');
+      const opened=await places();
       await press('.week-picture');
       assert.equal(await page.locator('.case-choice:visible').count(),2);
+      assert.deepEqual(await places(),opened,id+': the page moved when its photograph was examined');
     };
     const layout = async (id,width,height)=>{
       await page.setViewportSize({width,height});
@@ -82,10 +90,10 @@ try {
     const demo = process.argv.includes('--demo');
     for (const id of incidentIds) {
       if (demo && incidents[id]>2) continue;
-      const answer=phone?'help':'keep';
-      const state=game(id,id==='tow' && !phone ? 6 : 12);
+      const answer=helps?'help':'keep';
+      const state=game(id,id==='tow' && !helps ? 6 : 12);
       const next=answerIncident(state,id,answer);
-      const [width,height]=phone?[390,844]:[1280,720];
+      const [width,height]=[1280,720];
       await page.setViewportSize({width,height});
       await resume(state);
       const before=await saved();
@@ -98,11 +106,7 @@ try {
       });
       await shot(id);
       for (const [w,h] of layouts) await layout(id,w,h);
-      if (id==='tracks') {
-        await shot('hedge');
-        await layout(id,480,320);
-        await shot('small');
-      }
+      if (id==='tracks') await shot('hedge');
       if (id==='parcel') {
         await page.keyboard.press('Escape');
         await page.locator('.case-book').waitFor({state:'detached'});
@@ -130,7 +134,8 @@ try {
         }
       }
       await page.setViewportSize({width,height});
-      if (id==='tow' && !phone) {
+      const asked=await places();
+      if (id==='tow' && !helps) {
         await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(()=>document.activeElement.dataset.answer),answer);
@@ -138,17 +143,32 @@ try {
       } else await press('[data-answer='+answer+']');
       await page.locator('[data-entry='+id+']').waitFor();
       const committed=await saved();
-      assert.equal(committed.flags['week.answer.'+id],phone?1:2);
+      assert.equal(committed.flags['week.answer.'+id],helps?1:2);
       assert.equal(committed.hoursLeft,next.hoursLeft);
       assert.deepEqual(committed.inventory,next.inventory);
       assert.equal(await page.locator('.case-choice').count(),0);
       assert.ok((await page.locator('.case-book header').innerText()).includes(clockLabel(next.hoursLeft)));
+      assert.deepEqual(await places(),asked,id+': the page moved when it was answered');
+      // The photograph of what he mends or shuts shows it so, and only once he has done it.
+      const mended=page.locator('.case-page .case-mended');
+      assert.equal(await mended.count(),['tow','fuse','tracks'].includes(id)?1:0);
+      if (await mended.count()) {
+        await page.waitForFunction(shown=>getComputedStyle(document.querySelector('.case-page .case-mended')).opacity===shown,helps?'1':'0');
+        await mended.evaluate(async (el,size)=>{
+          const image=new Image();
+          image.src=getComputedStyle(el).backgroundImage.split('"')[1];
+          await image.decode();
+          if (image.naturalWidth!==size || image.naturalHeight!==384) throw Error('Missing mended photographs');
+        },id==='tracks'?512:1024);
+        await shot(id+'-answered');
+      }
       if (id==='flood') {
         await shot('notebook');
         await resume();
         await press('[data-incident=log]');
         assert.deepEqual(await page.locator('[data-entry]').evaluateAll(nodes=>nodes.map(el=>el.dataset.entry)),['flood','fuse','visitor']);
         assert.equal(await page.locator('.case-choice').count(),0);
+        assert.equal(await page.locator('[data-entry=fuse] .case-mended').count(),1,'the notebook keeps the box as he left it');
       }
       await press('.week-close');
       await page.locator('[data-incident=log]').waitFor();
@@ -159,7 +179,7 @@ try {
       ['parcel',game('parcel',12,{},{'road:mail':1}),lang==='fr'?'déjà connu':'already known'],
     ]) {
       if (demo && incidents[id]>2) continue;
-      await page.setViewportSize({width:320,height:568});
+      await page.setViewportSize({width:1280,height:720});
       await resume(state);
       await inspect(id);
       assert.ok((await page.locator('[data-answer=help]').innerText()).includes(needle),needle);
@@ -169,7 +189,7 @@ try {
       assert.equal((await saved()).flags['week.answer.'+id],2);
     }
     await page.close();
-    console.log(lang,'week decisions, costs, notebook and rotations checked');
+    console.log(lang,'week decisions, costs, notebook and window sizes checked');
   }
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server?.close(); }

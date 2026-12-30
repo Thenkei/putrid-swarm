@@ -17,38 +17,35 @@ export function fuelPump(fill: HTMLButtonElement, oneArm: boolean, start: number
   const hint = el('span');
   const status = el('output', {}, [value, hint]);
   status.setAttribute('aria-atomic', 'true');
-  const handle = el('button', { text: name, onClick: () => adjust(stroke) });
+  const handle = el('button', { text: name, onClick: () => {
+    adjust(stroke);
+    // The pump is worked on the painting too, and its gauge may be out of sight on a small screen.
+    panel.scrollIntoView({ block: 'nearest' });
+  } });
   const valve = el('button', { text: L('Purger −1', 'Bleed −1'), onClick: () => adjust(-1) });
   const panel = el('div', { class: 'escape-pump' }, [dial, status, handle, valve]);
-  const tag = el('span');
-  const pump = el('button', { class: 'fuel-handle', onClick: () => {
-    adjust(stroke);
-    panel.scrollIntoView({ block: 'nearest' });
-  } }, [tag]);
 
   let pressure = start;
   function adjust(delta: number) {
     pressure = Math.min(max, Math.max(0, pressure + delta));
     const primed = pressure === target;
     fill.disabled = !primed;
-    handle.disabled = pump.disabled = primed || pressure === max;
+    handle.disabled = primed || pressure === max;
     valve.disabled = primed || !pressure;
-    const state = primed ? 'ready' : pressure > target ? 'high' : 'low';
-    pump.dataset.state = panel.dataset.state = state;
+    panel.dataset.state = primed ? 'ready' : pressure > target ? 'high' : 'low';
     needle.style.transform = 'rotate(' + ((pressure - 4) * 18) + 'deg)';
     value.textContent = pressure + ' / ' + target + ' bar';
     hint.textContent = primed ? L('Pompe amorcée', 'Pump primed')
       : pressure > target ? L('Purger ', 'Bleed ') + (pressure - target) + ' bar'
       : L('Monter à 5 bar', 'Raise to 5 bar');
-    tag.textContent = primed ? '✓ 5 bar' : pressure ? pressure + ' bar' : '+' + stroke + ' bar';
-    pump.setAttribute('aria-label', name + ' · ' + value.textContent + ' · ' + hint.textContent);
     if (!delta) return;
     audio.play(delta > 0 ? 'fuel_stroke' : 'fuel_valve', 1, .84 + pressure * .05);
-    if (primed) audio.play('fuel_prime');
+    // The gauge rings once the plunger has met its stop.
+    if (primed) window.setTimeout(() => { if (panel.isConnected) audio.play('fuel_prime'); }, 320);
     save({ pressure });
   }
   adjust(0);
-  return { panel, pump };
+  return { panel, handle };
 }
 
 export function receipt(channel: number) {

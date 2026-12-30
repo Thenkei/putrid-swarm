@@ -258,7 +258,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .scene-bench[data-impact=miss] .rummage-scene { animation: rummage-spills .26s ease-out; }
+  /* It lands back in its place (TURNED_OUT in rummage-board.ts). */
+  .scene-bench[data-impact=miss] .rummage-scene { animation: rummage-spills .2s .68s ease-out; }
 }
 @keyframes rummage-spills {
   20% { transform: translate(5px, 3px); }

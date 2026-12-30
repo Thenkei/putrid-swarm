@@ -1,20 +1,33 @@
 .ending-album {
-  width:min(94vw,870px); max-height:91dvh; padding:0 clamp(12px,3vw,30px) 25px; pointer-events:auto;
+  width:min(94 * var(--vw),870px); max-height:calc(91 * var(--vh)); --side:clamp(12px,3 * var(--vw),30px); padding:0 var(--side) 25px; pointer-events:auto;
   color:#302219; border:4px solid #392819; background:linear-gradient(99deg,#e4cb98,#fae9c5 53%,#e0c596);
   font:17px/1.35 Georgia,serif; box-shadow:0 12px 50px #100905a6;
 }
 .ending-album::backdrop { background:#0f0907bf; }
-.ending-album header { position:sticky; z-index:1; top:0; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; background:#ecd6a9; border-bottom:4px double; }
-.ending-album h2 { font:bold clamp(24px,4.2vw,45px)/1 Georgia,serif; margin:0; letter-spacing:-.05em; }
+/* It stays while the page passes under it: as wide as the paper, and of the tone the paper has up there. */
+.ending-album header {
+  position:sticky; z-index:1; top:0; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin-inline:calc(-1 * var(--side)); padding:10px var(--side); background:linear-gradient(90deg,#e4cb98,#fae9c5 58%,#e0c596 110%); border-bottom:4px double;
+}
+.ending-album h2 { font:bold clamp(24px,4.2 * var(--vw),45px)/1 Georgia,serif; margin:0; letter-spacing:-.05em; }
 .ending-album button { background:none; color:inherit; font:inherit; border:0; cursor:pointer; padding:9px; }
 .ending-album button:hover,.ending-album button:focus-visible { background:#67432624; outline:2px solid #8a4224; }
 .ending-album article { display:flex; align-items:center; gap:20px; padding:16px 0; min-height:137px; border-bottom:1px solid; }
 .ending-album article :is(img,.press-photo) { flex:none; background-size:201% 201%; width:37%; aspect-ratio:1.75; object-fit:cover; filter:grayscale(.85) sepia(.35) contrast(1.16); mix-blend-mode:multiply; }
-.ending-album h3 { margin:.12em 0; font:bold clamp(24px,3.8vw,33px)/1.06 Georgia,serif; }
+/* A clue has no picture: the article keeps the height of one, or the list would move under the pointer. */
+.ending-album article::before { content:''; margin-right:-20px; padding-top:21.15%; }
+.ending-album h3 { margin:.12em 0; font:bold clamp(24px,3.8 * var(--vw),33px)/1.06 Georgia,serif; }
 .ending-album p { margin:.32em 0 0; }
 .ending-album small,.ending-album .press-tools,.ending-album nav { font:bold 15px/1.3 var(--hud-font); color:#78301d; }
 .ending-album .press-tools,.ending-album nav { padding:9px 0; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid; }
 .ending-album label { cursor:pointer; padding:4px; }
+/* A box printed in the paper, crossed with a pen. */
+.ending-album input {
+  appearance:none; width:17px; height:17px; margin:0; vertical-align:-4px; cursor:inherit;
+  border:1px solid #76502c; background:#fff1cf69 center/19px no-repeat;
+}
+.ending-album input:checked { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 19' fill='none' stroke='%23302219' stroke-width='2.3' stroke-linecap='round'%3E%3Cpath d='M4 4.4C7 6.6 11 11 15.4 15.2M15 3.4C11.4 6.8 7.6 10.8 3.4 15.6'/%3E%3C/svg%3E"); }
+.ending-album :is(label:hover input, input:focus-visible) { outline:2px solid #8a4224; }
 .ending-album nav { justify-content:flex-start; }
 .ending-album nav button,.ending-album .press-close { border:1px solid; font: bold 16px var(--hud-font); }
 .ending-album ol { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr)); gap:6px; padding:14px 0 0; margin:0; }
@@ -22,9 +35,31 @@
 .ending-album .issue { width:100%; min-height:44px; display:flex; align-items:center; gap:9px; text-align:left; }
 .ending-album li.seen { color:#312118; border:1px solid #76502c; background:#fff1cf69; font-weight:bold; }
 .ending-album li b { font:15px monospace; color:#963822; }
-.replay-exit { position:fixed; z-index:45; top:4px; left:50%; transform:translateX(-50%); pointer-events:auto; background:#291b11ed; color:#ffe6c0; padding:8px 15px; border:1px solid #c19356; font:bold 16px var(--hud-font); }
+/* It lies over the stage from outside it, and is drawn at its scale like the windows are. */
+body > .replay-exit { zoom:var(--magnify); position:fixed; z-index:45; top:4px; left:50%; transform:translateX(-50%); padding:5px 15px 4px; font-size:16px; letter-spacing:.02em; }
+/* On a computer's screen it is a button like the others, in the corner that every last scene leaves free. */
+@media (min-width:1101px) and (min-height:611px) and (min-aspect-ratio:5/4) {
+  body > .replay-exit { top:8px; left:14px; transform:none; padding:6px 18px 4px; font-size:21px; letter-spacing:.06em; }
+}
+/* With room enough the paper is opened wide: the article in a column of its own, and the whole list beside it, with nothing to scroll from 1280x720 up.
+   Always as high, whatever the article and the replays: centred, a window that grew would move the list under the pointer. */
+@media (min-width:1180px) and (min-height:660px) {
+  .ending-album { width:min(94 * var(--vw),1180px); height:min(96 * var(--vh),692px); max-height:none; }
+  .ending-album[open] {
+    display:grid; column-gap:26px;
+    grid-template:'head head' max-content 'story list' max-content 'tools list' max-content 'replays list' 1fr / 292px minmax(0,1fr);
+  }
+  .ending-album header { grid-area:head; }
+  .ending-album article { grid-area:story; display:block; }
+  .ending-album article::before { content:none; }
+  .ending-album article :is(img,.press-photo) { display:block; width:100%; margin-bottom:12px; }
+  .ending-album .press-tools { grid-area:tools; }
+  .ending-album nav { grid-area:replays; align-self:start; }
+  .ending-album ol { grid-area:list; align-self:start; padding-top:16px; }
+}
 @media(max-width:560px) {
   .ending-album article { display:block; }
+  .ending-album article::before { content:none; }
   .ending-album article :is(img,.press-photo) { float:left; width:40%; margin:0 12px 6px 0; }
   .ending-album nav b { width:100%; }
 }

@@ -1,0 +1,15 @@
+{
+  "id": "fuel_valve",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A small brass bleed valve is opened for an instant: one short hiss of air and vapour under pressure that dies at once as the valve is shut with a tiny tick. Half a second, close dry foley, starts immediately. No explosion, spray can rattle or engine. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:21.337Z",
+  "bytes": 12163,
+  "sha256": "5565d253c70dd06ef1966ba648df29ac7a23b29116ea0a1b4693907708a44aa0"
+}

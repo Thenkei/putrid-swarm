@@ -106,12 +106,12 @@ function currentGuide(): Guide {
   const lesson = document.querySelector('.night-desk .coach.on.hold');
   const lessonKey = lesson?.querySelector('kbd')?.textContent;
   const lessonAction = lesson?.querySelector('.coach-action')?.textContent;
-  if (lesson && lessonKey && lessonAction && visible(lesson)) return [L('Défense de nuit', 'Night defence'),
+  if (lesson && lessonKey && lessonAction && visible(lesson)) return [L('Défense de nuit', 'Night defense'),
     [lessonKey, lessonAction], pause];
   if (drill || has('.night-desk')) {
     const trapLabels = [...document.querySelectorAll(drill ? '.yard-drill button[data-trap]:enabled kbd' : '.trap-bar .trap .key b')]
       .filter(visible).map(node => node.textContent).join(' ');
-    return [drill ? L('Exercice', 'Practice') : L('Défense de nuit', 'Night defence'),
+    return [drill ? L('Exercice', 'Practice') : L('Défense de nuit', 'Night defense'),
       (!drill || has('.drill-sectors button:enabled')) && [cameraRow(), L('Changer de caméra', 'Switch camera')],
       !drill && ['Tab', L('Caméra suivante', 'Next camera')],
       !!trapLabels && [trapLabels, L('Déclencher un piège', 'Fire a trap')],
@@ -146,6 +146,7 @@ function currentGuide(): Guide {
     has('.morning-inspect-caption') && back];
   if (has('.crossing-back')) return [L('Traversée', 'Crossing'),
     has('.crossing-card') ? ['↑ / ←', L('Attendre ou contourner', 'Wait or detour')] : [space, L('Voir les chemins', 'Show routes')], back];
+  if (has('.crossing-watch')) return [L('Traversée', 'Crossing'), [space, L('Continuer', 'Continue')]];
   if (has('.travel-hud')) {
     const parked = has('.travel-hud .reading');
     const proceed = document.querySelector('.travel-skip')?.textContent || S().map.skipTravel;
@@ -157,6 +158,9 @@ function currentGuide(): Guide {
       parked && shortcut('.travel-repairs button', L('Décharger et voir les travaux', 'Unload and review repairs')),
       [space, proceed]];
   }
+  if (has('.river-trip')) return [L('Le convoi', 'The convoy'), [space, L('Passer', 'Skip')]];
+  if (has('.escape')) return [L('Le convoi', 'The convoy'),
+    has('.escape-strip') ? [space, L('Passer', 'Skip')] : navigate, !has('.escape-strip') && choose, pause];
   if (has('.yard-guide-overlay, .modal, .notice, .rewind-sheet')) return [L('Commandes', 'Controls'), navigate, choose];
   if (has('.yard-desk .topbar')) return [L('La cour', 'Yard'),
     [buildRow(), L('Choisir une défense', 'Choose defense')],
@@ -164,7 +168,7 @@ function currentGuide(): Guide {
     [dayKey('rotate'), L('Tourner une défense', 'Rotate defense')],
     [L('Maj + clic', 'Shift + click'), L('Réparer', 'Repair')],
     ['Ctrl + Z / Y', L('Annuler ou rétablir', 'Undo or redo')],
-    [dayKey('flip'), S().day.flip], ['0', L('Recentrer', 'Recenter')], book,
+    [dayKey('flip'), S().day.flip], ['0', L('Recentrer', 'Recentre')], book,
     has('.take-car:enabled') && [dayKey('map'), S().map.title], back];
   if (has('.title-desk')) return [L('Menu', 'Menu'), arrows, choose,
     has('.menu.options') && ['← →', L('Régler', 'Adjust')], !has('.menu.options') && [L('Options', 'Options'), L('Écran et touches', 'Display & keys')],

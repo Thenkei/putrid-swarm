@@ -5,7 +5,7 @@ import { honkTwice, shutterMeeting, walkRound } from '../core/roadside';
 import type { GameState } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, putAway } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { rememberEnding } from '../engine/progress';
 import { hush, say, type VoiceId } from '../engine/voice';
@@ -113,7 +113,9 @@ export class GarageShutter implements Scene {
       el('strong', { text: L('Batterie du Campeur', 'Camper’s battery') + ' × 1' }),
       el('em', { text: L('À crédit', 'On account') }),
     ]);
-    this.view.replaceWith(el('div', { class: 'shutter-receipt' }, [slip]));
+    // Laid over the shutter it was pushed under, which stays until it is covered.
+    this.view.after(el('div', { class: 'shutter-receipt' }, [slip]));
+    putAway(this.view);
     this.desk.replaceChildren(el('small', { text: L('Dans le coffre · +1 batterie', 'In the boot · +1 battery') }),
       el('h2', { text: S().enemy.mechanic }));
     this.speech('vo_road_invoice');

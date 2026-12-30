@@ -42,7 +42,7 @@
 /* The sheet is held in front of everything: it does not take after the layer it lay in. */
 .morning-mail .held-sheet { pointer-events:auto; }
 /* A picture held with its words leaves them room on a screen that is low. */
-.morning-mail .held-sheet canvas { display:block; width:auto; max-width:100%; height:auto; max-height:40dvh; margin:0 auto; }
+.morning-mail .held-sheet canvas { display:block; width:auto; max-width:100%; height:auto; max-height:calc(40 * var(--vh)); margin:0 auto; }
 
 @media (prefers-reduced-motion:no-preference) {
   .morning-mail .held-thing:not(.held-read) > summary::before { animation:dawn-pin-calls 2.6s ease-out infinite; }
@@ -69,8 +69,9 @@
     background:radial-gradient(closest-side, #fff8dcd9 0, #ffe6a8a6 30%, #ffc9706b 58%, #ffb85a00 100%);
     opacity:calc(var(--rest) + (1 - var(--rest)) * var(--heat, 0));
   }
-  .morning-mail > details > summary:is(:hover, :focus-visible)::before { opacity:1; inset:-10px; animation:none; }
-  #ui .morning-mail > details > summary:focus-visible { filter:none; outline:2px solid #f2a531; outline-offset:2px; }
+  :root:not([data-keys-lead]) .morning-mail > details > summary:hover::before, [data-keys-lead] .morning-mail > details > summary:focus-visible::before { opacity:1; inset:-10px; animation:none; }
+  #ui .morning-mail > details > summary:focus-visible { filter:none; }
+  [data-keys-lead] #ui .morning-mail > details > summary:focus-visible { outline:2px solid #f2a531; outline-offset:2px; }
 }
 @media (min-width: 901px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
   /* No hover on touch. Give the glint a small bright centre until the find is read. */
@@ -105,7 +106,7 @@
   #ui .morning-mail {
     --mark-high:44px; position:static; grid-area:finds;
     display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
-    max-height:clamp(92px,17dvh,140px); overflow:auto; overscroll-behavior:contain;
+    max-height:clamp(92px,17 * var(--vh),140px); overflow:auto; overscroll-behavior:contain;
     margin-bottom:5px; pointer-events:auto;
   }
   #ui:has(.morning-inspect-caption:not([hidden])):not(:has(.vcr-deck:not([hidden]))) .morning-layout .morning-mail { visibility:visible; }
@@ -117,7 +118,7 @@
   #ui .morning-mail .dawn-tag, #ui .morning-mail > details[data-side=left] .dawn-tag {
     display:flex; align-items:center; flex:1; min-height:44px; box-sizing:border-box; padding:2px 6px; clip-path:none;
     border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb;
-    font:600 clamp(14px,4vw,17px)/1.12 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.02em; white-space:normal;
+    font:600 clamp(14px,4 * var(--vw),17px)/1.12 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.02em; white-space:normal;
   }
   .morning-mail .held-thing > summary::before { width:8px; height:8px; margin:0 5px 0 2px; border:0; background:#f2a531; box-shadow:0 0 0 1px #2a1c10; animation:none; }
   .morning-mail .held-read > summary::before { border:0; background:none; box-shadow:inset 0 0 0 1.5px #8a7350; }
@@ -133,7 +134,7 @@
     }
     #ui .morning-mail:has(> details:nth-child(5)) .dawn-tag {
       padding:1px 3px;
-      font-size:clamp(13px,3.8vw,16px);
+      font-size:clamp(13px,3.8 * var(--vw),16px);
       line-height:1.04;
     }
     .morning-mail:has(> details:nth-child(5)) .held-thing > summary::before { width:6px; height:6px; margin:0 3px 0 1px; }

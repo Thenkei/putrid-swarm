@@ -94,6 +94,7 @@ async function tour(lang, touch) {
     const music=await page.locator(menu('music')).getAttribute('aria-pressed');
     await press('ArrowRight');
     assert.notEqual(await page.locator(menu('music')).getAttribute('aria-pressed'),music);
+    assert.match(await page.locator(menu('music')).innerText(),lang==='fr'?/coupée$/i:/off$/i,'the music is feminine in French');
     await press('ArrowLeft');
     assert.equal(await page.locator(menu('music')).getAttribute('aria-pressed'),music);
     await tap(menu('volume'));

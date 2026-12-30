@@ -1,6 +1,6 @@
 import { postmanPoints } from '../core/tape';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, giveKeys } from '../engine/dom';
 import { sprite } from '../engine/assets';
 import { drawMobStride } from '../render/infected';
 import { calmMotion } from '../render/lighting';
@@ -122,7 +122,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     surface.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0 || pointer !== null) return;
       e.preventDefault();
-      canvas.focus({ preventScroll: true });
+      giveKeys(canvas);
       pointer = e.pointerId;
       surface.setPointerCapture(pointer);
       steer(e);
@@ -140,7 +140,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   }
   bind(canvas);
   bind(controls.pad);
-  canvas.focus();
+  giveKeys(canvas);
 
   function spawn() {
     // A staggered file rewards a held burst. Its wing gives the player somewhere to sweep.

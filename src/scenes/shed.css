@@ -9,6 +9,13 @@
   flex-direction:row; background:linear-gradient(100deg,#18120df7,#2e2119ee); border:1px solid #aa8d60;
   border-radius:4px; filter:none; color:#f8ecd1;
 }
+/* He can answer: the questions come to mind one after the other. */
+#ui .shed .shed-questions .ask:not(.stays) { animation:shed-asked .22s cubic-bezier(.2,.8,.3,1) both; }
+#ui .shed .shed-questions .ask:nth-child(2) { animation-delay:.05s; }
+#ui .shed .shed-questions .ask:nth-child(3) { animation-delay:.1s; }
+#ui .shed .shed-questions .ask:nth-child(4) { animation-delay:.15s; }
+#ui .shed .shed-questions .ask.put-away { animation:window-goes .15s ease-in forwards; }
+@keyframes shed-asked { from { opacity:0; translate:-12px 0; } }
 .shed .shed-questions .ask .what {
   position:static; width:auto; height:auto; clip-path:none; overflow:visible; margin:0;
   white-space:normal; font-size:19px; line-height:1.04; letter-spacing:.01em;
@@ -18,6 +25,9 @@
   margin:3px 0 0; color:#c2dfa7; font-size:13px; letter-spacing:.09em; text-transform:uppercase;
 }
 .shed .shed-questions .ask.fragile .what small { color:#ffb375; }
+/* As far as silence brings him: the key goes down with the words that say so, and comes back once he slips. */
+.shed .qte-layer .qte-silence { transition:opacity .3s; }
+.shed .qte-layer .qte-silence.spent { opacity:.5; }
 .shed .shed-questions .ask kbd { min-width:28px; height:28px; font-size:18px; }
 #ui .shed .shed-questions .ask:is(:hover,:focus-visible,:active) {
   border-color:#ffdd85; background:#4d361c; color:#fff6d8;
@@ -38,7 +48,7 @@
 .shed .shed-questions[inert] { visibility:hidden; }
 .shed .orchard-note.knocks {
   display:grid; place-items:center; text-wrap:balance; pointer-events:none; transition:none;
-  line-height:1.15; padding:0 12px; font-size:clamp(17px,3vw,26px);
+  line-height:1.15; padding:0 12px; font-size:clamp(17px,3 * var(--vw),26px);
 }
 @media (pointer:fine) and (min-width:1101px) and (min-height:611px) {
   .shed .orchard-note.knocks { top:auto; bottom:62px; background:#140d09cf; padding:14px; }
@@ -46,14 +56,12 @@
 .shed .shed-supplies {
   position:absolute; inset:0; pointer-events:none;
 }
-.shed .shed-pickup {
-  position:absolute; border:0; border-radius:20%; padding:0;
-  background:none; cursor:grab; pointer-events:auto; touch-action:manipulation;
-}
-.shed .shed-pickup:is(:hover,:focus-visible) {
-  background:radial-gradient(closest-side,#ffda751c,#ffe2990f 65%,transparent);
-  outline:2px dashed #ffe1a0b3; outline-offset:-3px;
-}
+/* The thing itself is what is taken, and what lights up: its painted outline, as in the places that are searched (place-things.css). */
+.shed .shed-pickup { position:absolute; border:0; padding:0; background:none; pointer-events:none; }
+.shed .shed-pickup svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+/* Their thin line is lost on a bench as bright as this one: here it is whole, on an edge of ink. */
+.shed .place-shape.is-on { stroke:#ffdc89; stroke-opacity:1; filter:drop-shadow(0 0 3px #ffbb46a6) drop-shadow(0 0 1px #472000); }
+.shed .shed-hand { fill:transparent; stroke:transparent; stroke-width:14px; stroke-linejoin:round; pointer-events:all; cursor:grab; touch-action:manipulation; }
 .shed .qte.aimed kbd { color:#311c0c; background:#ffca66; }
 #ui .shed .qte-layer .qte.aimed { border-color:#ffca66; }
 @media (aspect-ratio > 5/4) {
@@ -65,7 +73,8 @@
 .shed .orchard-card:not(:has(.chapter-revisit[open])) {
   display:grid; grid-template-rows:minmax(0,1fr) auto auto;
 }
-.shed .orchard-record { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+/* With room above it: a scroller cuts what rises over its first line, and its title lost the accents of its capitals. */
+.shed .orchard-record { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; margin-top:-9px; padding-top:9px; }
 .shed .shed-dressing { margin:4px 0; font:600 16px/1.1 var(--hud-font); letter-spacing:.03em; color:#7e4027; }
 @media (pointer:fine) and (min-width:1101px) and (min-height:611px) {
   body:has(.replay-exit) .shed .shed-gauge { left:265px; transform:none; }

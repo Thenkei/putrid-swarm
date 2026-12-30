@@ -178,6 +178,9 @@ async function visit(lang,touch) {
     assert.equal((await read()).springReceipt,'held');
     assert.equal(await page.locator('.stash-tie[data-receipt],.has-receipt').count(),0);
     assert.equal((await read()).hoursLeft,torn.hoursLeft);
+    // The torn ribbon stays on the thing, and no cross is laid on top of it.
+    await see('.stash-tie[data-ribbon=torn]');
+    assert.equal(await page.locator('.place-marker .lost').count(),0);
     await home();
     await act('.take-car');
     await see(pin);

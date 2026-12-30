@@ -6,6 +6,7 @@ import { charges, rigs, watchFor } from '../core/watch';
 import { approachFrom, type Trail } from '../core/yard-forecast';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import { drawMobStride } from '../render/infected';
 import { project, type View } from '../render/projection';
 import { watchPoint } from '../render/watch';
@@ -113,7 +114,8 @@ export function approachReport(source: 'radio' | 'baker', rows: readonly SectorC
   let committed = false;
   action.addEventListener('click', () => {
     committed = true;
-    sheet.close();
+    // The yard takes this sheet away as it turns to the path: it is only asked to once the sheet has dissolved.
+    closeSoftly(sheet);
   });
   sheet.addEventListener('close', () => {
     if (committed && selected && report.isConnected) follow(selected);

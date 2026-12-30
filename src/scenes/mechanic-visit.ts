@@ -6,23 +6,37 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
+import { readingSeconds } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import MOVES from '../render/mechanic-visit-cels.json';
 import { costLine } from './common';
-import { ambient } from './lived-scene';
+import { ambient, leaveScene } from './lived-scene';
 import './mechanic-visit.css';
 
-const CHAIN_START = 1.35;
-const CHAIN_STILL = CHAIN_START + BOSS.mechanic.chainSeconds;
+/** How long each picture holds by itself; what is said under it may take longer to read (`mechanicPace`). */
+const STOP_SECONDS = 1.35;
 const TAUT_SECONDS = 1.15;
-/** Long enough to read where he looks once the moped is gone, before the gift takes the caption. */
-const STAIN_SECONDS = 2.6;
 const GIFT_SECONDS = 1.5;
 const CHAIN_SETTLE = .36;
 const PENCIL_SECONDS = .55;
 /** How long his hand takes to bring the gift to where it lies. */
 const GIFT_MOVE_SECONDS = .79;
 type Pose = 'stop' | 'drag' | 'taut' | 'gift' | 'invoice';
+
+/** What was left up long enough to be read. Said again on a later visit, it keeps the pace of the pictures. */
+const read = new Set<string>();
+
+/**
+ * When each thing comes, in seconds from the start of the visit. Nothing takes the place of words that could not be read
+ * yet, but the chain is not held back for its own: they stay up under the links already taut.
+ */
+export function mechanicPace(words: Readonly<Record<Pose, string>>, known: ReadonlySet<string>) {
+  const hold = (pose: Pose, picture: number): number => Math.max(picture, known.has(words[pose]) ? 0 : readingSeconds(words[pose]));
+  const chainStart = hold('stop', STOP_SECONDS);
+  const silence = chainStart + hold('drag', BOSS.mechanic.chainSeconds);
+  const handover = silence + hold('taut', TAUT_SECONDS);
+  return { chainStart, chainStill: chainStart + BOSS.mechanic.chainSeconds, silence, handover, invoice: handover + hold('gift', GIFT_SECONDS) };
+}
 
 /** A painted move between two of the six paintings (tools/mechanic-visit-cels.py): its row of cels in the moves sheet. */
 export interface MechanicMove {
@@ -85,32 +99,46 @@ export class MechanicVisit {
   /** One line per question he still has an answer to; shown once the scene has come to rest. */
   private asking: Asking[] = [];
   private heard = 0;
-  private readonly handover: number;
-  private readonly invoice: number;
+  private readonly words: Readonly<Record<Pose, string>>;
+  private readonly pace: ReturnType<typeof mechanicPace>;
   private age = 0;
   private pose: Pose = 'stop';
+  /** Whose words are up: the chain's outlast it. */
+  private said: Pose = 'stop';
   private prepared = false;
   private sampleWait = .45;
   private playing = false;
 
   constructor(host: HTMLElement, private readonly meeting: NeighborMeeting, search: () => void, leave: () => void,
     /** His moped is no longer against the wall. He does not know where it went. */
-    private readonly mopedGone = false,
+    mopedGone = false,
     /** The day's note after the invoice, or a remark about a previous search on a return visit. */
     note = '',
     /** The day of his night: the same paintings, with the blood gone from them. */
     pale = false,
     /** What Hugo can still ask him about. A question with nothing left to answer has no button. */
     questions: readonly MechanicQuestion[] = []) {
-    this.handover = CHAIN_STILL + (mopedGone ? STAIN_SECONDS : TAUT_SECONDS);
-    this.invoice = this.handover + GIFT_SECONDS;
+    this.words = {
+      stop: line('Une paume noire de cambouis vous barre le passage. « Bougez pas. »', 'He holds up a palm black with grease. “Hold it.”'),
+      drag: line('La chaîne du palan racle le fer.', 'The hoist chain rasps against the iron.'),
+      taut: (mopedGone
+        ? line('Les maillons se tendent. Il fixe la tache d’huile de sa mob.', 'The links pull tight. He eyes the oil stain his moped left.')
+        : line('Les maillons se tendent. Silence.', 'The links pull tight. Silence.')) + (meeting.first ? '' : ' ' + S().neighbor.mechanic.later),
+      gift: meeting.gift.springs
+        ? line('Du bout des doigts, il fait rouler un ressort vers vous.', 'With two fingers he rolls a spring across the bench to you.')
+        : line('Il pousse deux bouts de ferraille à portée de votre main.', 'He pushes two pieces of scrap metal within reach.'),
+      invoice: line('Un trait de crayon sur le carbone. ', 'His pencil presses through the carbon copy. ') + S().voice.vo_mechanic_bill,
+    };
+    this.pace = mechanicPace(this.words, read);
     // Lived as the scenes of the house are (scenes/lived-scene.ts): the workshop is the screen, what he does is told
     // at its foot, and what Hugo can do about it are the next lines there. The way back to the wagon is at the top left.
     const searchButton = el('button', { class: 'btn-primary', text: line('Fouiller le garage', 'Search the garage'), onClick: search });
     this.searchButton = searchButton;
     for (const question of questions) {
       if (question.answers.length === 0) continue;
-      const asking: Asking = { question, given: 0, button: el('button', { class: 'btn-primary', text: question.label, onClick: () => this.ask(asking) }) };
+      // The second click of a double click would have him say the next thing over what he has just said.
+      const asking: Asking = { question, given: 0, button: el('button', { class: 'btn-primary', text: question.label,
+        onClick: event => { if (event.detail < 2) this.ask(asking); } }) };
       this.asking.push(asking);
     }
     // His answers take the note's place: it is announced as the caption is.
@@ -151,6 +179,7 @@ export class MechanicVisit {
     host.append(this.root);
     this.root.showModal();
     this.show('stop');
+    this.tell('stop');
     this.title.focus({ preventScroll: true });
     void audio.prepareSample('mechanic_chain').then(() => { this.prepared = true; });
     if (meeting.first) void audio.prepareSample('vo_mechanic_bill');
@@ -160,33 +189,19 @@ export class MechanicVisit {
     this.pose = pose;
     this.frame.dataset.pose = pose;
     this.draw();
-    this.cargo.hidden = pose !== 'invoice' && pose !== 'gift';
+  }
+
+  private tell(said: Pose): void {
+    if (said !== this.said) read.add(this.words[this.said]);
+    this.said = said;
+    this.caption.textContent = this.words[said];
+    this.cargo.hidden = said !== 'invoice' && said !== 'gift';
     // On a return visit the scene ends at the hoist. An answer of his stays up.
-    const settled = pose === (this.meeting.first ? 'invoice' : 'taut');
+    const settled = said === (this.meeting.first ? 'invoice' : 'taut');
     this.note.hidden = this.heard === 0 && (!settled || !this.note.textContent);
     // The question waits for the scene to come to rest, so that it never cuts his gestures short.
     for (const { button } of this.asking) button.hidden = !settled;
-    switch (pose) {
-      case 'stop':
-        this.caption.textContent = line('Une paume noire de cambouis vous barre le passage. « Bougez pas. »', 'He holds up a palm black with grease. “Hold it.”');
-        break;
-      case 'drag':
-        this.caption.textContent = line('La chaîne du palan racle le fer.', 'The hoist chain rasps against the iron.');
-        break;
-      case 'taut':
-        this.caption.textContent = (this.mopedGone
-          ? line('Les maillons se tendent. Il fixe la tache d’huile de sa mob.', 'The links pull tight. He eyes the oil stain his moped left.')
-          : line('Les maillons se tendent. Silence.', 'The links pull tight. Silence.')) + (this.meeting.first ? '' : ' ' + S().neighbor.mechanic.later);
-        break;
-      case 'gift':
-        this.caption.textContent = this.meeting.gift.springs
-          ? line('Du bout des doigts, il fait rouler un ressort vers vous.', 'With two fingers he rolls a spring across the bench to you.')
-          : line('Il pousse deux bouts de ferraille à portée de votre main.', 'He pushes two pieces of scrap metal within reach.');
-        break;
-      case 'invoice':
-        this.caption.textContent = line('Un trait de crayon sur le carbone. ', 'His pencil presses through the carbon copy. ') + S().voice.vo_mechanic_bill;
-        sayMechanicBill();
-    }
+    if (said === 'invoice') sayMechanicBill();
   }
 
   /** His next answer, on screen only: these have no voice, and his billing line is not said again. */
@@ -210,36 +225,39 @@ export class MechanicVisit {
 
   update(dt: number): void {
     if (document.hidden || !document.hasFocus()) return;
-    if (this.pose === 'invoice' && (this.still || this.age >= this.invoice + PENCIL_SECONDS)) return;
-    if (!this.meeting.first && this.pose === 'taut' && (this.still || this.age >= CHAIN_STILL + CHAIN_SETTLE)) return;
+    const { chainStart, chainStill, silence, handover, invoice } = this.pace;
+    if (this.said === 'invoice' && (this.still || this.age >= invoice + PENCIL_SECONDS)) return;
+    if (!this.meeting.first && this.said === 'taut' && (this.still || this.age >= chainStill + CHAIN_SETTLE)) return;
     if (!this.painting.complete) return;
     const before = this.age;
     this.age += dt;
-    if (this.age >= CHAIN_START && this.age < CHAIN_STILL) {
+    if (this.age >= chainStart && this.age < chainStill) {
       if (!this.prepared && this.sampleWait > 0) {
         this.sampleWait -= dt;
-        this.age = CHAIN_START;
+        this.age = chainStart;
         return;
       }
       if (!this.playing) {
         this.playing = true;
-        audio.play('mechanic_chain', .82, 1, Math.max(0, this.age - CHAIN_START - dt));
+        audio.play('mechanic_chain', .82, 1, Math.max(0, this.age - chainStart - dt));
       }
     } else if (this.playing) this.pause();
-    const pose = this.age < CHAIN_START ? 'stop' : this.age < CHAIN_STILL ? 'drag'
-      : this.age < this.handover || !this.meeting.first ? 'taut' : this.age < this.invoice ? 'gift' : 'invoice';
+    const pose = this.age < chainStart ? 'stop' : this.age < chainStill ? 'drag'
+      : this.age < handover || !this.meeting.first ? 'taut' : this.age < invoice ? 'gift' : 'invoice';
     if (pose !== this.pose) this.show(pose);
-    else if (!this.still && (pose === 'drag' || (pose === 'taut' && before < CHAIN_STILL + CHAIN_SETTLE)
-      || (pose === 'gift' && before < this.handover + GIFT_MOVE_SECONDS) || pose === 'invoice')) this.draw();
+    else if (!this.still && (pose === 'drag' || (pose === 'taut' && before < chainStill + CHAIN_SETTLE)
+      || (pose === 'gift' && before < handover + GIFT_MOVE_SECONDS) || pose === 'invoice')) this.draw();
+    const said = pose === 'taut' && this.age < silence ? 'drag' : pose;
+    if (said !== this.said) this.tell(said);
   }
 
   /** The painted move under way and how far into it, if any. */
   private move(): { readonly name: MechanicMoveName; readonly t: number } | null {
     switch (this.pose) {
       case 'drag':
-      case 'taut': return { name: 'chain', t: this.age - CHAIN_START };
-      case 'gift': return { name: this.meeting.gift.springs ? 'springs' : 'scrap', t: this.age - this.handover };
-      case 'invoice': return { name: 'invoice', t: this.age - this.invoice };
+      case 'taut': return { name: 'chain', t: this.age - this.pace.chainStart };
+      case 'gift': return { name: this.meeting.gift.springs ? 'springs' : 'scrap', t: this.age - this.pace.handover };
+      case 'invoice': return { name: 'invoice', t: this.age - this.pace.invoice };
       default: return null;
     }
   }
@@ -274,8 +292,11 @@ export class MechanicVisit {
     if (this.pose === 'invoice') hushMechanicBill();
   }
 
-  close(): void {
+  close(then?: () => void): void {
     this.pause();
-    this.root.remove();
+    leaveScene(this.root, () => {
+      this.root.remove();
+      then?.();
+    });
   }
 }

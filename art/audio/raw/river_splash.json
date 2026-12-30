@@ -1,0 +1,15 @@
+{
+  "id": "river_splash",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A small car drives into the shallow water of a ford: the front wheels push up one heavy splash, the water sheets away from the tyres and falls back. One second, close, starts immediately. No engine, waves, stream or birds. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:23.024Z",
+  "bytes": 20105,
+  "sha256": "7913daaad0374eca901084a206831a46c0853d41e309a33ee6e6959d7e467cea"
+}

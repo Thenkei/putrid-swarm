@@ -1,0 +1,15 @@
+{
+  "id": "stick_tap",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One single tap of a wooden drumstick on a solid wooden table edge. One bright dry tok, immediate attack, very short natural decay, close microphone. Exactly one hit. No roll, rhythm, drum or room echo. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:19.274Z",
+  "bytes": 8820,
+  "sha256": "5de75e55abb92d4b0140ec341dccd2b33bcfcc182b2d94085d51e786c78e7c1c"
+}

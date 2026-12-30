@@ -1,0 +1,15 @@
+{
+  "id": "relief_breath",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A man who has been holding his breath lets it all go through his mouth in relief: one long soft exhale, only air, whispered, with no tone of the voice. A second and a half, loud and very close, dry, it starts immediately. No word, cough or second breath. No music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 2,
+    "prompt_influence": 0.7
+  },
+  "generatedAt": "2026-12-29T14:33:32.000Z",
+  "bytes": 33061,
+  "sha256": "c000e076ad37495b3c5124a7e6435eeccb15d2bda52a1f064145e01bcd72a4f0"
+}

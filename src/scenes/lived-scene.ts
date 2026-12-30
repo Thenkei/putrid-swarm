@@ -1,6 +1,8 @@
 import { calmMotion } from '../engine/motion';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import { closeWith } from '../engine/shade';
+import type { HeldAt } from './painted-room';
 import './lived-scene.css';
 
 /** One move of a gesture: an arrow of the keyboard, or a press on the chevron that points that way. */
@@ -9,6 +11,8 @@ const ARROW_KEYS: Readonly<Record<string, Arrow>> = { ArrowLeft: 'left', ArrowRi
 const ARROWS: readonly Arrow[] = ['right', 'down', 'left', 'up'];
 const TOWARDS: Readonly<Record<Arrow, readonly [number, number]>> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const SVG = 'http://www.w3.org/2000/svg';
+/** Milliseconds a picture takes to another size: the time its view moves in (scenes/painted-room.ts). */
+const RESIZES = 520;
 
 /**
  * A painting narrower than the screen (the workshop, the station's window) stands whole in the middle, and the
@@ -68,8 +72,8 @@ export interface Lived {
   leave: HTMLButtonElement;
   /** Tell the next thing: the words come in again each time they change. */
   narrate(text: string): void;
-  /** Hugo is at the thing at (x, y) percent of `board`: what `choices` holds is offered there, as gestures. */
-  hold(board: HTMLElement, at: { x: number; y: number }): void;
+  /** Hugo is at the thing at (x, y) percent of `board`: what `choices` holds is offered there, as gestures, and the thing he leans over stands above the words. */
+  hold(board: HTMLElement, at: HeldAt): void;
   /** Hugo stepped back: nothing is offered. */
   release(): void;
   /** Slide a picture wider than the screen until (x percent of `board`) is in the middle. */
@@ -90,8 +94,15 @@ export interface LivedOptions {
   heading?: readonly HTMLElement[];
   /** Escape steps back from a thing before it leaves: return true when it was used for that. */
   onEscape?: () => boolean;
+  /** What the way out does at the press, when something behind the scene must be going on again as it is seen again. It leaves the scene itself. */
+  onLeave?: () => void;
   /** A physical object following an unfinished gesture, e.g. a tape being wound. */
   onProgress?: (steps: number) => void;
+}
+
+/** One leaves a scene as one came into it (lived-scene.css, `lived-opens`): the picture gives way to what is behind it. */
+export function leaveScene(dialog: HTMLDialogElement, then?: () => void): void {
+  closeWith(dialog, [{ opacity: 0 }], { seconds: .26, easing: 'ease-out', then });
 }
 
 export function livedScene(options: LivedOptions): Lived {
@@ -104,7 +115,7 @@ export function livedScene(options: LivedOptions): Lived {
   const frame = el('div', { class: 'room-frame lived-picture' });
   const passes = el('p', { class: 'lived-passes' });
   passes.setAttribute('aria-hidden', 'true');
-  const leave = el('button', { class: 'lived-leave', text: options.leave, onClick: () => dialog.close() });
+  const leave = el('button', { class: 'lived-leave', text: options.leave, onClick: () => (options.onLeave ? options.onLeave() : leaveScene(dialog)) });
   const dialog = el('dialog', { class: 'lived ' + options.name }, [
     el('header', { class: 'find-heading lived-top' }, [leave, el('h2', { text: options.title }), ...(options.heading ?? [])]), frame, story, passes]);
   dialog.setAttribute('aria-label', options.title);
@@ -112,14 +123,19 @@ export function livedScene(options: LivedOptions): Lived {
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     // Escape is taken on the key itself: a browser stops letting `cancel` be refused after a few in a row.
-    if (event.key === 'Escape' && options.onEscape?.()) event.preventDefault();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!options.onEscape?.()) leaveScene(dialog);
+    }
     const arrow = ARROW_KEYS[event.key];
     if (!arrow || !held || !gestures.length || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     move(arrow);
   });
 
-  let held: { board: HTMLElement; at: { x: number; y: number } } | null = null;
+  let held: { board: HTMLElement; at: HeldAt } | null = null;
+  /** How far up the painting has gone for the thing held, in pixels. */
+  let raised = 0;
 
   const chevrons = el('div', { class: 'lived-chevrons' });
   chevrons.setAttribute('aria-hidden', 'true');
@@ -197,7 +213,7 @@ export function livedScene(options: LivedOptions): Lived {
         const away = reach + i * 30;
         // Kept on the picture, and above the story told over its last strip.
         const x = Math.max(26, Math.min(at.x / 100 * board.clientWidth + dx * away, board.clientWidth - 26));
-        const y = Math.max(26, Math.min(at.y / 100 * board.clientHeight + dy * away, floor(board) - 26));
+        const y = Math.max(26, Math.min(at.y / 100 * board.clientHeight - raised + dy * away, floor(board) - 26));
         chevron.style.left = x + 'px';
         chevron.style.top = y + 'px';
         chevron.append(arrowMark(key, true));
@@ -206,12 +222,21 @@ export function livedScene(options: LivedOptions): Lived {
     }
   }
 
-  /** How far down the picture is in sight: the story is told over its last strip. */
+  /** How far down the picture is in sight: the story is told over its last strip. Read where things stand once they have settled. */
   function floor(board: HTMLElement): number {
-    const box = board.getBoundingClientRect();
-    const text = story.getBoundingClientRect();
-    if (text.left >= frame.getBoundingClientRect().right - 1) return box.height;
-    return Math.max(60, Math.min(box.height, text.top + 34 - box.top));
+    if (story.offsetLeft >= frame.offsetLeft + frame.offsetWidth - 1) return board.clientHeight;
+    let top = 0;
+    for (let node: Element | null = board; node instanceof HTMLElement && node !== dialog; node = node.offsetParent) top += node.offsetTop;
+    return Math.max(60, Math.min(board.clientHeight, story.offsetTop + 34 - top));
+  }
+
+  /** How far up the painting goes for what he leans over to stand above the words told over its foot: never so far that its own end comes into the light, nor the top of the thing out of sight. */
+  function raise(board: HTMLElement, { thing }: HeldAt): number {
+    const high = board.clientHeight, words = floor(board);
+    // Whether the painting goes up at all is said by the style sheet: only its light would, in a window too low for that layout.
+    if (!thing || words >= high || !getComputedStyle(board).getPropertyValue('--rises')) return 0;
+    const [top, foot, end] = [thing.top, thing.foot, thing.end].map(at => at / 100 * high) as [number, number, number];
+    return Math.max(0, Math.min(foot - (words - 20), top - 12, end - Math.min(high, words + 22)));
   }
 
   /** One arrow: the next move of a gesture, or a wrong one that drops what was under way. */
@@ -274,19 +299,62 @@ export function livedScene(options: LivedOptions): Lived {
 
   /** Put what can be done after the story, and its chevrons about the thing it is done to. */
   function place() {
-    if (!held) { choices.remove(); chevrons.remove(); return; }
-    const { board, at } = held;
-    board.style.setProperty('--focus-x', at.x + '%');
-    board.style.setProperty('--focus-y', at.y + '%');
-    if (!choices.childElementCount) { choices.remove(); chevrons.remove(); return; }
+    // A painting narrower than the screen: the story begins where it does (lived-scene.css).
+    story.style.setProperty('--beside', (frame.querySelector<HTMLElement>('.room-board')?.offsetLeft ?? 0) + 'px');
+    const offered = held !== null && choices.childElementCount > 0;
     // Moved only when its place changes: a button put back where it already is would lose the focus it has.
-    if (choices.parentElement !== story) story.append(choices);
-    if (chevrons.parentElement !== board) board.append(chevrons);
-    draw();
+    if (!offered) choices.remove(); else if (choices.parentElement !== story) story.append(choices);
+    if (held) {
+      const { board, at } = held;
+      raised = raise(board, at);
+      board.style.setProperty('--raised', raised + 'px');
+      board.style.setProperty('--focus-x', at.x + '%');
+      board.style.setProperty('--focus-y', `calc(${at.y}% - ${raised}px)`);
+      if (offered && chevrons.parentElement !== board) board.append(chevrons);
+    }
+    if (offered) draw(); else chevrons.remove();
+    // What is said aloud is written just above the story, however far that has grown over the picture.
+    dialog.style.setProperty('--grown', Math.max(0, frame.offsetTop + frame.offsetHeight - 56 - story.offsetTop) + 'px');
   }
-  const watch = new ResizeObserver(place);
+  /** Where the story began and how high the picture was, in a window of that size; the move under way from there, the story's own first, and how far it had to go. */
+  let stood: { top: number; high: number; view: string } | undefined;
+  let moves: Animation[] = [];
+  let far = 0;
+
+  /**
+   * The story takes the lines it needs, over the foot of the picture or, in a small window, from its height
+   * (lived-scene.css): it is seen going to its new size, and the picture with it when it gives those lines up.
+   */
+  function settle() {
+    const was = stood, view = innerWidth + ' ' + innerHeight, top = story.offsetTop, high = frame.offsetHeight;
+    stood = { top, high, view };
+    // The lines changed again on the way: they go on from where they had come to.
+    const left = far * (1 - (moves[0]?.effect?.getComputedTiming().progress ?? 1));
+    for (const move of moves.splice(0)) move.cancel();
+    far = was?.view === view ? was.top + left - top : 0;
+    const mat = frame.querySelector<HTMLElement>(':scope > .room-mat'), board = mat?.querySelector<HTMLElement>('.room-board');
+    if (!far || !mat || !board?.clientHeight || calmMotion()) return;
+    const ratio = board.clientWidth / board.clientHeight;
+    const wide = (high: number) => Math.min(mat.clientWidth, high * ratio);
+    const from = was!.high === high ? 1 : wide(mat.clientHeight + far) / wide(mat.clientHeight);
+    const timing = { duration: RESIZES, easing: 'cubic-bezier(.4, 0, .2, 1)' }, transformOrigin = '50% 0';
+    // The last lines come up from the story's own foot, never over what stands under it.
+    moves = [
+      story.animate([{ translate: `0 ${far}px`, clipPath: `inset(0 0 ${Math.max(0, far)}px)` }, { translate: '0 0', clipPath: 'inset(0 0 0px)' }], timing),
+      mat.animate([{ scale: from, transformOrigin }, { scale: 1, transformOrigin }], timing),
+    ];
+    // The picture that gives way to this one was taken at the size it had; what is said aloud is written over its foot.
+    const before = frame.querySelector(':scope > .room-before'), aloud = dialog.querySelector(':scope > #subtitle');
+    if (before) moves.push(before.animate([{ scale: 1, transformOrigin }, { scale: 1 / from, transformOrigin }], { ...timing, fill: 'forwards' }));
+    if (aloud) moves.push(aloud.animate([{ translate: `0 ${far}px` }, { translate: '0 0' }], timing));
+  }
+  const watch = new ResizeObserver(() => { place(); settle(); });
   watch.observe(frame);
-  dialog.addEventListener('close', () => { watch.disconnect(); dialog.remove(); }, { once: true });
+  watch.observe(story);
+  // Another picture in the frame may be another size, and the same board may be given another shape.
+  const pictured = new MutationObserver(() => { const board = frame.querySelector('.room-board'); if (board) watch.observe(board); });
+  pictured.observe(frame, { childList: true });
+  dialog.addEventListener('close', () => { watch.disconnect(); pictured.disconnect(); dialog.remove(); }, { once: true });
 
   return {
     dialog, frame, story, note, said, choices, leave,
@@ -304,7 +372,9 @@ export function livedScene(options: LivedOptions): Lived {
       place();
     },
     release() {
+      held?.board.style.removeProperty('--raised');
       held = null;
+      raised = 0;
       gestures = [];
       made = [];
       dialog.classList.remove('lived-close');

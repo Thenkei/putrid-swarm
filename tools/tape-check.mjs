@@ -73,14 +73,14 @@ async function daySteps(phone) {
   await plaque.click();
   const corner = home.locator('.refuge-room');
   assert.equal(await corner.locator('h2').textContent(), 'Le coin télé');
-  assert.match(await corner.locator('[role=status]').innerText(), /^Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté\.$/);
+  assert.match(await corner.locator('[role=status]').innerText(), /^Le coin télé\u00a0: le bureau, le magnétoscope, et la porte d’entrée juste à côté\.$/);
   assert.equal(await apart(corner), 3);
   assert.equal(await corner.locator('.room-clock').isVisible(), false);
   assert.equal(await corner.locator('.room-overlay').count(), 0);
   await corner.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(home, 'jour4-coin-tele-' + size);
   await corner.getByRole('button', { name: 'Lire le carton', exact: true }).press('Enter');
-  assert.equal(await corner.locator('[role=status]').innerText(), 'Scotché au bureau, au pied de la tasse, un carton du vidéoclub : « RAPPEL. NUIT IV, louée pour une nuit, n’est pas rentrée. Sans nouvelles de vous, la jaquette repart chez l’éditeur, par la poste. » Le scotch a eu le temps de jaunir.');
+  assert.equal(await corner.locator('[role=status]').innerText(), 'Scotché au bureau, au pied de la tasse, un carton du vidéoclub\u00a0: «\u00a0RAPPEL. NUIT IV, louée pour une nuit, n’est pas rentrée. Sans nouvelles de vous, la jaquette repart chez l’éditeur, par la poste.\u00a0» Le scotch a eu le temps de jaunir.');
   assert.equal(await flagOf(home, 'found.tapeCard'), 1);
   assert.equal(await corner.locator('.btn-primary').count(), 0, 'nothing in the corner costs or is done on day 4');
   // Nothing is done here by day: in front of each thing Hugo says so, and where the thread goes.
@@ -88,12 +88,12 @@ async function daySteps(phone) {
   await shot(home, 'jour4-carton-' + size);
   await corner.getByText('Vue d’ensemble').click();
   await corner.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
-  assert.equal(await corner.locator('[role=status]').innerText(), 'Dans le magnétoscope, la cassette des caméras : « Anniversaire de Mamie · NE PAS EFFACER ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.');
+  assert.equal(await corner.locator('[role=status]').innerText(), 'Dans le magnétoscope, la cassette des caméras\u00a0: «\u00a0Anniversaire de Mamie · NE PAS EFFACER\u00a0». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.');
   assert.equal(await corner.locator('.find-said').innerText(), 'La jaquette est à la poste. Ici, rien à lancer avant ce soir.');
   await shot(home, 'jour4-magnetoscope-' + size);
   await corner.getByText('Vue d’ensemble').click();
   await corner.getByRole('button', { name: 'Regarder le verrou', exact: true }).press('Enter');
-  assert.equal(await corner.locator('[role=status]').innerText(), 'Le verrou de la porte d’entrée, à un bras de la télé. « N’ouvrir à personne. Même à un voisin. » Jusqu’ici, personne n’a demandé.');
+  assert.equal(await corner.locator('[role=status]').innerText(), 'Le verrou de la porte d’entrée, à un bras de la télé. «\u00a0N’ouvrir à personne. Même à un voisin.\u00a0» Jusqu’ici, personne n’a demandé.');
   await corner.getByRole('button', { name: 'Carnet de terrain' }).click();
   const notes = await home.locator('.field-notebook [data-topic="vhs"] p').allInnerTexts();
   assert.equal(notes.length, 2);
@@ -119,17 +119,25 @@ async function daySteps(phone) {
   await home.waitForTimeout(550);
   await pressThing(home.locator('.epic-find[data-find=vhs]'));
   const find = home.locator('.find-dialog');
+  // The trolley has its own picture, not the room enlarged, and the paper he holds up is no longer lying on the parcel.
+  const lying = () => find.locator('.trolley-paper').evaluateAll(sheets => sheets.map(sheet => Number(getComputedStyle(sheet).opacity)));
+  assert.match(await find.locator('.room-painting > img').first().getAttribute('src'), /find-trolley/);
+  assert.deepEqual(await lying(), [1, 1]);
   await find.locator('.room-point').nth(0).click();
+  assert.deepEqual(await lying(), [0, 1]);
   assert.equal(await find.locator('.find-said').isVisible(), false);
   await find.getByText('Vue d’ensemble').click();
   await find.locator('.room-point').nth(1).click();
-  assert.equal(await find.locator('.find-said').innerText(), '« Non rendue, non rendue… Elle est pas perdue. Elle est chez moi. »');
+  assert.equal(await find.locator('.find-said').innerText(), '«\u00a0Non rendue, non rendue… Elle est pas perdue. Elle est chez moi.\u00a0»');
+  assert.deepEqual(await lying(), [1, 0]);
   await shot(home, 'jour4-jaquette-' + size);
   await find.getByRole('button', { name: 'Glisser la jaquette dans sa poche', exact: true }).click();
+  // Pocketed, it leaves the slip alone under its string.
+  assert.deepEqual(await lying(), [1, 0]);
   await home.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.vhs'] === 1);
-  assert.match(await find.locator('.lived-note').innerText(), /^La ficelle serre encore le bordereau\. Tu gardes la jaquette et la dédicace du facteur\. Au dos, quatre vignettes : les halles, le cinéma, le dessous des rails, le garage\. La cinquième est arrachée\. Noté dans le carnet\.$/);
+  assert.match(await find.locator('.lived-note').innerText(), /^La ficelle serre encore le bordereau\. Tu gardes la jaquette et la dédicace du facteur\. Au dos, quatre vignettes\u00a0: les halles, le cinéma, le dessous des rails, le garage\. La cinquième est arrachée\. Noté dans le carnet\.$/);
   // The sleeve in his pocket, he says what the film is for, and when: it stays written under the place.
-  assert.equal(await find.locator('.find-said').innerText(), '« Ce soir, avant qu’ils rappliquent, je me la passe enfin. »');
+  assert.equal(await find.locator('.find-said').innerText(), '«\u00a0Ce soir, avant qu’ils rappliquent, je me la passe enfin.\u00a0»');
   await shot(home, 'jour4-jaquette-dos-' + size);
   await home.keyboard.press('Escape');
   await home.locator('.loc-leave button').click();
@@ -186,10 +194,10 @@ async function nightSteps() {
   // ── Without the sleeve, with the moped in the yard, in motion: wind on once, then rewind as the label asks.
   const good = await dusk(MOPED, false, false);
   assert.equal(await good.title(), 'NUIT IV · Édition vidéo');
-  assert.equal(await good.note(), 'Tu sors Mamie du magnétoscope. Les caméras n’enregistreront rien avant la fin du film. À la place, la cassette du vidéoclub, sans jaquette. Sur l’étiquette : « Rembobiner au portail rouge. »');
+  assert.equal(await good.note(), 'Tu sors Mamie du magnétoscope. Les caméras n’enregistreront rien avant la fin du film. À la place, la cassette du vidéoclub, sans jaquette. Sur l’étiquette\u00a0: «\u00a0Rembobiner au portail rouge.\u00a0»');
   await shot(good.page, 'nuit4-ouverture-bureau');
   await toGate(good);
-  assert.match(await good.note(), /^\d+ pts · Record \d+ · Le portail rouge se fige\. L’image saute : la bande accroche\./);
+  assert.match(await good.note(), /^\d+ pts · Record \d+ · Le portail rouge se fige\. L’image saute\u00a0: la bande accroche\./);
   await good.page.getByText('Ça cogne encore, quelque part.').waitFor();
   await shot(good.page, 'nuit4-portail-bureau');
   await good.button('Avancer').click();
@@ -204,10 +212,10 @@ async function nightSteps() {
   await shot(good.page, 'nuit4-etiquette-bureau');
   assert.equal(await flagOf(good.page, 'tapeOutcome'), 0);
   await good.button('Rembobiner').click();
-  await good.page.getByText(/Le film repasse à l’envers : le garage, les rails, le cinéma, les halles\.$/).waitFor();
+  await good.page.getByText(/Le film repasse à l’envers\u00a0: le garage, les rails, le cinéma, les halles\.$/).waitFor();
   await good.page.waitForTimeout(900);
   await shot(good.page, 'nuit4-rembobinage-bureau');
-  await good.page.getByText(/Clac\. La cassette ressort, rembobinée\. Sur la tranche, une étiquette : « RETOUR »\. Tu remets Mamie\./).waitFor();
+  await good.page.getByText(/Clac\. La cassette ressort, rembobinée\. Sur la tranche, une étiquette\u00a0: «\u00a0RETOUR\u00a0»\. Tu remets Mamie\./).waitFor();
   assert.equal(await good.title(), 'NUIT IV · Édition vidéo');
   assert.equal(await flagOf(good.page, 'tapeOutcome'), 1);
   // He speaks, then the door: three blows, and three more.
@@ -216,12 +224,13 @@ async function nightSteps() {
   assert.equal(await flagOf(good.page, 'found.knock'), 1);
   await shot(good.page, 'nuit4-rembobinee-bureau');
   await good.button('Reprendre la veille').click();
-  assert.equal(await good.page.locator('.epic-night').count(), 0);
+  // The page dissolves over the watch, which is already going on again.
+  await good.page.locator('.epic-night').waitFor({ state: 'detached' });
   await good.page.close();
 
   // ── With the sleeve, on a phone, nobody at the door: the hand goes to eject, and the film stays in the machine.
   const stuck = await dusk({ 'epic.vhs': 1 }, true, true);
-  assert.equal(await stuck.note(), 'Tu sors Mamie du magnétoscope. Les caméras n’enregistreront rien avant la fin du film. La jaquette est posée à côté. Cette sacoche jaune… « Il a vraiment tourné ça pendant sa tournée ? »');
+  assert.equal(await stuck.note(), 'Tu sors Mamie du magnétoscope. Les caméras n’enregistreront rien avant la fin du film. La jaquette est posée à côté. Cette sacoche jaune… «\u00a0Il a vraiment tourné ça pendant sa tournée\u00a0?\u00a0»');
   await shot(stuck.page, 'nuit4-ouverture-mobile');
   await toGate(stuck);
   await stuck.page.waitForTimeout(2200);
@@ -229,7 +238,7 @@ async function nightSteps() {
   await shot(stuck.page, 'nuit4-portail-mobile');
   await stuck.button('Éjecter').click();
   assert.equal(await stuck.title(), 'REMBOBINEZ S’IL VOUS PLAÎT');
-  await stuck.page.getByText(/Tu écrases la touche\. La cassette sort à moitié et s’arrête : un ruban brillant la retient au fond de l’appareil\. Tu n’insistes pas\. Mamie reste sur le bureau\. Cette nuit, les caméras n’enregistrent rien\.$/).waitFor();
+  await stuck.page.getByText(/Tu écrases la touche\. La cassette sort à moitié et s’arrête\u00a0: un ruban brillant la retient au fond de l’appareil\. Tu n’insistes pas\. Mamie reste sur le bureau\. Cette nuit, les caméras n’enregistrent rien\.$/).waitFor();
   assert.equal(await flagOf(stuck.page, 'tapeOutcome'), 2);
   assert.equal(await flagOf(stuck.page, 'found.stuntDouble'), 1);
   await stuck.page.waitForTimeout(1600);
@@ -252,7 +261,7 @@ async function nightSteps() {
   await early.button('Lecture ▶').click();
   await early.page.waitForTimeout(1500);
   await early.button('Éjecter').click();
-  await early.page.getByText(/Clac\. La cassette ressort\. Sur la tranche : « RETOUR »\. Tu remets Mamie\./).waitFor();
+  await early.page.getByText(/Clac\. La cassette ressort\. Sur la tranche\u00a0: «\u00a0RETOUR\u00a0»\. Tu remets Mamie\./).waitFor();
   assert.equal(await early.title(), 'NUIT IV · Édition vidéo');
   assert.equal(await flagOf(early.page, 'tapeOutcome'), 3);
   assert.equal(await flagOf(early.page, 'found.stuntDouble'), 0, 'no cyclist has appeared yet');
@@ -260,7 +269,7 @@ async function nightSteps() {
   await early.page.close();
   const unplayed = await dusk({}, true, true);
   await unplayed.button('Éjecter').click();
-  await unplayed.page.getByText('Clac. La cassette ressort. Sur la tranche : « RETOUR ». Tu remets Mamie.', { exact: true }).waitFor();
+  await unplayed.page.getByText('Clac. La cassette ressort. Sur la tranche\u00a0: « RETOUR ». Tu remets Mamie.', { exact: true }).waitFor();
   assert.equal(await flagOf(unplayed.page, 'tapeOutcome'), 4);
   assert.equal(await flagOf(unplayed.page, 'found.tapeUnplayed'), 1);
   await unplayed.page.waitForTimeout(1500);
@@ -294,7 +303,7 @@ async function dawnSteps(phone) {
     return { page, fold };
   };
   // Stuck: the cassette half out in the picture, no tape to rewind, and two words where the tape would be.
-  const stuck = await sheet({ 'epic.tapeOutcome': 2 }, 'Le magnétoscope', 'La cassette dépasse encore du lecteur, un ruban brillant jusqu’au fond. Mamie a passé la nuit sur le bureau : pas de bande à rembobiner ce matin.');
+  const stuck = await sheet({ 'epic.tapeOutcome': 2 }, 'Le magnétoscope', 'La cassette dépasse encore du lecteur, un ruban brillant jusqu’au fond. Mamie a passé la nuit sur le bureau\u00a0: pas de bande à rembobiner ce matin.');
   assert.equal(await stuck.page.locator('.tape-taken').innerText(), 'VHS\nMagnétoscope pris');
   assert.equal(await stuck.page.locator('button.tape-launch').count(), 0);
   await written(stuck.page, 'found.tapeJam');
@@ -308,7 +317,7 @@ async function dawnSteps(phone) {
   await written(sleeved.page, 'found.tapeRewound');
   await shot(sleeved.page, 'aube5-rembobinee-' + size);
   await sleeved.page.close();
-  await (await sheet({ 'epic.tapeOutcome': 1 }, 'Le magnétoscope', 'Rembobinée, posée sur le magnétoscope, « RETOUR » vers le mur.')).page.close();
+  await (await sheet({ 'epic.tapeOutcome': 1 }, 'Le magnétoscope', 'Rembobinée, posée sur le magnétoscope, «\u00a0RETOUR\u00a0» vers le mur.')).page.close();
   const early = await sheet({ 'epic.tapeOutcome': 3 }, 'Le magnétoscope', 'Éjectée avant le portail. Ni rembobinée, ni abîmée.');
   await written(early.page, 'found.tapeEarly');
   await early.page.close();
@@ -346,7 +355,7 @@ async function freeSteps(phone) {
   await make(corner.getByRole('button', { name: 'Dégager la bande au crayon · 15 min', exact: true }));
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.tapeFreed'] === 5);
   assert.equal(before - await hours(page), 0.25);
-  assert.equal(await corner.locator('[role=status]').innerText(), 'Le crayon dans le moyeu, un quart de tour à la fois. Le ruban rentre. Il garde un pli, à l’endroit du portail rouge. Un de plus : tu comprends l’étiquette. Mamie retourne dans le magnétoscope.');
+  assert.equal(await corner.locator('[role=status]').innerText(), 'Le crayon dans le moyeu, un quart de tour à la fois. Le ruban rentre. Il garde un pli, à l’endroit du portail rouge. Un de plus\u00a0: tu comprends l’étiquette. Mamie retourne dans le magnétoscope.');
   assert.match(await corner.locator('.room-clock').innerText(), /^−15 min · /);
   assert.equal(await corner.locator('.room-overlay').count(), 0);
   assert.equal(await corner.locator('.btn-primary').count(), 0);

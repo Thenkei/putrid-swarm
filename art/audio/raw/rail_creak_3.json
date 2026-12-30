@@ -1,0 +1,15 @@
+{
+  "id": "rail_creak_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One brief creak of dry old timber giving slightly under load, tight and rough, falling in pitch at the end. Close dry foley, under half a second. Starts immediately. No break, door, hinge or footsteps. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:16.589Z",
+  "bytes": 12163,
+  "sha256": "daed2d3f1b5559989004a721ec3d4ff2d6d276044aad0d9a40c721b871dfc3b1"
+}

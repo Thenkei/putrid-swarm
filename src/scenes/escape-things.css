@@ -1,0 +1,9 @@
+/* What is pressed on the painting of a stop (escape-things.ts). Its outline is drawn as in the places that are searched (place-things.css). */
+.place-shapes.escape-things { translate:var(--slide, 0); overflow:hidden; }
+.escape-hand {
+  fill:transparent; stroke:transparent; stroke-width:22px; stroke-linejoin:round; pointer-events:all; touch-action:manipulation;
+  cursor:url('../cursors/inspect.svg') 12 12, pointer; -webkit-tap-highlight-color:transparent;
+}
+.escape-hand[data-thing=pump] { cursor:pointer; }
+.escape-hand.is-idle { pointer-events:none; }
+@media (pointer:coarse) { .escape-hand { stroke-width:max(22px, calc(34px / var(--stage-scale))); } }

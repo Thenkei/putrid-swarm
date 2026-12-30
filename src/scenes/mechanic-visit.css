@@ -10,9 +10,16 @@
 .mechanic-frame.pale { filter:var(--pallor); }
 /* The foot is high enough, from his raised palm on, for the note and the load that come under the caption at the
    pencil stroke: the picture does not move when they do. A longer note on a narrow screen lets it grow. */
-.mechanic-visit .lived-story { height:auto; min-height:clamp(196px,30dvh,250px); max-height:52dvh; }
-.mechanic-visit .mechanic-note { margin:6px auto 0; color:#d8c9a6; font:clamp(14px,2.3vh,18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:pretty; }
+.mechanic-visit .lived-story { height:auto; min-height:clamp(196px,30 * var(--vh),250px); max-height:calc(52 * var(--vh)); }
+.mechanic-visit .mechanic-note { margin:6px auto 0; color:#d8c9a6; font:clamp(14px,2.3 * var(--vh),18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:balance; }
 .mechanic-visit .mechanic-cargo { margin:6px auto 0; }
+/* What Hugo can do keeps its place at the very foot: the lines that come by themselves fill the room above it, and
+   nothing slides from under a pointer already there. */
+@media (orientation:landscape) {
+  .mechanic-visit .lived-story { display:flex; flex-direction:column; }
+  .mechanic-visit .lived-story > * { width:100%; }
+  .lived.mechanic-visit .lived-choices { margin-top:auto; padding-top:8px; }
+}
 .mechanic-visit .mechanic-note[hidden], .mechanic-visit .mechanic-cargo[hidden], .mechanic-visit .lived-choices button[hidden] { display:none; }
 @media (orientation:portrait) {
   /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
@@ -21,5 +28,5 @@
   .mechanic-visit .lived-story { min-height:0; max-height:none; }
 }
 @media (orientation:landscape) and (max-height:480px) {
-  .mechanic-visit .lived-story { min-height:clamp(120px,40dvh,170px); max-height:60dvh; }
+  .mechanic-visit .lived-story { min-height:clamp(120px,40 * var(--vh),170px); max-height:calc(60 * var(--vh)); }
 }

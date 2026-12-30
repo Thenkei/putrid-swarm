@@ -51,7 +51,8 @@
 /* Keep the fallen scavenger in the lower foreground visible under the ending controls. */
 .center-col.end.lift-ending {
   text-align: left;
-  background: linear-gradient(160deg, #100c08f2 0%, #100c08bf 21%, transparent 55%);
+  /* As dark under the last line as under the title, and gone before the car and the man. */
+  background: radial-gradient(650px 385px at 17% 30%, #100c08ed 46%, #100c08cc 66%, transparent);
 }
 .center-col.end.lift-ending p { max-width: 600px; }
 .center-col.end.lift-ending h1 { font-size: 48px; }
@@ -187,11 +188,11 @@
 /* Confirm separately from the end panel, including when a trail is open. */
 #ui > dialog.end-confirm {
   pointer-events: auto;
-  width: min(460px, 94vw);
+  width: min(460px, 94 * var(--vw));
   max-width: none;
-  max-height: 94dvh;
+  max-height: calc(94 * var(--vh));
   margin: auto;
-  padding: clamp(14px, 4vw, 24px);
+  padding: clamp(14px, 4 * var(--vw), 24px);
   background: linear-gradient(155deg, #35261b, #1a110b);
   border: 1px solid #b78a54;
   border-radius: 5px;

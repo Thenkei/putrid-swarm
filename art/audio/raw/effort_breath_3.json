@@ -1,0 +1,15 @@
+{
+  "id": "effort_breath_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One quick tired puff of breath from a man who has just climbed: an unvoiced exhale that falls away, half a second, close and dry, starts immediately. No word, grunt, groan, cough or panting. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:18.547Z",
+  "bytes": 13835,
+  "sha256": "29e6f803bd47cbe7800d125c306877818f90bc042bd28c4395008e79e6db56d6"
+}

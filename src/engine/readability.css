@@ -3,10 +3,10 @@
   #subtitle { font-size:27px; max-width:860px; }
   #toast .toast { font-size:24px; }
   .save-status { font-size:17px; }
-  #ui .notebook-leaf p, .field-notebook .notebook-ink { font-size:clamp(26px,3.3vw,34px); }
-  #ui .notebook-leaf .outing-notes p { font-size:clamp(24px,2.4vw,28px); }
+  #ui .notebook-leaf p, .field-notebook .notebook-ink { font-size:clamp(26px,3.3 * var(--vw),34px); }
+  #ui .notebook-leaf .outing-notes p { font-size:clamp(24px,2.4 * var(--vw),28px); }
   .field-notebook :is(.notebook-result,.notebook-result b,.notebook-more) { font-size:20px; }
-  .phone-room .tape-list .btn .tape-label { font-size:clamp(18px,1.7vw,22px); }
+  .phone-room .tape-list .btn .tape-label { font-size:clamp(18px,1.7 * var(--vw),22px); }
   .phone-room .tape-list .btn .tape-label small { font-size:18px; }
   /* The short landscape player must fit the transcript above its transport. */
   @media (min-height:420px) {

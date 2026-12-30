@@ -81,15 +81,15 @@ async function onScreen(page, selector) {
 /** The last line of a written paper ends on the paper. */
 const holdsItsLines = paper => paper.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return last.bottom <= box.bottom + 1 && last.right <= box.right + 1; });
 const HULLS = 'Douilles dans le couloir';
-const THREE = '3 douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main : “Quinc.”, et un prix.';
-const SOME = 'Des douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main : “Quinc.”, et un prix.';
+const THREE = '3 douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé\u00a0: 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main\u00a0: «\u00a0Quinc.\u00a0», et un prix.';
+const SOME = 'Des douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé\u00a0: 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main\u00a0: «\u00a0Quinc.\u00a0», et un prix.';
 const POCKETED = 'Elle est dans ta poche. Elle sent encore la poudre.';
 const TWELVE = 'Du douze. Par ici, on en vend à côté des clous.';
-const HULL_NOTE = 'Des douilles plein le couloir. Du 12 : c’est frappé sur le laiton. La boîte venait de la quincaillerie, il reste le prix dessus. J’en garde une dans la poche.';
-const BOOK = ['Le Chef. Détecteur de mouvement, à réparer. Acompte : néant.', 'Gérard. 1 boîte cal. 12. “Sur ma note.”', 'Hugo, ch. du lavoir. 1 boîte cal. 12, plus 3 à l’unité. Payé.'];
+const HULL_NOTE = 'Des douilles plein le couloir. Du 12\u00a0: c’est frappé sur le laiton. La boîte venait de la quincaillerie, il reste le prix dessus. J’en garde une dans la poche.';
+const BOOK = ['Le Chef. Détecteur de mouvement, à réparer. Acompte\u00a0: néant.', 'Gérard. 1 boîte cal. 12. “Sur ma note.”', 'Hugo, ch. du lavoir. 1 boîte cal. 12, plus 3 à l’unité. Payé.'];
 const HUGO_LINE = 'Hugo. 1 boîte cal. 12, celle de sous la caisse. Entamée. À voir.';
-const GAUGE = 'Le tiroir ne restera pas ouvert pour les deux. À gauche, des rouges, comme les tiennes : sur le carton, “Calibre 16”. À droite, des vertes : “Calibre 12”.';
-const IN_POCKET = 'Dans ta poche, la douille du couloir : 12.';
+const GAUGE = 'Le tiroir ne restera pas ouvert pour les deux. À gauche, des rouges, comme les tiennes\u00a0: sur le carton, “Calibre 16”. À droite, des vertes\u00a0: “Calibre 12”.';
+const IN_POCKET = 'Dans ta poche, la douille du couloir\u00a0: 12.';
 const WRONG = 'Du 16. Même couleur, mauvais calibre. Tu tapes à nouveau sur le comptoir. Le tiroir se rouvre.';
 const RIGHT = 'Il reste 3 cartouches de 12 dans la boîte verte. Si tu la prends, tu l’inscriras sous la ligne de Gérard.';
 const SEIZED = 'Ouverture de la chasse. Dépanneuse, place de l’église, portière ouverte. Une demi-boîte de cartouches cal. 12 sur le siège. Saisie. Au casier.';
@@ -196,7 +196,7 @@ try {
       await button(page, 'Prendre le break').click();
       const pin = page.locator('[data-pin="hardware"]');
       await pin.waitFor();
-      assert.equal(await pin.locator('[data-lead="shells"]').textContent(), 'Du 12 ?');
+      assert.equal(await pin.locator('[data-lead="shells"]').textContent(), 'Du 12\u00a0?');
       assert.equal(await page.locator('[data-pin="garage"] [data-lead="shells"]').count(), 0);
       assert.equal(await page.locator('[data-pin="police"] [data-lead="shells"]').count(), 0);
       await pin.click();
@@ -213,7 +213,7 @@ try {
       await button(all, 'Prendre le break').click();
       await all.locator('[data-pin="police"]').waitFor();
       assert.deepEqual(await Promise.all(['hardware', 'garage', 'police'].map(place => all.locator(`[data-pin="${place}"] [data-lead="shells"]`).textContent())),
-        ['Du 12 ?', 'La boîte de Gérard', 'L’autre moitié']);
+        ['Du 12\u00a0?', 'La boîte de Gérard', 'L’autre moitié']);
       await all.waitForTimeout(700);
       await shot(all, 'carte-trois-pistes-' + side(phone));
       await all.close();
@@ -223,7 +223,7 @@ try {
       await button(two, 'Prendre le break').click();
       const both = two.locator('[data-pin="hardware"] .map-cache');
       await both.first().waitFor();
-      assert.deepEqual(await both.allTextContents(), ['Les dépôts, au comptoir', 'Du 12 ?']);
+      assert.deepEqual(await both.allTextContents(), ['Les dépôts, au comptoir', 'Du 12\u00a0?']);
       const boxes = await both.evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, getComputedStyle(n).visibility, n.scrollWidth <= n.clientWidth + 1]; }));
       const view = two.viewportSize();
       for (const [l, t, r, b, visibility, whole] of boxes) assert.ok(l >= 0 && r <= view.width && b > t && visibility === 'visible' && whole, 'each lead is whole on screen: ' + [l, t, r, b, visibility, whole]);
@@ -249,7 +249,7 @@ try {
       assert.equal(await paper.locator('h3').innerText(), 'Cahier de caisse');
       assert.deepEqual(await paper.locator('li').allInnerTexts(), BOOK);
       assert.ok(await holdsItsLines(paper), 'the book holds its lines on the paper');
-      assert.equal(await page.locator('.cash-book-said').innerText(), '« Gérard, à crédit. Lui. »');
+      assert.equal(await page.locator('.cash-book-said').innerText(), '«\u00a0Gérard, à crédit. Lui.\u00a0»');
       await onScreen(page, '.seal-read .seal-paper');
       const read = await saved(page);
       assert.equal(read.flags['shells:bookRead'], 1);
@@ -317,7 +317,7 @@ try {
       await button(page, 'Reprendre la fouille').click();
       await paper.waitFor({ state: 'detached' });
       const notes = await shellNotes(page);
-      for (const words of ['La caisse du quincaillier est bloquée, il notait tout à la main. Gérard lui doit une boîte de 12. Moi, j’avais payé : une boîte, et trois à l’unité.',
+      for (const words of ['La caisse du quincaillier est bloquée, il notait tout à la main. Gérard lui doit une boîte de 12. Moi, j’avais payé\u00a0: une boîte, et trois à l’unité.',
         'Du 16 dans le tiroir du quincaillier, rouges comme les miennes. J’ai failli.', 'J’ai marqué la boîte sur son cahier. Si jamais il rouvre.']) assert.ok(notes.includes(words), notes);
       await shot(page, 'carnet-cartouches-' + side(phone));
       await page.close();
@@ -374,7 +374,7 @@ try {
       await station.waitForTimeout(500);
       await shot(station, 'poste-main-courante-' + side(phone));
       await button(station, 'Reprendre la fouille').click();
-      assert.ok((await shellNotes(station)).includes('Main courante : une demi-boîte de 12 saisie dans la dépanneuse, portière ouverte. L’autre moitié de la boîte de Gérard est au casier du poste.'));
+      assert.ok((await shellNotes(station)).includes('Main courante\u00a0: une demi-boîte de 12 saisie dans la dépanneuse, portière ouverte. L’autre moitié de la boîte de Gérard est au casier du poste.'));
       await station.close();
 
       // The fullest page: the missing seal, then the shells missing from the locker, both written on a later day.
@@ -385,8 +385,8 @@ try {
       await page7.waitFor();
       const seven = await page7.locator('li').allInnerTexts();
       assert.equal(seven.length, 7, seven.join(' | '));
-      assert.match(seven[5], /manquant\. Carreaux : toujours néant\./);
-      assert.equal(seven[6], 'Casier : 4 cartouches cal. 12 en moins. Propriétaire à aviser.');
+      assert.match(seven[5], /manquant\. Carreaux\u00a0: toujours néant\./);
+      assert.equal(seven[6], 'Casier\u00a0: 4 cartouches cal. 12 en moins. Propriétaire à aviser.');
       const foot = await page7.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return (box.bottom - last.bottom) / box.height; });
       await fullest.waitForTimeout(500);
       await shot(fullest, 'poste-main-courante-sept-lignes-' + side(phone));
@@ -406,7 +406,7 @@ try {
       const pv = await open(dawn7, phone);
       await pickUp(pv, pv.locator('.chief-report'));
       const rows = await pv.locator('.chief-report-sheet li').allInnerTexts();
-      assert.equal(rows.at(-2), 'Cartouches cal. 12 : 4, non représentées.');
+      assert.equal(rows.at(-2), 'Cartouches cal. 12\u00a0: 4, non représentées.');
       assert.match(rows.at(-1), /^Carreaux/);
       const room = await pv.locator('.chief-report-sheet').evaluate(n => { const last = n.querySelector('.chief-report-close').getBoundingClientRect(), box = n.getBoundingClientRect(); return (box.bottom - last.bottom) / box.height; });
       assert.ok(room >= 0.03, 'the report holds its lines on the paper: ' + room.toFixed(3));

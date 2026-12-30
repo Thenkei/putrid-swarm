@@ -9,6 +9,7 @@ import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
 import { cameraLabel, cameraKeys, trapKeys, nightSlot } from '../engine/bindings';
+import { closeOnAnswer, closeSoftly, type Under } from '../engine/shade';
 import { trapCue } from './trap-camera';
 import { recentTrap, trapEffect, trapMessage, visibleEffect } from './trap-result';
 import { DrillCamera } from './drill-camera';
@@ -62,7 +63,7 @@ export class DrillPanel {
     this.sync();
   } });
 
-  constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void, private readonly desktop = false) {
+  constructor(private readonly state: GameState, sector: SectorId, private readonly yard: Under<Trail>, private readonly desktop = false) {
     const title = L('Essai à blanc', 'Practice run');
     const close = el('button', { class: 'drill-close', text: L('Retour à la cour', 'Back to yard'), onClick: () => this.close() });
     const trace = el('button', { class: 'drill-trace', text: desktop ? L('Voir la porte', 'View door') : L('Voir le trajet', 'Show route'),
@@ -137,8 +138,12 @@ export class DrillPanel {
   }
 
   private close(path?: Trail) {
-    this.dispose();
-    this.leave(path);
+    const gone = () => {
+      this.dispose();
+      this.yard.gone();
+    };
+    if (path) closeOnAnswer(this.root, () => this.yard.decided(path), gone);
+    else closeSoftly(this.root, gone);
   }
 
   private reset(sector: SectorId) {
@@ -289,7 +294,7 @@ export class DrillPanel {
     text(this.play, run.finished ? L('Refaire', 'Retry') : run.phase === 'ready' ? L('Lancer', 'Start')
       : run.phase === 'running' ? 'Pause' : run.phase === 'aim' ? L('Laisser passer', 'Let pass') : L('Reprendre', 'Resume'));
     this.guide.setAttribute('aria-pressed', String(run.guided));
-    text(this.guide, L('Pause au rondin', 'Pause at log') + ' · ' + (run.guided ? S().title.on : S().title.off));
+    text(this.guide, L('Pause au rondin', 'Pause at log') + ' · ' + (run.guided ? S().title.onFeminine : S().title.offFeminine));
     const labels = trapKeyLabels();
     const results = run.finished ? sim.report().traps : null;
     let slot = 0;

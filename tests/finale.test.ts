@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dawnDue, owedDawn } from '../src/core/dawn-due';
 import {
   BAR_SECONDS,
   FINAL_CHORD,
@@ -20,6 +21,7 @@ import {
   keptOnLeaving,
   LEAVING_LINE,
   leftBeforeSong,
+  letGo,
   mayorAtDawn,
   parseRecord,
   planOf,
@@ -31,6 +33,7 @@ import {
   songStarted,
   startJam,
   strum,
+  toSemiquaver,
   type Jam,
   type JamMode,
   type JamResult,
@@ -41,6 +44,7 @@ import { BOSS_NIGHT } from '../src/core/data/locations';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { markEpic } from '../src/core/epics';
 import { concludeNight, newGame, startNight } from '../src/core/game';
+import { deserialize, serialize } from '../src/core/save';
 import { NightSim } from '../src/core/night';
 import type { GameState, NeighborId, NightReport } from '../src/core/types';
 import { linesFor } from '../src/engine/voice';
@@ -186,7 +190,7 @@ describe('the end: the seventh dawn', () => {
 
   it('shows the day and the hour of the complaint in the registered letter', () => {
     expect(fr.finale.calm.when).toBe('Dimanche. 7 h 12.');
-    expect(en.finale.calm.when).toBe('Sunday. 7:12 a.m.');
+    expect(en.finale.calm.when).toBe('Sunday. 7:12 am.');
     expect(fr.registeredLetter.complaint).toContain('dimanche à 7 h 12');
   });
 });
@@ -218,6 +222,23 @@ describe('the end: left from the pause menu', () => {
     expect(dawnSongOf(songStarted(unplayed))).toBe('given');
     expect(songStarted(held)).toBe(held);
     expect(songStarted(unplayed).flags).toEqual(held.flags);
+  });
+
+  it('comes back to the seventh dawn as long as it was neither played nor left', () => {
+    const held = { ...newGame(7), phase: 'held' as const };
+    // A run held before this was recorded reopens on its results, as it always did.
+    expect(dawnDue(held)).toBe(false);
+    const owed = owedDawn(held);
+    expect(dawnDue(owed)).toBe(true);
+    expect(dawnDue({ ...owed, phase: 'lost' })).toBe(false);
+    expect(dawnDue(songStarted(owed))).toBe(false);
+    for (const stage of ['letter', 'shed', 'practice'] as const) {
+      const left = leftBeforeSong(owed, stage, false);
+      expect(dawnDue(left)).toBe(false);
+      expect(dawnSongOf(left)).toBe('unplayed');
+    }
+    // It comes through a save.
+    expect(dawnDue(deserialize(serialize(owed))!)).toBe(true);
   });
 
   it('has a dawn sentence for a song never played, in both languages, that keeps the opening', () => {
@@ -418,6 +439,31 @@ describe('the end: strumming', () => {
     expect(late).toMatchObject({ next: 2, missed: 1, combo: 0 });
     const untouched = startJam();
     expect(settle(untouched, chart, 0.5)).toBe(untouched);
+  });
+
+  it('tells which notes went by, with time or under a later stroke, and that a wrong chord or another chart let none go', () => {
+    const first = strum(startJam(), chart, 1, 0).jam;
+    expect(letGo(startJam(), first, chart)).toEqual([]);
+    expect(letGo(first, settle(first, chart, 2.5), chart)).toEqual([chart[1]]);
+    // The stroke plays the third note, and only the second was let go.
+    const late = strum(first, chart, 3, 1);
+    expect(late.verdict).toBe('perfect');
+    expect(letGo(first, late.jam, chart)).toEqual([chart[1]]);
+    expect(letGo(first, strum(first, chart, 2, 5).jam, chart)).toEqual([]);
+    expect(letGo(first, { ...first, next: 3, combo: 0 }, chart)).toEqual([]);
+    expect(letGo(startJam(), settle(startJam(), chart, 9), chart)).toEqual(chart);
+  });
+
+  it('answers a note let go by on the song’s own grid, in either mode, before the ear has moved on', () => {
+    const slot = 15 / FINALE.bpm;
+    for (const mode of JAM_MODES) for (const { time } of chartOf(mode)) {
+      const gone = time + JAM[mode].good + .005, heard = gone + toSemiquaver(gone);
+      const beats = (heard - FINALE.offset) / slot;
+      expect(Math.abs(beats - Math.round(beats))).toBeLessThan(1e-6);
+      expect(heard - gone).toBeLessThanOrEqual(slot);
+    }
+    // Before the first beat the grid is the same.
+    expect(toSemiquaver(FINALE.offset - .03)).toBeCloseTo(.03);
   });
 
   it('carries a streak: every eight right notes in a row is one more per strum', () => {

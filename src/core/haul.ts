@@ -28,8 +28,9 @@ export const SNAG_WIDTH = 0.05;
 
 /** A heave gains more ground per unit of strain, but hits a snag harder and faster. */
 const HEAVE = { speed: 0.28, strain: 0.34, bite: 1.1, seconds: 0.64, recoil: 0.09 } as const;
-/** Leave enough line after a snag for the hand to let go, including the last step of the climb. */
-const RELEASE_AT = 0.87;
+/** Strain the hand is told to let go at, on clear line or as a snag comes through: 0.8 s before the line gives at the
+ *  ordinary pace, time to read the word and act on it. At 0.87 it was 0.4 s, and whoever waited for it broke the line. */
+const RELEASE_AT = 0.75;
 const REACTION = 0.35;
 
 /**
@@ -180,10 +181,11 @@ export class Haul {
       : this.strain - this.cost(snag, -distance / SNAG_WIDTH);
   }
 
-  /** Is there room for the entire snag and a moment for the player to release? */
+  /** Is there too little room for the entire snag and a moment for the player to release? A grip that
+   *  reaches it nearly slack can do no better, however big the snag is. */
   get tightEntry(): boolean {
     const entry = this.entryStrain;
-    return entry !== null && this.limit - entry <= 1 - RELEASE_AT;
+    return entry !== null && entry > this.strainRate * REACTION / 2 && this.limit - entry <= 1 - RELEASE_AT;
   }
 
   /** Wait until there's room for the next snag or the run home, including
@@ -193,7 +195,8 @@ export class Haul {
     return this.next ? this.tightEntry : this.strain + (1 - this.position) / this.speed * this.strainRate >= RELEASE_AT;
   }
 
-  /** A grip that can finish its snag should keep going until it clears, even past the mark.
+  /** A grip that can finish its snag and still let go behind it should keep going until it clears, even past the mark.
+   *  One that cannot is told so all through the snag: letting it slip back costs a pull, not the line.
    *  Allow one last simulation step of strain at the far end of each stretch. */
   get easeOff(): boolean {
     const snag = this.next;
@@ -202,7 +205,7 @@ export class Haul {
       return this.strain >= RELEASE_AT && this.strain + (left + STEP) * this.strainRate >= 1;
     }
     if (this.position > snag.at) {
-      return this.entryStrain! + this.cost(snag, 1 + STEP / this.snagTime) >= 1;
+      return this.tightEntry || this.entryStrain! + this.cost(snag, 1 + STEP / this.snagTime) >= 1;
     }
     if (this.strain >= RELEASE_AT) return true;
     // Let clear line travel. Give a fresh grip at least half the reaction window to get moving.

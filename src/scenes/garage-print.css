@@ -2,18 +2,23 @@
 .epic-night h2 { padding-right: 40px; }
 .garage-print-tray { position:absolute; inset:0; container-type:size; overflow:hidden; background:radial-gradient(ellipse at 45% 38%,#412216,#170d09 82%); }
 .garage-print-bath { position:absolute; width:min(100cqw,177.778cqh); aspect-ratio:16/9; left:50%; top:50%; transform:translate(-50%,-50%); background:url('../assets/darkroom-bath.webp') center / 100% 100%; }
+/* The sheet painted in its tray, taken out of the painting (tools/darkroom-sheet.mjs). Lying there, it covers the
+   painted one: the page before fades into this one without a seam. */
 #ui .garage-print-bath .garage-print-paper {
-  --lift:0; --tilt:0deg; --wet:0;
-  position:absolute; top:59%; left:59%; width:42%; box-sizing:border-box; padding:.75% .75% 1.1%;
-  border:0; cursor:pointer; pointer-events:auto; background:#c58c6c;
-  transform:translate(-50%,calc(-50% - 35% * var(--lift))) rotate(var(--tilt)) perspective(520px) rotateX(20deg) scale(calc(1 + .07 * var(--lift)));
-  box-shadow:0 calc(2px + 12px * var(--lift)) calc(3px + 13px * var(--lift)) #100807af;
+  --lift:0; --lean:40deg; --tilt:0deg; --wet:0;
+  position:absolute; top:58.6%; left:58.8%; width:40%; box-sizing:border-box; padding:.75% .75% 1.1%;
+  border:0; cursor:pointer; pointer-events:auto; background:url('../assets/darkroom-sheet.webp') center / 100% 100%;
+  transform:translate(-50%,calc(-50% - 35% * var(--lift))) rotate(var(--tilt)) perspective(calc(.55 * min(100cqw, 177.778cqh))) rotateX(var(--lean)) scale(calc(1 + .07 * var(--lift)));
+  box-shadow:0 calc(2px + 12px * var(--lift)) calc(3px + 13px * var(--lift)) #100807af, inset 0 1px #ffdcb233, inset 0 -1px #ffd2a566;
 }
+.garage-print-paper.has-keys:focus-visible { outline:none; }
+.garage-print-paper:enabled:hover { outline:1.5px solid rgba(255, 240, 204, .55); outline-offset:-1.5px; }
 .garage-print-paper::after {
   content:""; position:absolute; inset:0; pointer-events:none; opacity:var(--wet);
   background:linear-gradient(166deg,#3815071a 26%,#ffc39b2b 40%,#ffc3921a 43%,#4e1b061f 69%,#dc733a49);
 }
-#ui .garage-print-bath .garage-print-photo { display:block; width:100%; height:auto; aspect-ratio:2.4; overflow:hidden; background:#a87962; opacity:0; }
+/* Its whites are the paper's own, red under the lamp. */
+#ui .garage-print-bath .garage-print-photo { display:block; width:100%; height:auto; aspect-ratio:2.4; overflow:hidden; background:#a87962; opacity:0; mix-blend-mode:multiply; }
 .garage-print-emulsion { display:block; width:100%; height:100%; object-fit:cover; }
 .garage-print-emulsion[hidden] { display:none; }
 #ui .garage-print-bath .garage-print-water { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -22,20 +27,30 @@
 .lived.epic-night:has(.garage-print-tray, .garage-print-result) .lived-story {
   margin-top: 0;
   background: #100c09;
-  padding: clamp(8px, 1.8dvh, 18px) clamp(14px, 4vw, 52px);
+  padding: clamp(8px, 1.8 * var(--vh), 18px) clamp(14px, 4 * var(--vw), 52px);
   height: auto;
   min-height: 0;
+}
+/* On a computer's screen it has the place of every other story, and the bench keeps its size from the bath to the print:
+   the painting goes under the shade, and the cue begins where the shade is full. */
+@media (orientation: landscape) and (min-height: 521px) {
+  .lived.epic-night:has(.garage-print-tray, .garage-print-result) .lived-story {
+    min-height: var(--told);
+    padding: 44px max(var(--told-in), 100% - var(--told-from) - 1010px) 14px var(--told-from);
+    background: linear-gradient(180deg, #0c0a0800, #0c0a08d9 30px, #0c0a08 44px);
+  }
+  .lived.epic-night:has(.garage-print-tray) .lived-story { padding-inline: var(--told-from); }
 }
 .lived.epic-night .lived-note:has(.garage-print-strip) {
   display: grid;
   justify-items: center;
   text-align: center;
-  gap: clamp(8px, 1.6dvh, 16px);
-  font-size: clamp(15px, 2.4dvh, 20px);
+  gap: clamp(8px, 1.6 * var(--vh), 16px);
+  font-size: clamp(15px, 2.4 * var(--vh), 20px);
 }
 .garage-print-status {
   color: #efd0a0;
-  font: 600 clamp(17px, 2.8dvh, 24px)/1.1 var(--hud-font);
+  font: 600 clamp(17px, 2.8 * var(--vh), 24px)/1.1 var(--hud-font);
   letter-spacing: .03em;
 }
 .garage-print-status[data-stage=sharp] { color: #ffe192; }
@@ -58,10 +73,10 @@
   background: ivory;
   box-shadow: 0 0 0 2px #24100a;
 }
-.garage-print-guide { max-width: 62ch; }
+.garage-print-guide { max-width: 62ch; text-wrap: balance; }
 @media (orientation: portrait) {
   .lived.epic-night .lived-picture.epic-whole:has(.garage-print-tray) {
-    max-height: 53dvh;
+    max-height: calc(53 * var(--vh));
   }
 }
 @media (max-height: 420px) and (orientation: landscape) {
@@ -77,17 +92,39 @@
   display: grid;
   place-items: center;
   container-type: size;
-  background: linear-gradient(#1b090272, #1b0902bd), url('../assets/darkroom-bath.webp') center / cover;
+  background: #0c0a08;
+}
+/* The bath he took it from, out of the light of what he looks at. */
+.garage-print-bench {
+  position: absolute;
+  inset: 0;
+  background: url('../assets/darkroom-bath.webp') center / cover;
+}
+.garage-print-bench::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#1b090272, #1b0902bd);
 }
 .garage-print-sheet {
-  padding: clamp(6px, 1.2vw, 16px);
+  padding: clamp(6px, 1.2 * var(--vw), 16px);
   background: linear-gradient(165deg, #ffedc9, #d5b68c);
   box-shadow: 0 6px 20px #1a0c09a6, inset 0 1px 2px #fff5;
   color: #482c20;
   text-align: center;
-  font: 600 clamp(15px, 2.2dvh, 20px)/1.2 var(--hud-font);
+  font: 600 clamp(15px, 2.2 * var(--vh), 20px)/1.2 var(--hud-font);
 }
-.garage-print-result .garage-print-sheet { width: min(88cqw, 158cqh); rotate: -1.5deg; }
+.garage-print-result .garage-print-sheet { position: relative; width: min(88cqw, 158cqh); rotate: -1.5deg; }
+/* The red of the lamp, which stays behind with the bath (`showGaragePrint`). */
+.garage-print-result .garage-print-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../assets/darkroom-sheet.webp') center / 100% 100%;
+  mix-blend-mode: multiply;
+  opacity: 0;
+}
 .garage-print-inspect {
   display: block;
   width: 100%;
@@ -112,8 +149,11 @@
   height: 100%;
   filter: grayscale(.86) sepia(.54);
   transform-origin: 71% 59%;
+  /* The print is brought to the eyes, and held off again. */
+  transition: transform .34s cubic-bezier(.35, 0, .2, 1);
 }
-.garage-print-inspect[aria-pressed=true] .garage-print-photo { transform: translate(-21%, -9%) scale(1.65); }
+/* The keys in the middle, and near enough for the photograph to reach the right edge of its frame. */
+.garage-print-inspect[aria-pressed=true] .garage-print-photo { transform: translate(-21%, -9%) scale(1.75); }
 .garage-print-zoom { border-bottom: 1px dotted currentColor; }
 .garage-print-ruined::before {
   content: '';
@@ -125,16 +165,16 @@
 }
 .garage-print-sheet[data-outcome=early] .garage-print-ruined { background: radial-gradient(ellipse at 68% 42%, #f6e5c4, #c2a280); }
 .garage-print-sheet[data-outcome=spoiled] .garage-print-ruined { background: radial-gradient(ellipse at 68% 42%, #39291f, #150d0b); }
-.held-sheet:has(.garage-print-sheet) { width: min(92vw, 800px, 143dvh); }
+.held-sheet:has(.garage-print-sheet) { width: min(92 * var(--vw), 800px, 143 * var(--vh)); }
 .held-sheet .garage-print-emulsion { height: 100%; }
 @media (orientation: landscape) and (max-height: 620px) {
   .held-sheet[open]:has(.garage-print-sheet) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(132px, 30vw, 220px);
+    grid-template-columns: minmax(0, 1fr) clamp(132px, 30 * var(--vw), 220px);
     grid-template-rows: auto 1fr auto;
     gap: 6px 16px;
-    width: min(96vw, 166dvh + 200px);
-    max-height: 94dvh;
+    width: min(96 * var(--vw), 166 * var(--vh) + 200px);
+    max-height: calc(94 * var(--vh));
     padding: 14px;
     font-size: 16px;
     line-height: 1.3;

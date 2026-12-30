@@ -1,0 +1,15 @@
+{
+  "id": "wagon_spring_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Car suspension squeaks once as somebody gets in and the car rocks. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:20.000Z",
+  "bytes": 17179,
+  "sha256": "e565f1528e1b8e40eb3511649feb243664b802f5d689a7a4ac0dca8c0a9e3ff9"
+}

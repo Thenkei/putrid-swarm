@@ -1,0 +1,15 @@
+{
+  "id": "chairs_fall_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Metal chairs crash and clatter as the pile collapses, loud, close. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T13:15:14.000Z",
+  "bytes": 26792,
+  "sha256": "0c5e761ba0b758c8c0b90a1906bbf8f08fa591f847df1f22979ec3bfb0c3d4b8"
+}

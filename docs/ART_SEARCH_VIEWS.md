@@ -20,9 +20,15 @@ Vérifier le plan de découpe avec `tests/search-views.test.ts`, puis contrôler
 
 Le premier bruit fait tourner la tête du passant. Au deuxième, il se penche au carreau. Au troisième, il cogne contre la vitre. Les silhouettes restent distinctes de celles des voisins qu’Hugo peut croiser vivants le même jour. Le camion orange accompagne la routière du garage, les lettres du client de la poste s’envolent au-dessus du canal et le cuivre de la fanfare reste sur le pavé devant la mairie.
 
-La quincaillerie conserve [la planche d’origine](../art/raw/search/at-the-window.png). Elle a servi de référence à la génération des [six autres fenêtres et du réveil](../art/raw/search-street/) avec l’outil d’images de Codex. Chaque planche garde le même regard depuis l’intérieur, le trait à l’encre et les reflets des réverbères sous la pluie. Le réveil montre la ruelle où s’éloignent les silhouettes.
+La quincaillerie conserve [la planche d’origine](../art/raw/search/at-the-window.png). Elle a servi de référence à la génération des [six autres fenêtres et du réveil](../art/raw/search-street/) avec l’outil d’images de Codex. Chaque planche garde le même regard depuis l’intérieur et le trait à l’encre. Le réveil montre la ruelle où s’éloignent les silhouettes.
 
-Lancer `node tools/search-street.mjs` pour produire les WebP de `src/assets/search-street/`. Trois vues de 560 × 280 px se superposent dans une même image. La seconde traverse du cabanon tombe à 992 px sur la source, contre 1024 px ailleurs. Le réveil occupe une seule vue. Le scénario de `tools/before-dark-check.mjs` vérifie le passage de la vitre brisée au réveil puis le retour du passant au bruit suivant.
+Ces planches ont été peintes de nuit, sous la pluie, alors qu’un lieu ne se fouille que de jour. `tools/search-street.py` les éclaire en journée d’automne à partir de leurs propres traits. Il retire la pluie, éteint les réverbères, prend le ciel de `plate_drive_road.webp` et donne une ombre au passant. L’heure de la fouille se pose ensuite par-dessus, avec `streetLight` dans [day-rhythm.ts](../src/core/day-rhythm.ts) et `search-stories.css`.
+
+Lancer `python tools/search-street.py`, avec NumPy, Pillow et OpenCV, pour produire les WebP de `src/assets/search-street/` et celui de la quincaillerie, `src/assets/search/at-the-window.webp`. Trois vues de 560 × 280 px se superposent dans une même image. La seconde traverse du cabanon tombe à 992 px sur la source, contre 1024 px ailleurs. Le réveil occupe une seule vue. Le scénario de `tools/before-dark-check.mjs` vérifie le passage de la vitre brisée au réveil puis le retour du passant au bruit suivant.
+
+## Le boîtier de sirène
+
+La vue `townhall.siren` ne vient plus de sa planche. `tools/siren-box.py` la recadre dans la peinture du boîtier que le joueur emporte, `art/raw/siren-box.png`, pour que l’objet fouillé soit celui qu’il pose ensuite sur le bureau. `tools/search-views.mjs` laisse donc cette case de côté.
 
 ## Direction commune
 

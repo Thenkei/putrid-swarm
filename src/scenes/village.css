@@ -49,7 +49,7 @@
 .map-notes-back { color:#ebcc94; font:20px/1.2 var(--hud-font); padding:3px 0; }
 .map-notes button:is(:hover,:focus-visible) strong, .map-notes-back:is(:hover,:focus-visible) { text-decoration:underline; }
 .map-notes button:focus-visible { outline:2px dashed #7b3924; outline-offset:1px; }
-#ui .notebook-leaf .outing-notes p { font-size:clamp(21px,2.4vw,25px); }
+#ui .notebook-leaf .outing-notes p { font-size:clamp(21px,2.4 * var(--vw),25px); }
 .outing-notes strong { color:#774531; font-weight:400; }
 .outing-notes { border-bottom:1px solid #987d5588; margin-bottom:16px; }
 /* On a small screen the painting and the buttons share a single rectangle.
@@ -245,10 +245,10 @@
   .map-pins .pin[data-pin=hardware]:has(.map-cache) .tag { max-width:33cqw; }
 }
 .spot.flower-spot.place-point { z-index:2; }
-.flower-scene[open] { position:fixed; margin:auto; padding:0; border:none; width:min(100vw,177.778dvh); height:min(56.25vw,100dvh); max-width:none; max-height:none; background:none; pointer-events:auto; }
+.flower-scene[open] { position:fixed; margin:auto; padding:0; border:none; width:min(100 * var(--vw),177.778 * var(--vh)); height:min(56.25 * var(--vw),100 * var(--vh)); max-width:none; max-height:none; background:none; pointer-events:auto; }
 .flower-scene::backdrop { background:#180e051f; }
 @media (max-width:680px) and (orientation:portrait) {
-  .flower-scene[open] { height:100dvh; }
+  .flower-scene[open] { height:calc(100 * var(--vh)); }
   #stage .flower-scene[open] .modal.met { translate:none; }
   .flower-scene .modal.met .card.met { transform:none; }
 }

@@ -37,7 +37,26 @@
 .orchard-scene .chapter-revisit summary { padding:11px 15px; }
 .orchard-scene .orchard-card:has(.chapter-revisit[open]) { padding:0 8px; }
 .orchard-scene .chapter-revisit[open] { margin:0; }
+#ui .orchard-pause.gone-dark { opacity:0; transition:opacity 1s ease-in .4s; }
 #stage:has(.orchard-scene :is(.pause,.orchard-card)) #subtitle { display:none; }
+
+/* What he says among the trees is written in the dark under the picture, above the keys: on the picture it hid his
+   hands as they met, and half of the rabbit seen close. The 54 px of that bar hold both rows, and the keys keep one
+   size there, whether there is one thing to do or four. */
+@media not ((pointer:coarse) or (max-width:1100px) or (max-height:610px)) {
+  #stage:has(.orchard-scene:not(.shed,.radio)) #subtitle {
+    bottom:26px; max-width:none; padding:0 14px; font-size:20px; line-height:23px; white-space:nowrap;
+  }
+  :root[data-text-size=large] #stage:has(.orchard-scene:not(.shed,.radio)) #subtitle { bottom:25px; font-size:25px; line-height:25px; }
+  #stage:has(.orchard-scene:not(.shed,.radio)) #subtitle::before { content:none; }
+  #ui .orchard-scene:not(.shed,.radio) :is(.qte-told,.orchard-note) { height:29px; }
+  #ui .orchard-scene:not(.shed,.radio) .orchard-note { font-size:23px; line-height:29px; }
+  #ui .orchard-scene:not(.shed,.radio) .qte-told { gap:0 40px; }
+  /* No taller than its row: whatever sticks out of the stage scrolls it when a key takes the focus. */
+  #ui .orchard-scene:not(.shed,.radio) .qte-tell { min-height:29px; gap:8px; font-size:18px; letter-spacing:.04em; }
+  #ui .orchard-scene:not(.shed,.radio) .qte-tell kbd { min-width:23px; height:23px; padding:1px 6px 0; font-size:14px; }
+  #ui .orchard-scene:not(.shed,.radio) .qte-tell small { font-size:13px; letter-spacing:.14em; }
+}
 
 /* Keep the shot at 16:9. The 54 px bars are already painted into the frame.
    The handset controls use viewport pixels, even if the canvas is scaled down. */
@@ -189,7 +208,7 @@
 @media (max-height:510px) and (min-width:450px) {
   .orchard-scene .chapter-look-dialog[open] {
     display:grid; grid-template-columns:47% 1fr; gap:5px 12px; align-items:center;
-    width:min(96vw,920px); max-width:98vw;
+    width:min(96 * var(--vw),920px); max-width:calc(98 * var(--vw));
   }
   .orchard-scene .chapter-look-dialog .find-heading { grid-column:1/-1; margin:0; }
   .orchard-scene .chapter-look-dialog canvas { grid-row:2/4; }
@@ -218,6 +237,14 @@
   .orchard-scene .chapter-look-dialog .btn { font-size:16px; padding-inline:10px; }
 }
 body:has(.orchard-scene) .replay-exit { min-height:44px; }
+/* Beside Pause, which is on the stage: from the stage's edges, and at its scale. */
+@media (min-width:1101px) and (min-height:611px) and (min-aspect-ratio:5/4) {
+  .orchard-scene .orchard-pause { min-height:44px; }
+  body:has(.orchard-scene) > .replay-exit {
+    top:calc((50dvh - min(50dvh, 28.125vw)) / var(--magnify) + 8px); left:auto;
+    right:calc((50vw - min(50vw, 88.89dvh)) / var(--magnify) + 112px);
+  }
+}
 body:has(.orchard-scene :is(.pause,.orchard-card)) .replay-exit { display:none; }
 @media (max-height:540px), (max-width:940px) {
   body:has(.orchard-scene) .replay-exit { top:3px; left:auto; transform:none; right:84px; padding:5px 9px; }

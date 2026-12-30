@@ -1,0 +1,15 @@
+{
+  "id": "board_falls",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A wooden tool board slips off its nail and drops behind a workbench: one hollow knock of wood on a concrete floor, then two or three steel hand tools clatter down after it and stop. One second, close, dry, starts immediately. No nail being hammered, no voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T02:37:27.146Z",
+  "bytes": 18433,
+  "sha256": "bf059be362d43088bc301e351e5d8f3ff812ebfb282ae5fc370503d01c44db76"
+}

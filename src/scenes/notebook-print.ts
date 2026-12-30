@@ -1,5 +1,6 @@
-import { el } from '../engine/dom';
+import { el, magnified } from '../engine/dom';
 import { line as L } from '../engine/i18n';
+import { closeSoftly } from '../engine/shade';
 import type { EvidencePicture } from './scene-evidence';
 
 /** Enlarge the exact part Hugo saw. Moving around a detail must not reveal the
@@ -30,7 +31,7 @@ export function enlargeable(figure: HTMLElement, label: string, crop?: EvidenceP
     canvas.height = Math.round(height * h);
     canvas.getContext('2d')!.drawImage(source, width*x, height*y, width*w, height*h, 0, 0, canvas.width, canvas.height);
     const stage = el('div', { class: 'notebook-detail' }, [canvas]);
-    const back = el('button', { text: backLabel, onClick: () => dialog.close() });
+    const back = el('button', { text: backLabel, onClick: () => closeSoftly(dialog) });
     const plus = el('button', { text: '+', onClick: () => zoom(level+1) });
     const minus = el('button', { text: '−', onClick: () => zoom(level-1) });
     const fit = el('button', { onClick: () => zoom(1) });
@@ -69,7 +70,7 @@ export function enlargeable(figure: HTMLElement, label: string, crop?: EvidenceP
     });
     stage.addEventListener('pointermove', e => {
       if (!drag || drag.id !== e.pointerId) return;
-      const dx = drag.x - e.clientX, dy = drag.y - e.clientY;
+      const pixel = magnified(stage), dx = (drag.x - e.clientX) / pixel, dy = (drag.y - e.clientY) / pixel;
       if (!moved && Math.hypot(dx,dy) < 4) return;
       moved = true;
       stage.scrollLeft = drag.left + dx;
@@ -78,8 +79,8 @@ export function enlargeable(figure: HTMLElement, label: string, crop?: EvidenceP
     stage.addEventListener('lostpointercapture', () => { drag = undefined; });
     stage.addEventListener('click', e => {
       if (moved) return;
-      const rect = stage.getBoundingClientRect();
-      zoom(level === 3 ? 1 : level+1, e.clientX-rect.x, e.clientY-rect.y);
+      const rect = stage.getBoundingClientRect(), pixel = magnified(stage);
+      zoom(level === 3 ? 1 : level+1, (e.clientX-rect.x) / pixel, (e.clientY-rect.y) / pixel);
     });
     dialog.addEventListener('keydown', e => {
       e.stopPropagation();

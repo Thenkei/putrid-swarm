@@ -3,6 +3,7 @@ import { charges } from '../core/watch';
 import { hedgeView, watchPoint } from '../render/watch';
 import { HOUSE_CENTER } from '../core/map';
 import { moonPhase, paintMoon } from '../render/sky';
+import { warmWatchRoom } from '../render/refuge';
 import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
@@ -26,6 +27,7 @@ import { arrivalShowsNow, beatSeen, beatSteps, crossbowBeatDue, detectorBeatDue,
 import { CassetteRecorder, defenseTapeView } from '../render/cassette';
 import { TAPE } from '../core/cassette';
 import { doorPressure } from '../core/door-pressure';
+import { LastSteps } from '../core/last-steps';
 import { cameraPriority, otherCameraSignal, trapSignal, type CameraPriority, type TrapSignal } from '../core/camera-priority';
 import { BARRICADE, COMBAT, DEVICES, HOUSE_MAX_HP, isAuto } from '../core/data/devices';
 import { BOSS } from '../core/data/enemies';
@@ -36,8 +38,8 @@ import { drawSirenApproach } from '../render/siren-approach';
 import type { LetterTransfer } from '../render/registered-paper';
 import { DetectorScan, hasDetector, settleScan, trapDistance } from '../core/dead-channel';
 import { DetectorPanel, distanceLabel } from './detector';
-import { dawnLinesOn } from '../core/finale';
-import { concludeNight, nightClockLabel } from '../core/game';
+import { dawnLinesOn, endingsOf } from '../core/finale';
+import { concludeNight, nightClockLabel, nightTimestamp } from '../core/game';
 import { recordMopedAtDoor } from '../core/mechanic-invoice';
 import { deskReturnRemark, shellsOf } from '../core/shells';
 import { nightRecorded } from '../core/tape';
@@ -63,8 +65,9 @@ import { addTrapLights, trapCue, trapTargets, trapVisuals, TRIGGER_SOUND } from 
 import { recentTrap, trapMessage, visibleEffect } from './trap-result';
 import { choiceRow, el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
+import { rememberEndings } from '../engine/progress';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
-import { BarnMoth } from '../render/house-reactions';
+import { BarnMoth, prepareCurtainShadow } from '../render/house-reactions';
 import { GateHedge, GATE_HEDGE } from '../render/gate-hedge';
 import { MonitorMemory, displaced } from '../core/afterimage';
 import { drawAfterimage } from '../render/afterimage';
@@ -79,15 +82,20 @@ import { HOUSE_BREAK_SECONDS, type HouseBreak } from '../render/house-debris';
 import { calmMotion, drawNoSignal, drawRetune, drawSignalKnock, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
+import { CameraKnock } from '../render/camera-knock';
+import { crossingPose, setOut, shotDown, throughTheDoor, type Crossing } from '../render/door-crossing';
+import { Footing } from '../render/footing';
 import { LogReactions } from '../render/log-sweep';
+import { Treeline } from '../render/treeline';
 import { nightArt, yardArt } from '../render/art-sets';
 import { prepareYard } from '../render/prepare';
 import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
 import { alertLabel, trapKeyLabels } from '../engine/keys';
 import { cameraKeys, cameraLabel, cameraRow, nightLabel, nightSlot, trapKeys } from '../engine/bindings';
 import { defenseSummary, drawControlRoom, oneArmed } from './common';
-import { goDay, goFinale, goMorning, goNight, goTitle } from './flow';
+import { goDay, goEnd, goFinale, goMorning, goNight, goTitle } from './flow';
 import { HandGauge, handCoached, withHandCoached } from './hand';
+import { placeIcon } from './location-hud';
 import { PauseMenu } from './pause';
 import { discover } from './scene-evidence';
 
@@ -96,6 +104,7 @@ const MINI = { x: 906, w: 362, h: 159, ys: [54, 223, 392] } as const;
 // Keep the full VHS frame behind each thumbnail. The desk shows a shallower centre crop.
 const MINI_FEED_H = MINI.w * TAPE.height / TAPE.width;
 const MAIN_ZOOM = 1.22;
+const STAMPS_PER_SECOND = 7;
 /** Rotate the refresh across three thumbnails, about twelve exposures per second each. */
 const MINI_EXPOSURES_PER_SECOND = 36;
 const cameraSignalTime = (sector: SectorId, time: number): number => time + SECTOR_IDS.indexOf(sector) * 1.7;
@@ -147,7 +156,7 @@ export class NightfallScene implements Scene {
   constructor(private readonly app: App, private readonly dusk?: DuskView) {}
 
   async prepare(): Promise<void> {
-    if (this.dusk && !calmMotion()) await prepareYard(yardArt(), [this.view()]);
+    await Promise.all([warmWatchRoom(), this.dusk && !calmMotion() && prepareYard(yardArt(), [this.view()])]);
   }
 
   private view(): View {
@@ -161,8 +170,8 @@ export class NightfallScene implements Scene {
     const s = S().night;
     const state = this.app.state;
     if (!state) throw new Error('Nightfall needs a running game');
-    // The night's own art is decoded while its title is read.
-    void warmArt(nightArt(state.day));
+    // The night's own art is decoded while its title is read. The shadow first: the atlas it is cut from then makes room.
+    void prepareCurtainShadow(oneArmed(state)).then(() => warmArt(nightArt(state.day)));
     const label = fmt(s.night, { n: state.day });
     const begin = el('button', { class: 'btn btn-primary', text: s.begin, onClick: () => this.begin() });
     if (!this.dusk) {
@@ -174,7 +183,7 @@ export class NightfallScene implements Scene {
       } });
       this.app.ui.append(el('div', { class: 'center-col nightfall night-restart' }, [
         el('h1', { text: label + ' · ' + nightClockLabel(0) }),
-        el('p', { text: line('Tu reprends juste avant la première vague.', 'You’re back just before the first wave.') }),
+        el('p', { text: line('Vous reprenez juste avant la première vague.', 'You’re back just before the first wave.') }),
         restartSummary(state),
         choiceRow(begin, review),
       ]));
@@ -263,6 +272,7 @@ export class NightScene implements Scene {
   private sirenCall: SectorId | null = null;
   private registeredLetter?: LetterTransfer;
   private readonly brushPassage = new BrushPassage();
+  private readonly treeline = new Treeline();
   private readonly defenseMotion = new DefenseMotion();
   private readonly revealedProps = new Set<Prop>();
   private camperDoor: CamperDoorFeed | null = null;
@@ -281,7 +291,7 @@ export class NightScene implements Scene {
   private debug = false;
   /** Development only (F4): run the simulation several times faster to reach a phase transition. */
   private speed = 1;
-  private ending: { survived: boolean; t: number } | null = null;
+  private ending: { survived: boolean; t: number; readonly crowd: LastSteps } | null = null;
   private flash = 0;
   private retuneAt = -Infinity;
   private signalKnockAt = -Infinity;
@@ -294,7 +304,11 @@ export class NightScene implements Scene {
   private lostSimAt = -Infinity;
   private readonly particles: Particle[] = [];
   private readonly fallen: Fallen[] = [];
+  /** On their way in through a door that no longer holds: the night already counts them inside. */
+  private readonly crossings: Crossing[] = [];
   private readonly logReactions = new LogReactions();
+  private readonly footing = new Footing();
+  private readonly knock = new CameraKnock();
   private readonly impactFeedback: SimEvent[] = [];
   private readonly houseBreaks: HouseBreak[] = [];
   private hoverDevice: number | null = null;
@@ -324,6 +338,8 @@ export class NightScene implements Scene {
   private breachLineAt: number | null = null;
   private houseEffortPending = false;
   private houseVictoryUntil = -Infinity;
+  /** What he says as he comes back up is his joy at it, not the count of his shells. */
+  private rejoicing = false;
   /** Scene time by which the night's last line is said; null once said, or when there is none. */
   private lastLineBy: number | null = null;
   private lastInsideBanner = -10;
@@ -358,6 +374,8 @@ export class NightScene implements Scene {
   private scanRun: DetectorScan | null = null;
   private get scanEnds() { return this.scanRun?.endsAt ?? 0; }
   private lastSignalClock: string | null = null;
+  private stamp = '';
+  private stampReading = -1;
   private trapBar!: HTMLElement;
   private readonly corridorNotice = new CorridorNotice();
   private readonly gear = el('div', { class: 'desk-gear' });
@@ -440,8 +458,9 @@ export class NightScene implements Scene {
     return this.app.state;
   }
 
-  prepare(): Promise<void> {
-    return prepareYard(nightArt(this.sim.night), this.feeds);
+  async prepare(): Promise<void> {
+    await prepareCurtainShadow(oneArmed(this.state));
+    await prepareYard(nightArt(this.sim.night), this.feeds);
   }
 
   /** Both sides of the house are on the monitors at once. */
@@ -490,7 +509,7 @@ export class NightScene implements Scene {
       el('span', { class: 'sep' }),
       el('span', { class: 'cell time-cell' }, [moon, this.clockEl]),
       el('span', { class: 'sep' }),
-      el('span', { class: 'cell house-cell' }, ['⌂', this.pipsEl]),
+      el('span', { class: 'cell house-cell' }, [placeIcon('home'), this.pipsEl]),
       this.shellCounter.root,
       pauseButton,
     ]);
@@ -537,7 +556,9 @@ export class NightScene implements Scene {
       const warn = el('span', { class: 'warn', text: '⚠' });
       const root = el(
         'button',
-        { class: 'mini', style: { left: `${MINI.x - 3}px`, width: `${MINI.w + 6}px`, height: `${MINI.h + 6}px` }, onClick: () => this.switchCam(sector) },
+        { class: 'mini', style: { left: `${MINI.x - 3}px`, width: `${MINI.w + 6}px`, height: `${MINI.h + 6}px` },
+          // The thumbnails change places at once: the second press of a double click would open the one that came under the hand.
+          onClick: event => { if (event.detail < 2) this.switchCam(sector); } },
         [
           el('span', { class: 'name' }, [el('kbd', { text: key }), ' ', s.sector[sector]]),
           warn,
@@ -574,7 +595,8 @@ export class NightScene implements Scene {
     this.trapBar = el('div', { class: 'trap-bar' });
     this.banners = el('div', { class: 'banner' });
     const pauseOverlay = this.pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, pauseButton);
+    // Back to the picture, not to the pause button: the space bar would open the pause again.
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.camFrame);
     this.coachText = el('span', { class: 'coach-text' });
     this.coachText.setAttribute('role', 'status');
     this.coachKey = el('kbd');
@@ -710,6 +732,14 @@ export class NightScene implements Scene {
     this.coachEl.className = 'coach on hold';
   }
 
+  /** Something else was pressed while a lesson holds the night still. The lesson answers, or the game would seem to have stopped. */
+  private insist(trap: number | undefined): void {
+    audio.play('deny', .5);
+    if (trap !== undefined) this.markTrapKey(trap, false);
+    const lit = { filter: ['brightness(1.45)', 'none'] };
+    this.coachEl.animate(calmMotion() ? lit : { ...lit, scale: [1, 1.05, 1] }, { duration: 280, easing: 'ease-out' });
+  }
+
   /** Holds the night still on the first occasion of each lesson, until the player acts. */
   private maybeCoach(): void {
     if (this.deskLeft || this.coach || this.coachPending.size === 0 || this.ending) return;
@@ -731,7 +761,9 @@ export class NightScene implements Scene {
       say('vo_fire', { subtitle: false, interrupt: true });
       return;
     }
-    const sector = ready[0]?.sector ?? (this.coachPending.has('switch') && this.sim.threat(this.cam).atDoor === 0
+    // Nor hold the night on another camera while a trap of this one is calling: it is what the last lesson said to press.
+    const calling = this.camTraps().some(trap => this.sim.opportunity(trap.id).now);
+    const sector = ready[0]?.sector ?? (this.coachPending.has('switch') && !calling && this.sim.threat(this.cam).atDoor === 0
       ? this.otherSectors().find(other => !this.isDark(other) && this.sim.threat(other).count > 0)
       : undefined);
     if (sector) {
@@ -1005,7 +1037,7 @@ export class NightScene implements Scene {
     if (!side) return;
     const s = S();
     this.sirenAt = this.sim.time;
-    this.banner(fmt(s.siren.firing, { sector: s.sector[side] }), '', true);
+    this.banner(fmt(s.siren.firing, { sector: s.theSector[side] }), '', true);
     if (!carded) return;
     audio.play('vhs_play');
     if (!this.sim.handView() && !this.crossbow.choosing && this.cam !== side) this.press({ kind: 'look', sector: side });
@@ -1179,14 +1211,22 @@ export class NightScene implements Scene {
 
   /** The night spans 21:00 to 06:00 on the desk. */
   private deskClock(): string {
-    const night = this.sim.progress();
-    const progress = night + (1 - night) * sunlight(this.sunriseAge);
-    return nightClockLabel(progress);
+    return nightClockLabel(this.deskProgress);
   }
 
+  private get deskProgress(): number {
+    const night = this.sim.progress();
+    return night + (1 - night) * sunlight(this.sunriseAge);
+  }
+
+  /** Three minutes go by in a second of the night: the stamp is read a few times a second, or nobody could read it. */
   private cameraTimestamp(clock: string): string {
-    const seconds = clock === '06:00' ? 0 : Math.floor((this.time * 7) % 60);
-    return `${clock}:${String(seconds).padStart(2, '0')}`;
+    const reading = Math.floor((this.sim.time + (this.ending?.t ?? 0)) * STAMPS_PER_SECOND);
+    if (reading !== this.stampReading || !this.stamp.startsWith(clock)) {
+      this.stampReading = reading;
+      this.stamp = nightTimestamp(this.deskProgress);
+    }
+    return this.stamp;
   }
 
   private syncClock(blind: boolean): void {
@@ -1282,7 +1322,8 @@ export class NightScene implements Scene {
     const normal = cameraView(sector, rect, zoom);
     const view = this.sim.installedRig?.sector === sector ? hedgeView(normal,sector) : normal;
     const shift = displaced(this.monitor.on(sector), calmMotion());
-    return shift ? { ...view, cx: view.cx + shift * .68, cy: view.cy - shift * 1.15 } : view;
+    const framed = shift ? { ...view, cx: view.cx + shift * .68, cy: view.cy - shift * 1.15 } : view;
+    return this.knock.frame(framed, sector, this.sim.time + (this.ending?.t ?? 0));
   }
 
   // ───────────────────────────── HUD sync ─────────────────────────────
@@ -1368,7 +1409,7 @@ export class NightScene implements Scene {
   }
 
   private syncDoorContact(sector: SectorId, still: boolean, breakIn: number | null = null): void {
-    const age = this.sim.time - (this.defenseMotion.at(sector)?.hitAt ?? -Infinity);
+    const age = this.sim.time + (this.ending?.t ?? 0) - (this.defenseMotion.at(sector)?.hitAt ?? -Infinity);
     const { hp, level } = this.sim.barricades[sector];
     const percent = Math.min(100, Math.ceil(hp * 100 / BARRICADE.maxHp[level]));
     const contact = hp <= 0 ? 'open' : age < DOOR_CONTACT_SECONDS ? 'hit' : 'closed';
@@ -1525,7 +1566,9 @@ export class NightScene implements Scene {
       this.trapSignature = signature;
       this.buildTrapBar(controls);
     }
-    const priority: CameraPriority | null = this.coach?.kind === 'switch'
+    // First light: whoever is still in the yard is on his way out of it, and no camera asks for anything.
+    const held = this.ending?.survived === true;
+    const priority: CameraPriority | null = held ? null : this.coach?.kind === 'switch'
       ? { sector: this.coach.sector, reason: 'movement' }
       : cameraPriority(cameras, controls);
     const target = !priority || this.coach ? null : cameras.find(c => c.sector === priority.sector);
@@ -1546,11 +1589,12 @@ export class NightScene implements Scene {
     for (const { sector, threat, doorRatio: ratio, breakIn, trail, dark, cue, signal } of cameras) {
       const mini = this.miniEls.get(sector)!;
       mini.root.inert = deskLeft;
-      const danger = breakIn !== null || threat.atDoor > 0 || (!dark && (threat.boss !== null || (threat.breached && threat.count > 0)));
+      const about = held ? 0 : threat.count;
+      const danger = !held && (breakIn !== null || threat.atDoor > 0 || (!dark && (threat.boss !== null || (threat.breached && threat.count > 0))));
       mini.warn.classList.toggle('giving-way', breakIn !== null);
       setText(mini.warn, breakIn === null ? '⚠' : holdTime(breakIn));
       const coached = this.coach?.kind === 'switch' && this.coach.sector === sector;
-      const cls = `mini ${danger ? 'danger' : !dark && threat.count > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${controls === sector && sector !== this.cam ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
+      const cls = `mini ${danger ? 'danger' : !dark && about > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${controls === sector && sector !== this.cam ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
       if (mini.root.className !== cls) mini.root.className = cls;
       setText(mini.cue, signal ? trapCue(signal.opportunity) : '');
       // Only confirm what this camera actually saw. A new shot takes
@@ -1562,7 +1606,7 @@ export class NightScene implements Scene {
       const shot = result?.activation;
       setText(label, !result ? '' : main ? trapMessage(result, sim.time) : visibleEffect(result, sim.time));
       label.classList.toggle('miss', !!shot && (shot.refused || !(shot.contacts?.size ?? shot.hits)));
-      setText(mini.count, dark ? '' : threat.count > 0 ? `${threat.count}${threat.boss ? ` · ${s.enemy[threat.boss]}` : ''}` : '');
+      setText(mini.count, dark || about === 0 ? '' : `${about}${threat.boss ? ` · ${s.enemy[threat.boss]}` : ''}`);
       mini.door.style.width = `${ratio * 100}%`;
       mini.door.style.background = doorColor(ratio);
       mini.doorMeter.style.setProperty('--door-loss', `${trail * 100}%`);
@@ -1721,7 +1765,7 @@ export class NightScene implements Scene {
     this.pumpBanners();
   }
 
-  /** Puts up the next banner when its turn has come; the one before steps down quickly for it. */
+  /** Puts up the next banner when its turn has come; the one before steps down quickly, and it comes in its place. */
   private pumpBanners(): void {
     if (this.bannerNode && !this.bannerNode.isConnected) {
       this.bannerNode = null;
@@ -1743,6 +1787,7 @@ export class NightScene implements Scene {
       window.setTimeout(() => leaving.remove(), 400);
     }
     const node = el('div', { class: next.kind, text: next.text });
+    if (leaving) node.classList.add('following');
     this.banners.append(node);
     node.addEventListener('animationend', () => node.remove(), { once: true });
     this.bannerNode = node;
@@ -1765,10 +1810,13 @@ export class NightScene implements Scene {
   /** Everything the desk does goes through the simulation, which knows whether a hand is free for it. */
   private press(press: DeskPress): boolean {
     if (this.held || this.ending) return false;
-    if (this.coach?.kind === 'switch' && (press.kind !== 'look' || press.sector !== this.coach.sector)) return false;
-    if (this.coach?.kind === 'fire') {
-      const deviceId = press.kind === 'fire' ? press.deviceId : press.kind === 'key' ? this.sim.manualDevicesIn(this.cam)[press.slot]?.id : null;
-      if (deviceId !== this.coach.deviceId) return false;
+    if (this.coach) {
+      const trap = press.kind === 'fire' ? press.deviceId : press.kind === 'key' ? this.sim.manualDevicesIn(this.cam)[press.slot]?.id : undefined;
+      const asked = this.coach.kind === 'fire' ? trap === this.coach.deviceId : press.kind === 'look' && press.sector === this.coach.sector;
+      if (!asked) {
+        this.insist(trap);
+        return false;
+      }
     }
     const result = this.sim.act(press);
     this.defenseMotion.update(this.sim);
@@ -1823,7 +1871,7 @@ export class NightScene implements Scene {
       } else {
         this.pauseMenu.open(resume, () => this.pauseMenu.confirm(resume, leave, {
           title: line('Quitter le poste ?', 'Leave the desk?'),
-          note: fmt(line('Si tu quittes, la nuit reprendra à {time}, avant la première vague.',
+          note: fmt(line('Si vous quittez, la nuit reprendra à {time}, avant la première vague.',
             'If you leave, the night will restart at {time}, before the first wave.'), { time: nightClockLabel(0) }),
           summary: restartSummary(this.state),
           resume: s.resume,
@@ -2011,6 +2059,7 @@ export class NightScene implements Scene {
         this.impactFeedback.push(event);
         continue;
       }
+      this.knock.feel(event, now);
       switch (event.type) {
         case 'wave': {
           this.ebbPending = false;
@@ -2092,7 +2141,7 @@ export class NightScene implements Scene {
           // Gone before Hugo was back at the monitor to see him come in.
           const unseen = this.arrivals.indexOf(event.boss);
           if (unseen >= 0) this.arrivals.splice(unseen, 1);
-          this.banner(s.enemy[event.boss], 'good');
+          this.banner(fmt(s.night.bossFalls, { name: s.enemy[event.boss] }), 'good');
           break;
         }
         case 'trigger': {
@@ -2155,7 +2204,7 @@ export class NightScene implements Scene {
         case 'enemy_hit': {
           const p = doorStance(event.pose);
           if (event.amount >= 30) {
-            this.particles.push({ kind: 'text', x: p.x, y: p.y, ...(p.threshold && { threshold: p.threshold }), age: 0, life: 0.7, text: `-${event.amount}` });
+            this.particles.push({ kind: 'text', x: p.x, y: p.y, ...(p.threshold && { threshold: p.threshold }), age: 0, life: 0.7, text: `−${event.amount}` });
           }
           // A bolt was heard going in at the opening; a club on wet meat would be the wrong object.
           if (!event.bolt) this.soundAt('hit', p);
@@ -2198,9 +2247,20 @@ export class NightScene implements Scene {
           this.breachLineAt = null;
           this.speak(true, () => sayAny('houseDefense', { interrupt: true }));
           break;
-        case 'house_shot':
+        case 'house_shot': {
           this.recorder.shot(event.showAt ?? this.sim.time);
           audio.play('house_shotgun');
+          const caught = this.crossings.findIndex(crossing => crossing.id === event.enemyId);
+          const body = caught >= 0 && shotDown(this.crossings[caught]!, calmMotion());
+          if (body) {
+            this.crossings.splice(caught, 1);
+            this.fallen.push(body);
+          }
+          break;
+        }
+        case 'crossed':
+          this.warnings.forget(event.enemy.id);
+          this.crossings.push(setOut(event.enemy, event.sector));
           break;
         case 'desk_return':
           this.app.refreshPointer();
@@ -2209,6 +2269,7 @@ export class NightScene implements Scene {
             // The count comes first when it says something: the last shell gone, or few left (once a night).
             const remark = deskReturnRemark(this.sim.shells, this.shellsLowSaid);
             if (remark === 'low') this.shellsLowSaid = true;
+            this.rejoicing = remark !== 'last' && remark !== 'low';
             const seconds = sayAny(remark === 'last' ? 'shellsLast' : remark === 'low' ? 'shellsLow' : 'houseVictory', { interrupt: true });
             this.houseVictoryUntil = this.time + seconds;
             return seconds;
@@ -2220,6 +2281,9 @@ export class NightScene implements Scene {
           break;
         case 'ebb':
           this.ebbPending = true;
+          break;
+        case 'left':
+          this.treeline.leave(event.enemy, calmMotion());
           break;
         case 'breath': {
           // The jumpers have just come over the fence for the first time: whoever met the herd on the road knows the
@@ -2236,15 +2300,21 @@ export class NightScene implements Scene {
           if (event.sector === 'arriere') this.rearEntryAt = this.sim.time;
           if (!this.insideKnockRinging(event.sector)) audio.play('inside');
           // « Ils sont dedans ! » says the door went too: the breach line held for its grace gives way to it.
-          if (!this.sim.awayFromDesk) this.speak(false, () => {
-            const seconds = this.remark('vo_inside', 18);
-            if (seconds > 0) this.breachLineAt = null;
-            return seconds;
-          });
+          if (!this.sim.awayFromDesk) {
+            // The next one is in already: he does not finish rejoicing over the last.
+            const cut = this.rejoicing && this.time < this.houseVictoryUntil;
+            if (cut) this.houseVictoryUntil = -Infinity;
+            this.speak(cut, () => {
+              const seconds = this.remark('vo_inside', 18, cut);
+              if (seconds > 0) this.breachLineAt = null;
+              else if (cut) hush();
+              return seconds;
+            });
+          }
           this.flash = Math.max(this.flash, 0.3);
           if (!this.sim.awayFromDesk && this.time - this.lastInsideBanner > 4) {
             this.lastInsideBanner = this.time;
-            this.banner(fmt(s.night.inside, { sector: s.sector[event.sector] }), 'bad', true);
+            this.banner(fmt(s.night.inside, { sector: s.theSector[event.sector] }), 'bad', true);
           }
           break;
         case 'telegraph':
@@ -2308,8 +2378,10 @@ export class NightScene implements Scene {
         case 'outcome':
           this.breathLines.clear();
           this.crossbow.dispose();
-          this.ending = { survived: event.survived, t: 0 };
+          this.ending = { survived: event.survived, t: 0, crowd: new LastSteps(this.sim, !event.survived) };
           this.root.inert = true;
+          // The desk takes no more presses, and unlike behind a pause what is on it goes on: its last word comes up.
+          this.root.classList.add('night-over');
           this.hoverDevice = null;
           this.coach = null;
           this.coachEl.className = 'coach';
@@ -2357,6 +2429,8 @@ export class NightScene implements Scene {
   private sayLastLine(): void {
     if (this.lastLineBy === null || !this.ending || (audio.speaking && this.time < this.lastLineBy)) return;
     this.lastLineBy = null;
+    // Caught on his porch, he is no longer here to say it: the screens stay on, and nobody watches them.
+    if (this.sim.caughtOnPorch) return;
     if (!this.ending.survived) say('vo_lost', { interrupt: true });
     // A victory line from the same instant stands for the dawn line, as it always did.
     else if (this.time >= this.houseVictoryUntil) this.sayDawn();
@@ -2379,6 +2453,8 @@ export class NightScene implements Scene {
     while (this.houseBreaks[0] && this.houseBreaks[0].age >= HOUSE_BREAK_SECONDS) this.houseBreaks.shift();
     for (const fallen of this.fallen) fallen.age += dt;
     for (let i = this.fallen.length - 1; i >= 0; i--) if ((this.fallen[i] as Fallen).age >= FALL_SECONDS) this.fallen.splice(i, 1);
+    for (const crossing of this.crossings) crossing.age += dt;
+    for (let i = this.crossings.length - 1; i >= 0; i--) if (throughTheDoor(this.crossings[i]!, calmMotion())) this.crossings.splice(i, 1);
     for (const particle of this.particles) particle.age += dt;
     for (let i = this.particles.length - 1; i >= 0; i--) if ((this.particles[i] as Particle).age >= (this.particles[i] as Particle).life) this.particles.splice(i, 1);
   }
@@ -2410,6 +2486,10 @@ export class NightScene implements Scene {
       this.advanceEffects(dt);
       this.ending.t += dt;
       this.advanceImpacts();
+      // The last blow of the night fades from the gauge of its door, as every other did: nobody strikes any more.
+      this.syncDoorContact(this.cam, calmMotion());
+      this.consume(this.ending.crowd.step(dt));
+      this.brushPassage.update(this.sim.time + this.ending.t, this.sim.enemies);
       const dawn = this.sunriseAge;
       if (dawn !== undefined) this.syncClock(this.isDark(this.cam));
       if (dawn !== undefined && previous < SWALLOW_CALL_AT && dawn >= SWALLOW_CALL_AT) audio.play('dawn_swallows', .76);
@@ -2596,6 +2676,8 @@ export class NightScene implements Scene {
     this.app.state = tape ? { ...morning, morningTape: tape } : morning;
     this.app.save();
     if (this.app.state.phase === 'morning') goMorning(this.app, this.sunriseAge);
+    // The last scene of a house that fell finds him at his desk: not whoever was taken at his front door.
+    else if (this.sim.caughtOnPorch) goEnd(this.app, rememberEndings(endingsOf('desk', false)));
     // A house that fell, or the seventh dawn, is not shown the door straight away: it gets its last scene first.
     else goFinale(this.app);
   }
@@ -2645,16 +2727,17 @@ export class NightScene implements Scene {
       barricades: this.sim.barricades,
       defenseMotion: this.defenseMotion,
       decals: this.impactFeedback.length ? this.sim.decals.filter(d => !this.impactFeedback.some(e => e.type === 'enemy_dead' && e.stain === d)) : this.sim.decals,
-      enemies: this.logReactions.enemies(this.sim.enemies, time),
+      enemies: this.footing.enemies(this.treeline.enemies(this.logReactions.enemies(this.sim.enemies, time), time, calmMotion()), time, door => this.sim.barricades[door].hp <= 0),
       brushPassage: this.brushPassage,
       rig: this.sim.installedRig,
       ...(this.sim.rattleSector
         ? { rattle: { sector: this.sim.rattleSector, struckAt: this.rattleSettled ? null : this.sim.rattleAt, height: this.sim.rattleHeight, fate: this.sim.rattleFate } }
         // Off a hedge, the tins are on their stake by the wagon, as every night.
         : { tinStake: { struckAt: null } }),
-      fallen: this.logReactions.bodies(this.fallen, time),
+      fallen: this.footing.bodies(this.logReactions.bodies(this.fallen, time), time),
+      crossings: this.footing.bodies(this.crossings.map(crossing => crossingPose(crossing, calmMotion())), time),
       particles: main ? this.particles : this.particles.filter((particle) => particle.kind !== 'text'),
-      lanes: this.sim.telegraphedLanes(),
+      lanes: this.ending ? [] : this.sim.telegraphedLanes(),
       focusSector: sector,
       hoverCell: previewCell ? { x: previewCell.x, y: previewCell.y } : null,
       hoverRadius: hovered ? DEVICES[hovered.type].radius : 0,
@@ -2775,9 +2858,9 @@ export class NightScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#0d0b09';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-    // An opaque page owns the screen. When the yard is live behind it, the cameras still
-    // record it for the morning replay; nobody sees the desk.
-    if (this.epic.active) {
+    // An opaque page owns the screen once it has come. When the yard is live behind it, the cameras
+    // still record it for the morning replay; nobody sees the desk.
+    if (this.epic.covers) {
       if (!this.epic.holdsDesk) this.recordTape();
       return;
     }

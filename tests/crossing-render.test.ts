@@ -1,25 +1,30 @@
 import sharp from 'sharp';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../public/assets/manifest.json';
+import { newGame } from '../src/core/game';
+import type { GameState } from '../src/core/types';
 import type { App } from '../src/engine/app';
 import { CrossingScene } from '../src/scenes/crossing';
 
-const env = vi.hoisted(() => ({ hidden: new Set<string>(), calm: false, thuds: 0 }));
+const env = vi.hoisted(() => ({ hidden: new Set<string>(), calm: false, thuds: 0, light: 0, words: 'up', went: [] as string[] }));
 
 vi.mock('../src/engine/app', () => ({ STAGE_W: 1280, STAGE_H: 720 }));
 vi.mock('../src/engine/assets', () => ({
   sprite: (key: keyof typeof manifest) => !env.hidden.has(key) && manifest[key] ? { ...manifest[key], img: { key } } : undefined,
 }));
 vi.mock('../src/engine/audio', () => ({ audio: { play() { env.thuds++; } } }));
-vi.mock('../src/engine/dom', () => ({ el: () => ({}) }));
-vi.mock('../src/render/lighting', () => ({ calmMotion: () => env.calm, applyDayGrade() {} }));
+vi.mock('../src/engine/dom', () => ({ el: () => ({}), putAway(panel: { away?: boolean }) { panel.away = true; } }));
+vi.mock('../src/engine/voice', () => ({ hush() { env.words = 'cut'; }, dropCurtain() { env.words = 'down'; }, raiseCurtain() { env.words = 'up'; } }));
+vi.mock('../src/render/lighting', () => ({ calmMotion: () => env.calm, applyDayGrade(_ctx: unknown, _frame: unknown, light: number) { env.light = light; } }));
 vi.mock('../src/scenes/common', () => ({ drawPlate() {} }));
-vi.mock('../src/scenes/flow', () => ({}));
+vi.mock('../src/scenes/flow', () => ({ goLocation: (_app: unknown, id: string) => env.went.push(id) }));
 
 beforeEach(() => {
   env.hidden.clear();
   env.calm = false;
   env.thuds = 0;
+  env.words = 'up';
+  env.went.length = 0;
 });
 
 type Event =
@@ -242,4 +247,115 @@ it('holds the herd in one still picture for reduced motion', () => {
   expect(draws).toHaveLength(3);
   expect(draws.every(e => e.kind === 'draw' && e.key === 'en_deer_front')).toBe(true);
   expect(frameAt(3).filter(e => e.kind === 'draw')).toEqual(draws);
+});
+
+describe('waiting for the herd', () => {
+  const FRAME = 1 / 60;
+  type Draw = Extract<Event, { kind: 'draw' }>;
+  const deer = (events: Event[]) => events.filter((e): e is Draw => e.kind === 'draw');
+  const at = (body: Draw) => `${body.args.join()} ${body.x} ${body.y}`;
+  const day = (hoursLeft: number): GameState => ({ ...newGame(54), day: 2, phase: 'day', where: 'home', hoursLeft });
+  /** The scene `time` seconds in, then the road taken there and then (the convoy's question already answered). */
+  function take(route: 'wait' | 'garage', time: number, hoursLeft = 12) {
+    const app = { state: day(hoursLeft), save() {}, ui: { append() {} } } as unknown as App;
+    const scene = new CrossingScene(app, 'grocery');
+    scene.update(time);
+    paint(scene);
+    const before = env.light;
+    (scene as unknown as { choose(route: 'wait' | 'garage', confirmed: boolean): void }).choose(route, true);
+    return { app, scene, before };
+  }
+
+  it.each([['dawn', 12], ['dusk', 3]] as const)('shows the others going by at %s, then drives on', (end, hoursLeft) => {
+    const { app, scene, before } = take('wait', 8, hoursLeft);
+    expect(app.state).toMatchObject({ where: 'grocery', flags: { 'herd:watched': 1 } });
+    expect(env.went).toEqual([]);
+    const sizes = new Set<number>();
+    let most = 0, seconds = 0, last: Draw[] = [], light = before;
+    while (!env.went.length && seconds < 10) {
+      scene.update(FRAME);
+      seconds += FRAME;
+      const now = deer(paint(scene));
+      for (const body of now) sizes.add(Math.round(body.args[7]! * 100));
+      most = Math.max(most, now.length);
+      if (now.length) last = now;
+      // The half hour goes by in the light. It was written at the press, and showed at once.
+      expect(Math.abs(env.light - light)).toBeLessThan(.004);
+      light = env.light;
+    }
+    // Five of them, three or more at a time, and nobody waits in front of an empty road.
+    expect(sizes.size).toBe(5);
+    expect(most).toBeGreaterThanOrEqual(3);
+    expect(seconds).toBeGreaterThan(3.5);
+    expect(seconds).toBeLessThan(5);
+    expect(env.went).toEqual(['grocery']);
+    expect(end === 'dawn' ? last[0]!.x : 1300 - last[0]!.x).toBeGreaterThan(1150);
+    if (end === 'dawn') expect(light).toBeLessThan(before);
+    else expect(light).toBeGreaterThan(before);
+    expect(env.words).toBe('up');
+  });
+
+  it('brings the whole herd out for whoever did not wait to be told', () => {
+    const { scene } = take('wait', .2);
+    const sizes = new Set<number>();
+    let seconds = 0, first = Infinity;
+    for (; !env.went.length && seconds < 12; seconds += FRAME) {
+      scene.update(FRAME);
+      for (const body of deer(paint(scene))) { sizes.add(Math.round(body.args[7]! * 100)); first = Math.min(first, seconds); }
+    }
+    // The lead stag of the others stands as tall as the first of all.
+    expect(sizes.size).toBe(7);
+    expect(first).toBeLessThan(.4);
+    expect(seconds).toBeLessThan(8);
+  });
+
+  it.each(['wait', 'garage'] as const)('never freezes them while the picture goes dark (%s)', route => {
+    const { scene } = take(route, 4.6);
+    for (let i = 0; i < 60; i++) scene.update(FRAME);
+    if (route === 'wait') scene.onPointerDown();
+    expect(env.went).toEqual([route === 'wait' ? 'grocery' : 'garage']);
+    let frames = deer(paint(scene)).map(at);
+    expect(frames.length).toBeGreaterThan(0);
+    for (let i = 0; i < 6; i++) {
+      // A planted hoof holds the body for the length of a cel, a twenty-fifth of a second at the least.
+      for (let k = 0; k < 6; k++) scene.update(FRAME);
+      const next = deer(paint(scene)).map(at);
+      expect(next).not.toEqual(frames);
+      frames = next;
+    }
+    expect(env.went).toHaveLength(1);
+  });
+
+  it('is cut short by a press, but not by the second half of a double one', () => {
+    const { scene } = take('wait', 8);
+    const key = { preventDefault() {} } as KeyboardEvent;
+    scene.update(.2);
+    scene.onPointerDown();
+    scene.onKeyDown('Space', key);
+    expect(env.went).toEqual([]);
+    scene.update(.3);
+    // The roads are behind him: an arrow or the way back decides nothing any more.
+    scene.onKeyDown('ArrowLeft', key);
+    expect(env.went).toEqual([]);
+    scene.onKeyDown('Escape', key);
+    expect(env.went).toEqual(['grocery']);
+    expect(env.words).toBe('cut');
+    scene.onPointerDown();
+    for (let i = 0; i < 600; i++) scene.update(FRAME);
+    expect(env.went).toEqual(['grocery']);
+    expect(env.words).toBe('cut');
+  });
+
+  it('lets the still herd leave the road under reduced motion', () => {
+    env.calm = true;
+    const { scene } = take('wait', 5);
+    const standing = deer(paint(scene)).map(at);
+    let seconds = 0;
+    for (; !env.went.length && seconds < 5; seconds += FRAME) {
+      scene.update(FRAME);
+      expect(deer(paint(scene)).map(at)).toEqual(standing);
+    }
+    expect(seconds).toBeGreaterThan(1.5);
+    expect(seconds).toBeLessThan(2.5);
+  });
 });

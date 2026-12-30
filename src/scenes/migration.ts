@@ -8,6 +8,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
+import { closeSoftly } from '../engine/shade';
 import type { PlaceThings } from './place-things';
 import { drawBottle, spareOutline } from '../render/spare-bottle';
 import './migration.css';
@@ -32,7 +33,7 @@ function conversation(app: App, done?: () => void) {
     done?.();
   }, { once: true });
   app.ui.append(dialog);
-  const close = () => dialog.close();
+  const close = () => closeSoftly(dialog);
   function show(person: 'camper' | 'dealer' | 'hero', id: VoiceId, detail: string, actions: HTMLElement[]) {
     const name = person === 'hero' ? 'Hugo' : person === 'camper' ? L('Le Campeur', 'The Camper') : L('La Brocanteuse', 'The Dealer');
     const url = person === 'hero' ? null : assetUrl('por_rival_' + person);
@@ -115,7 +116,7 @@ export function spareSpot(app: App, things: PlaceThings, refresh: () => void): H
       : tradeSpare(state, 'work') === state && tradeSpare(state, 'wire') === state ? S().loc.noTime
       : L('« Sinon, aide-moi à rentrer les cageots. »', '“Or help me bring the crates in.”');
     show('dealer', 'vo_fifth_deal', detail, [
-      option('wire', L('Donner 1 fil du coffre', 'Give 1 wire from the trunk')),
+      option('wire', L('Donner 1 fil du coffre', 'Give 1 wire from the boot')),
       option('work', L('Rentrer les cageots', 'Carry the crates')), leave,
     ]);
   }

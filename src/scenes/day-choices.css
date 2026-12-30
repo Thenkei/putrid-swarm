@@ -24,5 +24,24 @@ dialog.convoy-choice {
   background: #21180fe8; padding: 6px 16px; border-radius: 4px; animation: distant-sound 5s both;
 }
 @keyframes distant-sound { 0%, 100% { opacity:0 } 8%, 85% { opacity:1 } }
-#ui .yard-moment[data-lying=camper] .yard-mark { top: 6px; }
-#ui .yard-moment[data-lying=camper] .yard-mark::after { display:none; }
+#ui .yard-things .yard-moment:is([data-lying=carrier],[data-lying=camper],[data-lying=tow]) > .yard-mark { top: 6px; }
+#ui .yard-moment:is([data-lying=carrier],[data-lying=camper],[data-lying=tow]) .yard-mark::after { display:none; }
+@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) {
+  /* Whoever waits in the yard is pressed on their figure as on their name (`--near`: how large it is seen, scenes/day.ts). */
+  #ui .yard-moment:is([data-lying=carrier],[data-lying=camper],[data-lying=tow]) .yard-mark::after {
+    --half:calc(19px * var(--near, 1)); display:block; left:calc(13px - var(--half)); width:calc(2 * var(--half)); height:calc(82px * var(--near, 1)); background:none;
+  }
+  #ui .yard-moment:is([data-lying=carrier],[data-lying=camper],[data-lying=tow])[data-side=left] .yard-mark::after { left:auto; right:calc(13px - var(--half)); }
+  /* Gérard is there all morning before his name is: only his figure is pressed then. */
+  #ui .yard-thing[data-lying=tow]:not(.yard-moment) > .yard-mark::after {
+    --half:calc(19px * var(--near, 1)); content:''; position:absolute; bottom:50%; left:calc(50% - var(--half)); width:calc(2 * var(--half)); height:calc(82px * var(--near, 1));
+  }
+  /* What the day leaves on the grass is pressed there, about a cell wide: a trap set beside it keeps its place. The name stands under the painting, not on it. */
+  #ui .yard-things .yard-moment[data-lying=sign] > .yard-mark { top:calc(17px + 26px * var(--near, 1)); }
+  #ui .yard-thing[data-lying=sign]:not(.yard-moment) > .yard-mark::after, #ui .yard-moment[data-lying=sign] .yard-tag::after {
+    --half:calc(40px * var(--near, 1)); content:''; position:absolute; width:calc(2 * var(--half)); height:calc(38px * var(--near, 1)); border-radius:50%;
+  }
+  #ui .yard-thing[data-lying=sign]:not(.yard-moment) > .yard-mark::after { left:calc(50% - var(--half)); top:calc(50% - 19px * var(--near, 1)); }
+  #ui .yard-moment[data-lying=sign] .yard-tag::after { left:calc(13px - var(--half)); top:calc(-17px - 45px * var(--near, 1)); }
+  #ui .yard-moment[data-lying=sign][data-side=left] .yard-tag::after { left:auto; right:calc(13px - var(--half)); }
+}

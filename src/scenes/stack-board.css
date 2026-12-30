@@ -176,12 +176,30 @@
 .stack-piece.pinning { outline: 3px solid #d8492e; outline-offset: -1px; }
 .stack-piece.missed-choice { outline: 3px dashed #f7e2ae; outline-offset: -1px; }
 
+/* It is down: nothing lights up any more because it fell under the mouse. */
+.stack-floor[data-impact] .stack-piece { pointer-events: none; }
+
 @media (prefers-reduced-motion: no-preference) {
   .stack-piece.lifted { transition: transform .3s cubic-bezier(.5, 0, .8, .6), opacity .12s .18s, visibility 0s .3s; }
-  .stack-floor[data-impact=miss] .stack-piece { animation: stack-falls .26s ease-in; }
+  .stack-floor[data-impact=miss] .stack-piece { animation: stack-falls .56s calc(var(--slip-wait) * 1s) both; }
 }
+/* Each piece goes where the one under it takes it (stack-collapse.ts): faster and faster, until the floor stops it. */
 @keyframes stack-falls {
-  30% { translate: 0 -5px; }
-  70% { translate: calc(var(--shade-x) * 5px) 9px; }
-  100% { translate: 0 0; }
+  0% { animation-timing-function: cubic-bezier(.55, 0, .9, .7); }
+  60% {
+    translate: calc(var(--slip-x) * 1.06cqw) calc(var(--slip-y) * 1.06cqw);
+    rotate: calc((var(--angle) + var(--slip-turn) * 1.1) * 1deg);
+    scale: .985;
+    animation-timing-function: ease-out;
+  }
+  78% {
+    translate: calc(var(--slip-x) * .98cqw) calc(var(--slip-y) * .98cqw);
+    rotate: calc((var(--angle) + var(--slip-turn) * .95) * 1deg);
+    scale: 1.008;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: calc(var(--slip-x) * 1cqw) calc(var(--slip-y) * 1cqw);
+    rotate: calc((var(--angle) + var(--slip-turn)) * 1deg);
+  }
 }

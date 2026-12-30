@@ -1,0 +1,15 @@
+{
+  "id": "stamp_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One heavy blow of a date stamp on a stack of forms: a compact dull knock with the click of its wooden handle. A single hit under a third of a second, dry, close, starts immediately. No ink pad, second hit or echo. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:26.021Z",
+  "bytes": 10492,
+  "sha256": "afa02a5449a8f3cef85b44833a9977a0e2657d64b76e7066e022d96ee03f85ab"
+}

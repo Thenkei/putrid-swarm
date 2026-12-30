@@ -195,6 +195,11 @@
 /* Leave the bottom edge of the feed clear, including the first target
    to enter from behind the house. The traps still work until Hugo leaves. */
 @media not ((pointer: coarse) and (max-aspect-ratio: 4/5) and (min-height: 560px)) {
+  /* His words belong to the main picture: centred on it, and never over the thumbnails beside it. */
+  #stage:has(.night-desk:not(.night-held)):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
+    left: 454px;
+    max-width: 760px;
+  }
   /* The bottom of a dead feed also carries the count from the tins. */
   #stage:has(.night-desk:not(.night-held) :is(.dead-channel:not([hidden]), .rattle-caption:not(:empty))) > #subtitle {
     left: 454px;
@@ -202,6 +207,14 @@
     max-width: 860px;
     bottom: 250px;
   }
+  /* The crossbow, the stove, the moped and the whistle stand along the foot of the feed: what is said goes above them. */
+  #stage:has(.night-desk:not(.night-held) .desk-gear > .btn) { --gear-top: 286px; }
+  #stage:has(.night-desk:not(.night-held) .desk-gear > .epic-launch:not(.epic-whistle) ~ .epic-whistle) { --gear-top: 328px; }
+  #stage:has(.night-desk:not(.night-held) .desk-gear > .btn):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
+    bottom: var(--gear-top);
+  }
+  .night-desk:not(.night-held):has(.desk-gear > .btn) .coach.on { bottom: var(--gear-top); }
+  #stage:has(.night-desk:not(.night-held) .desk-gear > .btn):has(.coach.on) > #subtitle { bottom: calc(var(--gear-top) + 84px); }
   .night-desk:has(.crossbow-actions:not([hidden])) .trap-bar {
     right: calc(20px + var(--selector-width) / min(1, var(--stage-scale)));
     overflow-x: auto;
@@ -589,7 +602,7 @@
     padding: 3px;
     letter-spacing: .02em;
   }
-  #stage:has(.night-desk:not(.night-held)):not(:has(.epic-night)) > #subtitle {
+  #stage:has(.night-desk:not(.night-held)):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
     --caption-base: calc(var(--monitor-h) - 6px);
     bottom: calc(100% - var(--desk-y) - var(--caption-base) / var(--stage-scale));
     width: calc(var(--desk-width) - 12px);
@@ -599,7 +612,7 @@
     font-size: clamp(14px, 3.55vw, 18px);
     line-height: 1.2;
   }
-  #stage:has(.night-desk:not(.night-held) .desk-intruders:not([hidden])):not(:has(.epic-night)) > #subtitle {
+  #stage:has(.night-desk:not(.night-held) .desk-intruders:not([hidden])):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
     --caption-base: calc(var(--monitor-h) - 52px);
   }
   /* Keep the same room above the desk for speech throughout the orchard
@@ -608,10 +621,10 @@
     --voice-space: 48px;
     --voice-rail: calc(var(--gear-height) + var(--monitor-gap));
   }
-  #stage:has(.night-desk:not(.night-held) :is(.dead-channel:not([hidden]), .rattle-caption:not(:empty))):not(:has(.epic-night)) > #subtitle {
+  #stage:has(.night-desk:not(.night-held) :is(.dead-channel:not([hidden]), .rattle-caption:not(:empty))):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
     --caption-base: calc(0px - var(--head-height) - var(--voice-rail, 0px) - 2 * var(--monitor-gap));
   }
-  #stage:has(.night-desk:not(.night-held) .cam-frame .camper-door):not(:has(.epic-night)) > #subtitle {
+  #stage:has(.night-desk:not(.night-held) .cam-frame .camper-door):not(:has(.epic-night:where(:not(.put-away, [inert])))) > #subtitle {
     /* Keep the insert and its caption legible when the camper speaks. */
     left: calc(50% + var(--desk-width) * .17 / var(--stage-scale));
     width: calc(var(--desk-width) * .64 - 8px);

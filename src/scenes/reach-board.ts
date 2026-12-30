@@ -10,7 +10,7 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { holdable, pressed, showHeld } from './hold';
-import { floor, move, painted, picture, shade, view, within, type Point } from './scene-parts';
+import { floor, inChalk, move, painted, picture, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 import { prop, type PropName } from './search-props';
 
@@ -130,6 +130,8 @@ const MOTION = { rise: 0.15, fall: 0.07, sag: 0.18 } as const;
 
 /** Seconds of the beat the strip under the picture keeps in sight: at least one whole round, and part of the next. */
 const HEARD_SECONDS = 10;
+/** Caught, the hand pulls to get free, twice, and stays where it is. The trap has bounced on it first. */
+const CAUGHT = { bounce: .06, tug: 7, from: .14, each: .24, tugs: 2 } as const;
 /** Time to distinguish listening from a tap, and a deliberate leftward movement in screen pixels. */
 const LISTEN_AFTER = 0.32;
 const SLIDE = 22;
@@ -148,7 +150,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   const raised = scene.raised ?? 0;
   // Each thing is drawn twice: in chalk, up where it will be safe, and as itself wherever it has got to.
   const things = finds.map((find, i) => ({ body: drawing(find), heft: HEFT[find],
-    wanted: svg('g', { class: 'scene-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
+    wanted: inChalk(drawing(find), move(SAFE[i]!)), flight: 1 }));
   const [open, shut] = (['hand-open', 'hand-shut'] as const).map(name => painted(name, -14 * HAND, -30 * HAND, 224 * HAND, 158 * HAND)) as [SVGElement, SVGElement];
   const arm = svg('g', { class: 'reach-arm' }, [svg('g', { transform: `rotate(${ARM_TURN})` }, [open, shut])]);
   const carried = svg('g', { class: 'reach-carried' });
@@ -211,8 +213,15 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   let from: Point = { x: PINCH.back, y: PINCH.y };
   let grabbedAt = 0;
   const underBy = (): number => Math.max(0, (reach.depth - REACH.lip) / (1 - REACH.lip));
+  /** Seconds since the trap closed on the hand. */
+  let caughtFor = 0;
+  const tugged = (): number => {
+    const along = (caughtFor - CAUGHT.from) / CAUGHT.each;
+    if (still || along <= 0 || along >= CAUGHT.tugs) return 0;
+    return CAUGHT.tug * Math.sin(along % 1 * Math.PI) ** 2 * (1 - .4 * Math.floor(along));
+  };
   const openness = (): number => {
-    if (reach.caught) return scene.stopped(underBy());
+    if (reach.caught) return scene.stopped(underBy()) + (still ? 0 : CAUGHT.bounce * Math.abs(Math.sin(caughtFor * 32)) * Math.exp(-13 * caughtFor));
     if (reach.down) return 0;
     const left = reach.untilBlow;
     const warned = left <= reachShape.warning ? Math.min(1, (reachShape.warning - left) / 0.08) : 0;
@@ -258,8 +267,9 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     // takes its weight and the load trails behind, turning about the same pinch.
     const swing = !still && reach.laden ? Math.sin(retreat * Math.PI) : 0;
     const press = still || reach.laden ? 0 : Math.sin(underBy() * Math.PI);
-    const hand = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() + 5 * swing * weight - 5 * press };
-    const wrist = 4 * press - 6 * swing * weight;
+    const tug = tugged();
+    const hand = { x: pinchAt(reach.depth, PINCH.things[fetching]!) + tug, y: PINCH.y - lifted - raised * underBy() + 5 * swing * weight - 5 * press + tug * .3 };
+    const wrist = 4 * press - 6 * swing * weight - tug * .7;
     setSvg(arm, { transform: `${move(hand)} rotate(${wrist.toFixed(1)})` });
     const marking = !reach.caught && (short !== null || (reach.reaching && reach.depth > REACH.lip));
     setSvg(contact, { display: marking ? 'inline' : 'none' });
@@ -447,7 +457,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
         }
         case 'caught':
           draw();
-          return desk.miss(`${s.caught[trap]} ${s.miss[reach.caught!]}.`, bench);
+          return desk.miss(`${s.caught[trap]} ${s.miss[reach.caught!]}.`, bench, { after: dt => { caughtFor += dt; draw(); } });
       }
     }
     draw();

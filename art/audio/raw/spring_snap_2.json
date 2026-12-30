@@ -1,0 +1,15 @@
+{
+  "id": "spring_snap_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One strained steel wire snaps free of its hook: a hard metallic tick, a short nervous vibration of the wire, and a slap on a wooden post. Under half a second, dry, close, outdoors. Starts immediately. No gun, explosion or cartoon boing. No voice, music or ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.7,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-29T00:18:23.682Z",
+  "bytes": 12163,
+  "sha256": "1ac7d406f81f75e3e6a034a98591681710ee878e5910723da765f309000e3583"
+}
