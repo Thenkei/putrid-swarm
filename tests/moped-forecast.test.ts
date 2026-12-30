@@ -20,7 +20,7 @@ function firstGroup(seconds: number) {
 }
 
 describe('the release lever', () => {
-  it.each([[18.6, 3, 0], [19.1, 1, 2]])('at %s s only counts people the moped will actually reach', (time, hits, stakes) => {
+  it.each([[19, 3, 0], [19.8, 2, 1]])('at %s s only counts people the moped will actually reach', (time, hits, stakes) => {
     const sim = firstGroup(time);
     const group = sim.enemies.map(e => e.id);
     expect(group).toHaveLength(3);
@@ -35,11 +35,11 @@ describe('the release lever', () => {
   });
 
   it('finishes from the instant sampled, even if the live yard changes mid-calculation', () => {
-    const sim = firstGroup(18.6);
+    const sim = firstGroup(19);
     const early = sim.previewMoped('portail');
     expect(early.next().done).toBe(false);
-    advance(sim, 30);
-    expect(sim.mopedTargets('portail')).toBe(1);
+    advance(sim, 48);
+    expect(sim.mopedTargets('portail')).toBe(2);
     expect(finish(early).targets).toHaveLength(3);
     expect(sim.mopedRide).toBeNull();
     expect(sim.report().autoTriggers).toBe(0);

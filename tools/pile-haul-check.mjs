@@ -234,17 +234,29 @@ async function haul({ page, read, load, open, shot, status }) {
   await drawHaul(page, await mouse());
   await page.locator('.scavenge').waitFor({ state: 'detached' });
   assert.deepEqual((await read()).locations.garage.searched, [spotOf('garage', 'wreck')]);
-  await open('garage', 'wreck');
-  hands = await mouse();
-  await hands.grip();
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).phase === 'lost', SAVE);
-  await hands.release();
-  const dead = await read();
-  assert.equal(dead.fate, 'lift');
-  assert.equal(dead.paidSearch, undefined);
-  assert.equal(await readHaul(page), null);
-  await shot('wreck-fallen');
-  console.log('wreck: out in one piece, then under it');
+
+  // On these two deals the same uninterrupted pull breaks on the clear
+  // line and at the first snag respectively. Only the recap names the cause.
+  for (const [day, cause] of [[1, 'You pulled too long without letting go.'], [3, 'The strap was too tight when the crate caught.']]) {
+    if (day === 3) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open('garage', 'wreck', { day });
+    assert.ok(!(await page.locator('.salvage-case').innerText()).includes(cause));
+    hands = await mouse();
+    await hands.grip();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).phase === 'lost', SAVE);
+    await hands.release();
+    const dead = await read();
+    assert.equal(dead.fate, 'lift');
+    assert.equal(dead.paidSearch, undefined);
+    assert.equal(await readHaul(page), null);
+    const reason = page.locator('.lift-ending .lift-cause');
+    await reason.waitFor();
+    assert.equal(await reason.innerText(), cause);
+    await page.waitForFunction(() => window.__app.fade === 0);
+    await page.locator('.end').evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)));
+    await shot(day === 1 ? 'wreck-fallen' : 'wreck-snag');
+  }
+  console.log('wreck: escaped intact, then saw each cause of the collapse');
 }
 
 async function tools({ page, read, open, resume, shot, collected }) {

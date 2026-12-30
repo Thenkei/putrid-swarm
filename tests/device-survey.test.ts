@@ -5,7 +5,7 @@ import { NightSim } from '../src/core/night';
 import { trackCell } from '../src/core/night-tracks';
 import { deserialize, serialize } from '../src/core/save';
 import type { DeviceTypeId, Result } from '../src/core/types';
-import { build, dismantle, moveDevice } from '../src/core/yard';
+import { build, deviceTrace, dismantle, moveDevice, wasSilent } from '../src/core/yard';
 
 function value<T>(result: Result<T, unknown>) {
   if (!result.ok) throw Error(JSON.stringify(result.error));
@@ -20,30 +20,50 @@ function watch(type: DeviceTypeId) {
     { ...home.yard, devices: [device] }, 0);
 }
 
-describe('what a silent trap saw', () => {
-  it('marks a real witness to the largest group the desk could catch', () => {
+describe('what a trap saw', () => {
+  it.each([0, 1])('keeps the largest usable group and its footprints after %i empty swings', fired => {
     const night = value(startNight(home));
     const sim = new NightSim(1, night.yard, 5);
+    if (fired) expect(sim.trigger(log.id).ok).toBe(true);
     let best = 0;
     for (let i = 0; i < 36000 && sim.outcome === 'ongoing'; i++) {
+      if (!sim.awayFromDesk) best = Math.max(best, sim.opportunity(log.id).targets);
       sim.step(1 / 60);
-      best = Math.max(best, sim.opportunity(log.id).targets);
     }
     const morning = concludeNight(night, sim);
     const report = morning.lastNight!;
-    expect(best).toBe(6);
-    const sighting = report.traps[log.id]!.sighting!;
-    expect(sighting).toMatchObject({ reason: 'manual', targets: best });
-    const { index, step } = sighting.trace!;
-    const cell = trackCell(report.tracks![index]!.cells[step]!);
+    expect(best).toBeGreaterThan(1);
+    const counters = { fired, hits: 0, kills: 0 };
+    const restored = deserialize(serialize(morning))!;
+    expect(restored.lastNight!.traps).toEqual(report.traps);
+    expect(wasSilent(restored, log)).toBe(fired === 0);
+    expect(report.traps[log.id]).toMatchObject({ ...counters, sighting: { reason: 'manual', targets: best } });
+    const { track, step } = deviceTrace(restored, log)!;
+    const cell = trackCell(track.cells[step]!);
     expect(Math.hypot(cell.x - log.x, cell.y - log.y)).toBeLessThanOrEqual(DEVICES.log.reach + Math.SQRT1_2);
-    expect(deserialize(serialize(morning))?.lastNight?.traps).toEqual(report.traps);
+    const sighting = report.traps[log.id]!.sighting!;
     const read = (seen: unknown) => deserialize(JSON.stringify({ ...morning, lastNight: { ...report,
-      traps: { [log.id]: { fired: 0, hits: 0, kills: 0, sighting: seen } } } }))?.lastNight?.traps[log.id];
-    expect(read({ ...sighting, trace: { index, step: 9999 } })?.sighting).toEqual({ reason: 'manual', targets: best });
+      traps: { [log.id]: { ...counters, sighting: seen } } } }))?.lastNight?.traps[log.id];
+    expect(read({ ...sighting, trace: { ...sighting.trace, step: 9999 } })?.sighting).toEqual({ reason: 'manual', targets: best });
+    if (fired) expect(read({ ...sighting, reason: 'away' })).toEqual(counters);
     for (const seen of [undefined, { ...sighting, targets: -1 }, { ...sighting, reason: 'bad' }]) {
-      expect(read(seen)).toEqual({ fired: 0, hits: 0, kills: 0 });
+      expect(read(seen)).toEqual(counters);
     }
+  });
+
+  it('counts only usable moments after rearming and discards the witness on the next release', () => {
+    const sim = watch('log');
+    expect(sim.trigger(log.id).ok).toBe(true);
+    sim.cameraLost = 'portail';
+    for (let i = 0; i < 1800 && !sim.opportunity(log.id).targets; i++) sim.step(1 / 60);
+    sim.step(1 / 60);
+    sim.cameraLost = null;
+    sim.step(1 / 60, true);
+    expect(sim.report().traps[log.id]?.sighting).toBeUndefined();
+    sim.step(1 / 60);
+    expect(sim.report().traps[log.id]?.sighting).toMatchObject({ targets: 1, reason: 'manual' });
+    expect(sim.trigger(log.id).ok).toBe(true);
+    expect(sim.report().traps[log.id]?.sighting).toBeUndefined();
   });
 
   it.each([['net', 'threshold'], ['horn', 'power'], ['log', 'away']] as const)(

@@ -1,4 +1,4 @@
-// node --import tsx tools/yard-aim-check.mjs [dev | URL | extracted game] [screenshots]
+// node --import tsx tools/yard-aim-check.mjs [dev | URL | extracted game] [screenshots] [mouse]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -39,14 +39,17 @@ async function visit(width,height,lang,full,touch=true) {
   await page.goto(url);
   if (touch) await tap('.gate button');
   await page.locator('[data-menu-item=continue]').click();
-  await page.locator('.yard-recenter').waitFor();
+  await page.locator('.yard-frame').waitFor();
   await page.waitForTimeout(420);
   const before = await save();
   const unchanged = async () => assert.deepEqual(await save(),before);
   const box = await page.locator('#game').boundingBox();
   const field = await page.locator('.yard-frame').boundingBox();
+  const desktop = await page.locator('.yard-desktop').count() > 0;
+  const view = desktop
+    ? {x:0,y:0,w:1280,h:720,zoom:.78} : {x:12,y:56,w:1256,h:652,zoom:.69};
   const cell = (x,y,dy=0,rot=0) => {
-    const p = project({x:292,y:56,w:976,h:652,cx:11,cy:11,rot,zoom:.69},x+.5,y+.5);
+    const p = project({...view,cx:11,cy:11,rot},x+.5,y+.5);
     return {x:box.x+p.x*box.width/1280,y:box.y+(p.y+dy)*box.height/720,id:1};
   };
   const cdp = await page.context().newCDPSession(page);
@@ -56,17 +59,24 @@ async function visit(width,height,lang,full,touch=true) {
   const lift = ()=>send('touchEnd');
   const shift = (p,x,y)=>({...p,x:p.x+x,y:p.y+y});
   const undo = async () => {await page.keyboard.press('Control+z');await unchanged()};
-  const aim = async (x,y) => {
+  const aim = async (x,y,rot=0) => {
     const selector='.yard-loupe[data-cell="'+x+','+y+'"]';
     await page.locator(selector).waitFor({timeout:2600});
     const r=await page.locator(selector).boundingBox();
     assert.ok(r.x>=-1&&r.y>=-1&&r.x+r.width<=width+1&&r.y+r.height<=height+1,'Loupe outside screen '+width+JSON.stringify(r));
-    assert.ok(r.x>=field.x+field.width-1||r.y>=field.y+field.height-1||r.x+r.width<=field.x+1,
-      'Magnifier covers the aimed tile '+JSON.stringify([field,r]));
+    // The full-width yard extends under the drawers. Check the actual projected diamond.
+    const tile=cell(x,y,0,rot), next=cell(x+1,y,0,rot);
+    const dx=Math.abs(tile.x-next.x), dy=Math.abs(tile.y-next.y);
+    assert.ok(r.x>=tile.x+dx||r.y>=tile.y+dy||r.x+r.width<=tile.x-dx||r.y+r.height<=tile.y-dy,
+      'Magnifier covers the aimed tile '+JSON.stringify([tile,r]));
     const readout=await page.locator('.info-card').boundingBox();
     assert.ok(r.x+r.width<=readout.x+1 || readout.x+readout.width<=r.x+1 || readout.y+readout.height<=r.y+1,'Covered quote '+JSON.stringify([readout,r]));
-    const price=await page.locator('.info-card .plan-price').boundingBox();
-    if (price) assert.ok(price.y>=readout.y-1&&price.y+price.height<=readout.y+readout.height+1,'Clipped quote');
+    const prices=await page.locator('.info-card .plan-price').all();
+    assert.ok(prices.length,'No quote for aimed tile');
+    for (const line of prices) {
+      const price=await line.boundingBox();
+      assert.ok(price.y>=readout.y-1&&price.y+price.height<=readout.y+readout.height+1,'Clipped quote');
+    }
     const image=await page.locator(selector+' canvas').boundingBox();
     assert.ok(image.height>64, 'Close view readable');
   };
@@ -79,14 +89,16 @@ async function visit(width,height,lang,full,touch=true) {
   };
   const spikes=cell(10,16,-2);
   if (!touch) {
-    const near=shift(spikes,-4,-1), far=shift(spikes,-8,-4);
+    const near=shift(spikes,-6,-3), far=shift(spikes,-10,-5);
     await page.mouse.move(far.x,far.y);
     assert.match(await page.locator('.info-card').innerText(),/palissade/i);
     await page.mouse.move(near.x,near.y);
     assert.match(await page.locator('.info-card').innerText(),/pieux/i);
+    await page.keyboard.down('Shift');
     await page.mouse.down();
     await page.mouse.move(far.x,far.y);
     await page.mouse.up();
+    await page.keyboard.up('Shift');
     const fixed=await save();
     assert.equal(fixed.yard.devices.find(d=>d.id===1).hp,90);
     assert.equal(fixed.yard.devices.find(d=>d.id===5).hp,30);
@@ -95,8 +107,15 @@ async function visit(width,height,lang,full,touch=true) {
     console.log('Mouse jitter over neighbouring fence repairs only the pressed trap');
     return;
   }
-  // A three pixel drift used to repair the palisade on the left instead.
-  await press(spikes);
+  // Reach the barn stakes by their ground tile, before opening the repair tools.
+  const barn=before.yard.devices.find(d=>d.id===11);
+  await press(cell(barn.x,barn.y,-2));
+  await aim(barn.x,barn.y);
+  await shot('barn');
+  await lift();
+  await inspect(barn.id);
+  // Shift on the initial press requests a repair. A slight drift must not repair the fence.
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spikes],modifiers:8});
   await slide(shift(spikes,-3,-2));
   await lift();
   const fixed=await save();
@@ -113,14 +132,8 @@ async function visit(width,height,lang,full,touch=true) {
   await shot('next');
   await lift();
   await inspect(6);
-  // Reach the stakes partly hidden behind the wagon by their ground tile.
-  const hidden=cell(14,11,-2);
-  await press(hidden);
-  await aim(14,11);
-  await shot('hidden');
-  await lift();
-  await inspect(11);
   const bin='.tool-row:not(.undo-build) button:first-child';
+  if (desktop) await tap('.yard-home');
   await tap(bin);
   await press(spikes);
   await aim(10,16);
@@ -136,7 +149,7 @@ async function visit(width,height,lang,full,touch=true) {
   await undo();
   const plot=cell(7,14);
   for (const i of full ? [1,2,3,4,5,6,7] : [1]) {
-    const card='.dev-card[title="'+i+'"]';
+    const card='.dev-card[aria-keyshortcuts="'+i+'"]';
     if (!await page.locator(card).evaluate(b=>b.classList.contains('sel'))) await tap(card);
     await press(plot);
     await aim(7,14);
@@ -152,7 +165,7 @@ async function visit(width,height,lang,full,touch=true) {
     await undo();
   }
   if (full) {
-    await tap('.dev-card[title="4"]');
+    await tap('.dev-card[aria-keyshortcuts="4"]');
     await press(spikes);
     await aim(10,16);
     assert.ok(await page.locator('.yard-loupe.risk').isVisible());
@@ -170,9 +183,9 @@ async function visit(width,height,lang,full,touch=true) {
     await tap('.view-tools button:first-child');
     const rear = cell(7,14,0,1);
     await press(rear);
-    await aim(7,14);
+    await aim(7,14,1);
     await slide(shift(rear,-26,-13));
-    await aim(8,14);
+    await aim(8,14,1);
     await shot('rear');
     await lift();
     const last=(await save()).yard.devices.at(-1);
@@ -180,7 +193,7 @@ async function visit(width,height,lang,full,touch=true) {
     await undo();
     await tap('.view-tools button:first-child');
   }
-  if (await page.locator('.dev-card.sel').count()===0) await tap('.dev-card[title="2"]');
+  if (await page.locator('.dev-card.sel').count()===0) await tap('.dev-card[aria-keyshortcuts="2"]');
   await press(plot);
   await aim(7,14);
   await slide({...plot,y:field.y+field.height+14});
@@ -202,12 +215,12 @@ async function visit(width,height,lang,full,touch=true) {
 try {
   await visit(1280,720,'fr',false,false);
   if (mode!=='mouse') {
+    await visit(1280,720,'fr',false);
     await visit(390,844,'fr',true);
     await visit(844,390,'en',false);
     await visit(320,568,'en',false);
     await visit(480,320,'fr',false);
     await visit(768,1024,'fr',false);
-    await visit(1280,720,'fr',false);
   }
   assert.deepEqual(errors,[]);
 } finally {

@@ -5,6 +5,7 @@ import { BOSS_NIGHT } from '../src/core/data/locations';
 import { newGame } from '../src/core/game';
 import { NightSim, hoistAge, type Enemy } from '../src/core/night';
 import type { DeviceTypeId } from '../src/core/types';
+import { doorFoot } from '../src/house-layout';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
@@ -29,7 +30,8 @@ function until(night: NightSim, type: 'mayor' | 'mechanic', ready: (e: Enemy) =>
 /** Brings an armed trap of `type` under `e` and lets it go: the log from the desk, the others by themselves. */
 function strike(night: NightSim, type: DeviceTypeId, e: Enemy): void {
   const trap = night.devices.find(d => d.type === type && d.state !== 'broken')!;
-  Object.assign(trap, { x: Math.floor(e.x), y: Math.floor(e.y), state: 'armed', hp: DEVICES[type].maxHp });
+  const at = type === 'spikes' ? doorFoot(e) : e;
+  Object.assign(trap, { x: Math.floor(at.x), y: Math.floor(at.y), state: 'armed', hp: DEVICES[type].maxHp });
   if (type === 'log') expect(night.trigger(trap.id).ok).toBe(true);
   else night.step(STEP);
   expect(trap.state).toBe('active');

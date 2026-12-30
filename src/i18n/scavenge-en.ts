@@ -206,7 +206,11 @@ export const scavengeEn: typeof scavengeFr = {
     gauge: { wire: 'Strain', reel: 'Strain', string: 'Strain', copper: 'Strain', parcel: 'Strain', crate: 'Ratchet' },
     snapped: {
       wire: 'The wire snapped clean through.', reel: 'The wire snapped clean through.', string: 'The string snapped.', copper: 'The tube split. Nobody wants half a coil.',
-      parcel: 'The string snapped. The parcel stays under the butt.', crate: 'The ratchet let go.',
+      parcel: 'The string snapped. The parcel stays under the butt.',
+      crate: {
+        snag: 'The strap was too tight when the crate caught.',
+        pull: 'You pulled too long without letting go.',
+      },
     },
   },
   howl: {

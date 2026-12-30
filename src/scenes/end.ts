@@ -50,7 +50,8 @@ export interface EndOptions {
   /** This ending had never been seen in this browser. */
   readonly firstTime?: boolean;
   readonly previousCount?: number;
-  readonly playLiftCollapse?: boolean;
+  /** The last pull that brought the lift down. An old save has no record of the gesture. */
+  readonly liftFailure?: string;
   /** The montage has reached its last frame, which the recap can share without a fade through black. */
   readonly swarmTime?: number;
 }
@@ -206,7 +207,8 @@ export class EndScene implements Scene {
       : dawn
         ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
         : this.fallenText(state, night);
-    this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !calmMotion();
+    const liftFailure = fate === 'lift' ? this.options.liftFailure : undefined;
+    this.collapse = !!liftFailure && !calmMotion();
     this.recapAt = this.collapse ? LIFT_RECAP : 0;
     const heading = el('h1', { text: title });
     heading.tabIndex = -1;
@@ -234,6 +236,7 @@ export class EndScene implements Scene {
         this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
         heading,
         el('p', { class: 'end-story', text }),
+        liftFailure ? el('p', { class: 'lift-cause', text: liftFailure }) : null,
         this.songCard(),
         this.radioLine(state),
         stats,

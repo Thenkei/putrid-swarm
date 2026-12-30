@@ -13,7 +13,7 @@ import { build, repairDevice, silentTraps } from '../src/core/yard.ts';
 function morning() {
   const game=newCampaign(11);
   let state={...game,inventory:{...game.inventory,wood:26,springs:10,battery:12,scrap:18}};
-  for (const [type,x,y] of [['horn',9,17],['horn',17,12],['log',10,3],['log',2,9]]) {
+  for (const [type,x,y] of [['horn',9,17],['horn',17,12],['log',10,3],['log',2,9],['log',10,17]]) {
     const placed=build(state,type,x,y);
     if (!placed.ok) throw Error(placed.error.code);
     state=placed.value;
@@ -22,9 +22,13 @@ function morning() {
   const night=startNight(state).value;
   const sim=new NightSim(1,night.yard,night.seed);
   const horns=sim.devices.filter(d=>d.type==='horn');
+  // Release the last log once, then let the next group walk past it.
+  const log=night.yard.devices.at(-1);
+  let fired=false;
   const broken=[];
   for (let i=0;i<12000&&sim.outcome==='ongoing';i++) {
     for (const d of horns) if (sim.opportunity(d.id).targets) sim.trigger(d.id);
+    if (!fired && sim.opportunity(log.id).targets) fired=sim.trigger(log.id).ok;
     sim.step(1/60);
     for(const e of sim.drainEvents()) if (e.type==='device_broken') broken.push(e.deviceId);
   }
@@ -38,6 +42,9 @@ function morning() {
   }
   assert.equal(dawn.yard.devices.filter(d=>d.broken).length,3);
   assert.equal(silentTraps(dawn).length,3);
+  const {fired:uses,hits,kills,sighting}=dawn.lastNight.traps[log.id];
+  assert.deepEqual([uses,hits,kills],[1,1,1]);
+  assert.ok(sighting.targets>0 && sighting.trace);
   return dawn;
 }
 
@@ -88,8 +95,11 @@ async function tour(lang,repair) {
       if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(dawn));
     },{key,dawn,lang});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
+    const later='.morning-device-link[data-group=rearmed]';
     const resume=async()=>{
       await click('[data-menu-item=continue]');
+      await page.locator('.report-toggle').waitFor();
+      assert.ok(await page.locator(later).isHidden());
       await click('.report-toggle');
       await page.locator('.morning-device-link').first().waitFor();
       await page.waitForTimeout(380);
@@ -101,6 +111,21 @@ async function tour(lang,repair) {
     const next='.report .actions .btn';
     const [first,second]=dawn.lastNight.deviceLosses.map(loss=>loss.deviceId);
     const unused=silentTraps(dawn);
+    const log=dawn.yard.devices.at(-1);
+    const targets=device=>{
+      const {targets:n}=dawn.lastNight.traps[device.id].sighting;
+      return n+' '+(lang==='fr'?'cible':'target')+(n===1?'':'s');
+    };
+    const quiet=new RegExp(targets(unused[0]));
+    const record=new RegExp(lang==='fr'?'1 déclenchement, 1 touché, 1 arrêté\\.\\s+Plus tard · '+targets(log)+' à portée, sans déclenchement\\.'
+      :'went off 1 time, 1 caught, 1 stopped\\.\\s+Later · '+targets(log)+' in reach, no trigger\\.');
+    assert.equal(await page.locator('tr:has('+later+') td:last-child').innerText(),'1');
+    await click(later);
+    await item(log.id);
+    assert.match(await caption.innerText(),record);
+    await layout('rearmed');
+    await press('Escape');
+    assert.equal(await save(),before);
     await click(broken);
     await item(first);
     await press('ArrowLeft');
@@ -123,12 +148,12 @@ async function tour(lang,repair) {
     assert.equal(await page.locator(broken).getAttribute('aria-expanded'),'false');
     await click(silent);
     await item(unused[0].id);
-    assert.match(await caption.innerText(),/7 cibles|7 targets/i);
+    assert.match(await caption.innerText(),quiet);
     assert.ok(await page.locator('.morning-quote').isHidden());
     await layout('silent');
     await press('ArrowRight');
     await item(unused[1].id);
-    assert.doesNotMatch(await caption.innerText(),/7 cibles|7 targets/i);
+    assert.doesNotMatch(await caption.innerText(),quiet);
     await press('ArrowRight');
     await item(unused[2].id);
     assert.equal(await save(),before);
@@ -160,7 +185,7 @@ async function tour(lang,repair) {
       await click(next);
       await page.locator('.device-survey[data-device="'+unused[0].id+'"]').waitFor();
       await page.waitForTimeout(450);
-      assert.match(await page.locator('.device-note').innerText(),/7 targets|7 cibles/i);
+      assert.match(await page.locator('.device-note').innerText(),quiet);
       assert.ok(await page.locator('.device-trace').isVisible());
       await shot('workbench');
       await click('.device-trace');
@@ -177,6 +202,14 @@ async function tour(lang,repair) {
       assert.match(await page.locator('.device-note').innerText(),/Villager \(biting\)/);
       assert.ok(await page.locator('.device-trace').isVisible());
       await shot('culprit');
+      for (const device of dawn.yard.devices.slice(to+1)) {
+        await press('ArrowRight');
+        assert.equal(await sheet.getAttribute('data-device'),String(device.id));
+      }
+      assert.match(await page.locator('.device-note').innerText(),record);
+      await click('.device-trace');
+      assert.match(await page.locator('.device-legend').innerText(),/Last night/);
+      await shot('rearmed-trace');
       await press('Escape');
       const actual=JSON.parse(await save());
       assert.deepEqual(actual.yard,day.yard);

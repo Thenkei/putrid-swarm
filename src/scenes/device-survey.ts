@@ -60,6 +60,14 @@ export function deviceRecord(device: DeviceInstance, tally: TrapTally): string {
     { n: sighting.targets }) + why;
 }
 
+/** Only the opened inspection shows the group seen after the last release. */
+export function deviceReview(device: DeviceInstance, tally: TrapTally): string {
+  const record = deviceRecord(device, tally);
+  if (!tally.fired || !tally.sighting) return record;
+  return record + '\n' + fmt(L('Plus tard · {n} {n:cible|cibles} à portée, sans déclenchement.',
+    'Later · {n} {n:target|targets} in reach, no trigger.'), { n: tally.sighting.targets });
+}
+
 /** Inside the lot. The arrows cross the house and the wagon on their way to a free tile. */
 const inLot = ({ x, y }: Cell): boolean => x >= 2 && y >= 2 && x <= GRID_W - 3 && y <= GRID_H - 3;
 
@@ -279,7 +287,7 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       : mode === 'dismantle' ? L('Retirer cette défense de la cour.', 'Remove this defense from the yard.')
       : mode === 'repair' ? L('Remettre cette défense à neuf.', 'Restore this defense to full health.')
       : mode === 'turn' ? L('Tournez encore pour changer le sens.', 'Turn again to change direction.')
-      : tally ? deviceRecord(origin, tally) : s.device[type].desc;
+      : tally ? deviceReview(origin, tally) : s.device[type].desc;
     const loss = !mode && deviceLossText(start, origin);
     if (loss) note.prepend(origin.broken && tally ? loss : L('Hier · ', 'Last night · ') + loss, el('br'));
     report.replaceChildren();

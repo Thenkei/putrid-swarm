@@ -259,7 +259,7 @@ export interface WorldFrame {
   /** Predicted footfall per cell (grid index → number of routes), painted as worn ground under the routes. */
   readonly traffic?: ReadonlyMap<number, number>;
   readonly lanes?: Readonly<ReturnType<NightSim['telegraphedLanes']>>;
-  readonly hoverCell?: Cell | null;
+  readonly hoverCell?: (Cell & { readonly type?: DeviceTypeId }) | null;
   readonly hoverRadius?: number;
   /** Exact ground point marked by the morning report, including a sill between cell centres. */
   readonly inspectionSpot?: Cell;
@@ -1455,7 +1455,8 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
   const { hoverCell, hoverRadius, inspectionSpot } = frame;
   const centre = inspectionSpot ?? (hoverRadius && hoverCell ? { x: hoverCell.x + .5, y: hoverCell.y + .5 } : null);
   if (centre && hoverRadius && hoverRadius > 0) {
-    groundRing(ctx, view, centre.x, centre.y, hoverRadius);
+    if ((frame.ghost ?? hoverCell)?.type === 'spikes') diamond(ctx, view, centre.x - .5, centre.y - .5, .5 - hoverRadius);
+    else groundRing(ctx, view, centre.x, centre.y, hoverRadius);
     ctx.fillStyle = 'rgba(242,165,49,0.13)';
     ctx.fill();
     ctx.setLineDash([6 * z, 5 * z]);

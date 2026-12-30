@@ -22,7 +22,7 @@ export interface DeviceDef {
   readonly rearmSeconds: number;
   /** Percent of the night's battery spent per trigger. */
   readonly energy: number;
-  /** Effect radius in cells. */
+  /** Effect radius in cells, or half the side of the square stake board. */
   readonly radius: number;
   readonly damage: number;
   /**
@@ -34,6 +34,9 @@ export interface DeviceDef {
 }
 
 export type DeviceMode = 'passive' | 'auto' | 'manual';
+
+/** The stake board spans 39 pixels across a 64-pixel isometric tile. */
+const STAKE_HALF_SIDE = 39 / 64 / 2;
 
 export const DEVICES: Readonly<Record<DeviceTypeId, DeviceDef>> = {
   fence: {
@@ -61,9 +64,9 @@ export const DEVICES: Readonly<Record<DeviceTypeId, DeviceDef>> = {
     activeSeconds: 0.7,
     rearmSeconds: 4,
     energy: 0,
-    radius: 1.05,
+    radius: STAKE_HALF_SIDE,
     damage: 60,
-    reach: 0.85,
+    reach: STAKE_HALF_SIDE,
     targets: 1,
   },
   log: {

@@ -118,7 +118,7 @@ export type NightHighlight =
 
 /** What one trap did over a night: how often it went off, what stood in it when it did, what it put down. */
 export interface TrapTally {
-  /** The best group seen by a trap that never fired. Earlier reports have only the counters. */
+  /** Best group since the last release, or all night if the trap never fired. */
   readonly sighting?: TrapSighting;
   readonly fired: number;
   /** Immediate catch (for support traps, the crowd in reach at release). */

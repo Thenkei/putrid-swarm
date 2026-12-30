@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { concludeNight, newGame } from '../src/core/game';
 import { STOVE_BURSTS } from '../src/core/stove';
 import { BOSS } from '../src/core/data/enemies';
-import { LOG_CONTACT_SECONDS, NightSim } from '../src/core/night';
+import { catchesEnemy, LOG_CONTACT_SECONDS, NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import { sectorOf } from '../src/core/map';
 import { THRESHOLDS } from '../src/house-layout';
@@ -48,6 +48,7 @@ it.each([false, true])('plays the night-five delivery with the gate log fired = 
       }
       if (event.type !== 'registered_letter') continue;
       stages.push(event.stage);
+      expect(sim.bossCalls('mail')).toBe(event.stage !== 'delivered');
       if (event.stage === 'delivered' || event.stage === 'missed') {
         const sill = THRESHOLDS.portail;
         expect(Math.hypot(event.from.x - sill.gx, event.from.y - sill.gy)).toBeLessThan(1);
@@ -80,29 +81,50 @@ it.each([false, true])('plays the night-five delivery with the gate log fired = 
   expect(letterAtDawn(deserialize(serialize(morning))!)).toBe(fireAtPostman ? 'refused' : 'delivered');
 });
 
-/** Night 5 with automatic stakes on the gate doorstep, where she stands to wait, and nothing else at the gate. */
-function nightWithGateStakes() {
+/** Hold the first two waves with the gate log and save the battery for the signature.
+ * A breach elsewhere can pull the operator downstairs just as the carrier arrives. */
+function nightWithGateStakes(more: readonly { type: DeviceTypeId; x: number; y: number }[]) {
   const state = { ...layout(newGame(42), 5), day: 5, phase: 'night' as const };
-  const stakes = { id: state.yard.nextDeviceId, type: 'spikes' as const, facing: 0 as const, x: 10, y: 14, hp: 90, broken: false };
-  const yard = { ...state.yard, devices: [...state.yard.devices.filter(d => sectorOf(d.x, d.y) !== 'portail'), stakes], nextDeviceId: stakes.id + 1 };
-  return { state, yard, stakes, sim: new NightSim(5, yard, state.seed) };
+  let next = state.yard.nextDeviceId;
+  const added = [
+    { type: 'spikes' as const, x: 10, y: 14 }, { type: 'log' as const, x: 10, y: 15 }, ...more,
+  ].map(d => ({ ...d, id: next++, facing: 0 as const, hp: DEVICES[d.type].maxHp, broken: false }));
+  const yard = { ...state.yard, devices: [...state.yard.devices.filter(d => sectorOf(d.x, d.y) !== 'portail'), ...added], nextDeviceId: next };
+  const sim = new NightSim(5, yard, state.seed);
+  const defend = () => {
+    for (const d of sim.devices) {
+      if (sim.waveIndex >= 3 && sectorOf(d.x, d.y) === 'portail') continue;
+      if (DEVICES[d.type].energy === 0 && sim.opportunity(d.id).now) sim.trigger(d.id);
+    }
+  };
+  return { state, yard, ids: added.map(d => d.id), sim, defend };
 }
 
-it.each([false, true])('holds the automatic stakes of the gate while she waits, order given = %s', (order) => {
-  const { state, yard, stakes, sim } = nightWithGateStakes();
+it.each(['none', 'doorstep', 'lane'])('holds the gate stakes during the signature and permits a safe order on a walker, order = %s', (order) => {
+  const { state, yard, ids, sim, defend } = nightWithGateStakes(order === 'lane' ? [{ type: 'spikes', x: 10, y: 17 }] : []);
+  const stakes = sim.device(ids[order === 'lane' ? 2 : 0]!)!;
   const stages: string[] = [];
   let byItself = 0;
   let byItselfWhileWaiting = 0;
   let onOrder = 0;
-  let keyedWhileWaiting = false;
+  let walkerOnBoard = false;
   for (let tick = 0; tick < 180 * 60 && sim.outcome === 'ongoing'; tick++) {
-    operate(sim);
+    if (sim.waveIndex === sim.waveCount) {
+      playStoveNight(sim, true, STOVE_BURSTS);
+      break;
+    }
+    if (stages.length === 4) operate(sim);
+    else defend();
     const waitingBefore = stages.at(-1) === 'waiting';
     sim.step(1 / 60);
     for (const event of sim.drainEvents()) {
       if (event.type === 'trigger' && event.deviceId === stakes.id) {
-        if (!event.auto) onOrder++;
-        else if (waitingBefore) byItselfWhileWaiting++;
+        if (!event.auto) {
+          expect(waitingBefore).toBe(true);
+          expect(event.kills).toBeGreaterThan(0);
+          expect(event.refused).toBeUndefined();
+          onOrder++;
+        } else if (waitingBefore) byItselfWhileWaiting++;
         else byItself++;
       }
       if (event.type !== 'registered_letter') continue;
@@ -110,13 +132,12 @@ it.each([false, true])('holds the automatic stakes of the gate while she waits, 
       // Her call asks for the signature: it stops with the letter under the door, not before, not if it is lost.
       expect(sim.bossCalls('mail')).toBe(event.stage !== 'delivered');
       if (event.stage === 'waiting') {
-        // She stands on them: before this rule they went off by themselves and the letter fell in the mud.
-        const her = sim.enemies.find(e => e.type === 'mail');
-        expect(Math.hypot((her?.x ?? 0) - 10.5, (her?.y ?? 0) - 14.5)).toBeLessThan(1.05);
+        // She has stepped off the board and up to the sill. The log still reaches her.
+        expect(sim.reachesCarrier(stakes.id)).toBe(false);
+        expect(sim.reachesCarrier(ids[1]!)).toBe(true);
         // The stakes have a key on the gate camera for as long as she waits.
         expect(sim.manualDevicesIn('portail').at(-1)?.id).toBe(stakes.id);
         expect(sim.takesOrder(stakes.id)).toBe(true);
-        keyedWhileWaiting = true;
       }
     }
     if (stages.at(-1) !== 'waiting') {
@@ -124,17 +145,19 @@ it.each([false, true])('holds the automatic stakes of the gate while she waits, 
       expect(sim.takesOrder(stakes.id)).toBe(false);
       // Before and after her six seconds they are automatic again, and refuse the desk.
       if (tick % 600 === 0) expect(sim.trigger(stakes.id)).toMatchObject({ ok: false, error: 'automatic' });
-    } else if (order && sim.device(stakes.id)?.state === 'armed') {
-      // They went off under her on the way in: the order waits for them to re-arm, like any trap.
-      expect(sim.trigger(stakes.id).ok).toBe(true);
+    } else if (stakes.state === 'armed' && sim.enemies.some(e => e.type === 'shambler' && catchesEnemy(stakes, e))) {
+      // Leaving an occupied board alone must not trigger it during the signature.
+      if (order !== 'none' && !walkerOnBoard) expect(sim.trigger(stakes.id).ok).toBe(true);
+      walkerOnBoard = true;
     }
   }
-  expect(keyedWhileWaiting).toBe(true);
-  expect(stages).toEqual(['knock', 'knock', 'waiting', order ? 'missed' : 'delivered']);
+  expect(walkerOnBoard).toBe(true);
+  expect(stages).toEqual(['knock', 'knock', 'waiting', 'delivered']);
   expect(byItselfWhileWaiting).toBe(0);
-  expect(onOrder).toBe(order ? 1 : 0);
+  expect(onOrder).toBe(order === 'none' ? 0 : 1);
   expect(byItself).toBeGreaterThan(0);
-  expect(sim.report().letterDelivered).toBe(order ? undefined : true);
+  expect(sim.report().letterDelivered).toBe(true);
+  expect(sim.report().letterRefused).toBeUndefined();
   // The six seconds of held stakes do not cost the night.
   expect(concludeNight({ ...state, yard }, sim).phase).toBe('morning');
 });
@@ -144,17 +167,9 @@ it('lets every other neighbour call all night, and her too on a night without a 
   for (const boss of ['mower', 'mechanic', 'mail', 'chief', 'mayor'] as const) expect(sim.bossCalls(boss)).toBe(true);
 });
 
-/**
- * Night 5 with the gate cleared, the automatic stakes on its doorstep, and `more` beside them. Nothing is fired by
- * hand before she waits, so the battery is whole when she does; `atWait` is the desk's one gesture during her wait.
- */
+/** Make one decision as soon as the carrier holds out her pen. */
 function waitAtGate(more: readonly { type: DeviceTypeId; x: number; y: number }[], atWait: (sim: NightSim, ids: readonly number[]) => void = () => {}) {
-  const state = { ...layout(newGame(42), 5), day: 5, phase: 'night' as const };
-  let next = state.yard.nextDeviceId;
-  const added = [{ type: 'spikes' as const, x: 10, y: 14 }, ...more].map(d => ({ ...d, id: next++, facing: 0 as const, hp: DEVICES[d.type].maxHp, broken: false }));
-  const yard = { ...state.yard, devices: [...state.yard.devices.filter(d => sectorOf(d.x, d.y) !== 'portail'), ...added], nextDeviceId: next };
-  const sim = new NightSim(5, yard, state.seed);
-  const ids = added.map(d => d.id);
+  const { sim, ids, defend } = nightWithGateStakes(more);
   const stages: string[] = [];
   const refusing: number[] = [];
   let doorAtWait = 0;
@@ -165,13 +180,14 @@ function waitAtGate(more: readonly { type: DeviceTypeId; x: number; y: number }[
     const waiting = stages.at(-1) === 'waiting';
     // Outside her wait no trap is said to land on her.
     if (!waiting) for (const id of ids) expect(sim.reachesCarrier(id)).toBe(false);
-    if (stages.length > 3) operate(sim);
+    defend();
     sim.step(1 / 60);
     for (const event of sim.drainEvents()) {
       if (event.type === 'trigger' && event.refused) refusing.push(event.deviceId);
       if (event.type !== 'registered_letter') continue;
       stages.push(event.stage);
       if (event.stage === 'waiting') {
+        expect(sim.awayFromDesk).toBe(false);
         doorAtWait = sim.barricades.portail.hp;
         waitedAt = sim.time;
         atWait(sim, ids);
@@ -180,6 +196,10 @@ function waitAtGate(more: readonly { type: DeviceTypeId; x: number; y: number }[
         waited = sim.time - waitedAt;
       }
     }
+    if (stages.length === 4) {
+      for (const id of ids) expect(sim.reachesCarrier(id)).toBe(false);
+      break;
+    }
   }
   return { sim, ids, stages, refusing, doorLost, waited };
 }
@@ -187,10 +207,10 @@ function waitAtGate(more: readonly { type: DeviceTypeId; x: number; y: number }[
 it('says which traps would land on her while she waits: those that hurt and reach her, and no other', () => {
   const reach: Record<string, boolean> = {};
   const { stages } = waitAtGate([
-    { type: 'spikes', x: 10, y: 17 }, { type: 'log', x: 9, y: 15 }, { type: 'horn', x: 11, y: 17 },
+    { type: 'spikes', x: 10, y: 17 }, { type: 'horn', x: 11, y: 17 },
     { type: 'barrier', x: 10, y: 16 }, { type: 'net', x: 11, y: 15 }, { type: 'floodlight', x: 12, y: 16 },
   ], (sim, ids) => {
-    const [doorstep, lane, log, horn, barrier, net, floodlight] = ids as [number, number, number, number, number, number, number];
+    const [doorstep, log, lane, horn, barrier, net, floodlight] = ids as [number, number, number, number, number, number, number];
     Object.assign(reach, {
       doorstep: sim.reachesCarrier(doorstep), lane: sim.reachesCarrier(lane), log: sim.reachesCarrier(log), horn: sim.reachesCarrier(horn),
       barrier: sim.reachesCarrier(barrier), net: sim.reachesCarrier(net), floodlight: sim.reachesCarrier(floodlight), nothing: sim.reachesCarrier(-1),
@@ -198,8 +218,7 @@ it('says which traps would land on her while she waits: those that hurt and reac
     // Held or not, every one of them still answers the desk: the key says what the blow would do, and denies nothing.
     for (const id of [doorstep, lane, log, horn, barrier, net, floodlight]) expect(sim.takesOrder(id)).toBe(true);
   });
-  // The stakes she stands on and the log beside the door; not the stakes three cells down the lane, nor anything that hurts nobody.
-  expect(reach).toEqual({ doorstep: true, lane: false, log: true, horn: false, barrier: false, net: false, floodlight: false, nothing: false });
+  expect(reach).toEqual({ doorstep: false, lane: false, log: true, horn: false, barrier: false, net: false, floodlight: false, nothing: false });
   expect(stages.at(-1)).toBe('delivered');
 });
 
@@ -220,24 +239,11 @@ it.each([false, true])('previews the blade at the signature without deciding for
   expect(!!sim.report().letterRefused).toBe(launch);
 });
 
-it('lets the stakes down the lane be ordered onto the others without refusing the letter', () => {
-  let ordered = false;
-  const { sim, stages, refusing } = waitAtGate([{ type: 'spikes', x: 10, y: 17 }], (night, ids) => {
-    expect(night.device(ids[1]!)?.state).toBe('armed');
-    ordered = night.trigger(ids[1]!).ok;
-  });
-  expect(ordered).toBe(true);
-  expect(refusing).toEqual([]);
-  expect(stages).toEqual(['knock', 'knock', 'waiting', 'delivered']);
-  expect(sim.report()).toMatchObject({ letterDelivered: true });
-  expect(sim.report().letterRefused).toBeUndefined();
-});
-
 it('lets one blast of the horn keep the gate door for her six seconds: the villagers leave it, she does not turn', () => {
   // What the notebook says of the back of the slip (« Un klaxon, non. ») is this: the horn is no gesture against her.
   const quiet = waitAtGate([{ type: 'horn', x: 11, y: 17 }]);
   let blown = false;
-  const horn = waitAtGate([{ type: 'horn', x: 11, y: 17 }], (night, ids) => { blown = night.trigger(ids[1]!).ok; });
+  const horn = waitAtGate([{ type: 'horn', x: 11, y: 17 }], (night, ids) => { blown = night.trigger(ids[2]!).ok; });
   expect(blown).toBe(true);
   expect(DEVICES.horn.activeSeconds).toBeGreaterThanOrEqual(BOSS.mail.signatureSeconds);
   for (const night of [quiet, horn]) {

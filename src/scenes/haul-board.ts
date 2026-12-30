@@ -562,7 +562,8 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
       since = 0;
       draw();
       audio.play(SNAP_SOUND[load], 0.7);
-      return desk.miss(`${s.snapped[load]} ${whySnapped()}.`, bench, { after: dt => {
+      const message = load === 'crate' ? s.snapped.crate[haul.biting ? 'snag' : 'pull'] : `${s.snapped[load]} ${whySnapped()}.`;
+      return desk.miss(message, bench, { after: dt => {
         const before = since!;
         since = before + dt;
         // Half a car, on two crates.

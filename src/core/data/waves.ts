@@ -12,7 +12,7 @@ export interface SpawnGroup {
   readonly every: number;
   /** Delay before the first spawn, from the wave start. A neighbour's is the earliest he may come in. */
   readonly delay: number;
-  /** The Chief's ordered column comes down the track; the loose walkers come through the hedge. */
+  /** Files come down the track. Loose walkers come through the hedge. */
   readonly approach?: 'file' | 'verge';
 }
 
@@ -60,13 +60,15 @@ export const GATE_CROWD = { walkers: 56, runners: 16 } as const;
 
 export const NIGHTS: readonly NightPlan[] = [
   // Night 1 — villagers only, almost all by the gate. The starting yard holds it.
-  // The last rush pairs the gate with the barn. Ignoring the desk costs daylight tomorrow.
+  // The first barn groups follow the track across the single board. The gate still needs the desk.
   {
     breath: 12, hold: 40, dawn: 35,
     waves: [
       { groups: [g('portail', 'shambler', 3, 3)] },
-      { groups: [g('portail', 'shambler', 4, 2.2), g('grange', 'shambler', 3, 2.2, 3), g('grange', 'runner', 3, 1.2, 8)] },
-      { groups: [g('portail', 'shambler', 6, 1.8), g('grange', 'shambler', 5, 1.8, 2), g('portail', 'runner', 7, 1, 7), g('grange', 'runner', 4, 1.2, 9)] },
+      { groups: [g('portail', 'shambler', 4, 2.2), { ...g('grange', 'shambler', 1, 2.2, 3), approach: 'file' },
+        { ...g('grange', 'runner', 2, 1.2, 8), approach: 'file' }] },
+      { groups: [g('portail', 'shambler', 6, 1.8), { ...g('grange', 'shambler', 1, 1.8, 2), approach: 'file' },
+        g('portail', 'runner', 7, 1, 7), { ...g('grange', 'runner', 2, 1.2, 9), approach: 'file' }] },
     ],
   },
   // Night 2 — the runners, and Le Tondeur for the finale. The orchard camera goes during the second wave.

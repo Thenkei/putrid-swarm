@@ -4,6 +4,7 @@ import { BOSS } from '../src/core/data/enemies';
 import { newGame } from '../src/core/game';
 import { NightSim, hoistAge, type Enemy } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
+import { doorFoot } from '../src/house-layout';
 import { layout } from './operator';
 
 const STEP = 1 / 60;
@@ -80,7 +81,8 @@ it('records the attacked sector when spikes stop the armed hoist, as the log doe
   sim.drainEvents();
   // Spikes re-armed under his boots go off by themselves on the next step.
   const spikes = sim.devices.find(d => d.type === 'spikes')!;
-  Object.assign(spikes, { x: Math.floor(mechanic.x), y: Math.floor(mechanic.y), state: 'armed', hp: DEVICES.spikes.maxHp });
+  const foot = doorFoot(mechanic);
+  Object.assign(spikes, { x: Math.floor(foot.x), y: Math.floor(foot.y), state: 'armed', hp: DEVICES.spikes.maxHp });
   sim.step(STEP);
   expect(spikes.state).toBe('active');
   expect(sim.drainEvents().filter(e => e.type === 'interrupt')).toHaveLength(1);

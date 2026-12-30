@@ -8,7 +8,9 @@ if (dir) await mkdir(dir, {recursive:true});
 const browser = await launch();
 try {
   for (const [lang,rot] of [['fr',0],['en',1]]) {
-    const page = await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+    // The compact desk owns the optional routes and detour warnings.
+    const viewport={width:880,height:780};
+    const page = await browser.newPage({viewport,reducedMotion:'reduce'});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(lang => {
@@ -17,15 +19,19 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'),null,{timeout:90000});
     const shot = async name => { if (dir) await page.screenshot({path:dir+'/'+lang+'-'+name+'.png'}); };
+    let canvas;
+    const point=(x,y)=>[canvas.x+x*canvas.width/1280,canvas.y+y*canvas.height/720];
+    const move=(x,y,options)=>page.mouse.move(...point(x,y),options);
+    const click=(x,y)=>page.mouse.click(...point(x,y));
     const scene = async (x,y,fixture='empty',bottom=false) => {
-      await page.mouse.move(900,200);
+      await page.mouse.move(1,1);
       await page.evaluate(async ({rot,x,y,fixture,bottom}) => {
         const {newGame}=await import('/src/core/game.ts');
         const {DayScene}=await import('/src/scenes/day.ts');
         const {unproject}=await import('/src/render/projection.ts');
         const a=window.__app, base=newGame(11);
         const broken=fixture==='broken';
-        const devices=['broken','intact','detour','risks'].includes(fixture) ? [{type:'spikes',id:1,facing:0,x:8,y:3,hp:broken?0:90,broken}] : [];
+        const devices=['broken','intact','detour','risks'].includes(fixture) ? [{type:'spikes',id:1,facing:0,x:7,y:3,hp:broken?0:90,broken}] : [];
         const inventory=Object.fromEntries(Object.keys(base.inventory).map(k=>[k,fixture==='poor'?0:50]));
         const barricades={...base.yard.barricades};
         if (fixture==='detour' || fixture==='risks') devices.push({type:'fence',id:2,x:7,y:2,hp:0,broken:true,facing:0});
@@ -44,11 +50,15 @@ try {
         a.swap(new DayScene(a));
         const s=a.scene;
         Object.assign(s,{rot,cx:x+.5,cy:y+.5,zoom:1.35});
-        if (bottom) {
-          const g=unproject(s.view,530,605);
-          s.cx+=x+.5-g.gx; s.cy+=y+.5-g.gy;
-        }
+        const g=bottom ? unproject(s.view,530,605) : unproject(s.view,780,382);
+        s.cx+=x+.5-g.gx; s.cy+=y+.5-g.gy;
       },{rot,x,y,fixture,bottom});
+      canvas=await page.locator('#game').boundingBox();
+      if (['detour','short','door'].includes(fixture)) {
+        // Leave the toolbox open in repair mode. A plain click otherwise inspects.
+        await page.keyboard.press('Digit1');
+        await page.keyboard.press('Escape');
+      }
     };
     const info=page.locator('.info-card'), back=page.locator('[data-door=arriere] .cover');
     const stock=()=>page.evaluate(()=>{const a=window.__app;return [a.state.inventory,a.state.hoursLeft,a.state.yard,localStorage.getItem('putrid-swarm.save.v1')];});
@@ -61,18 +71,19 @@ try {
       };
       try { a.scene.render(ctx); return drawn; } finally {ctx.setLineDash=set;}
     });
-    const checkCard=async (x,y) => {
+    const checkCard=async (gx,gy) => {
+      const [x,y]=point(gx,gy);
       const r=await info.boundingBox();
-      assert.ok(r.x>=292 && r.x+r.width<980 && r.y>=56 && r.y+r.height<=708 && r.height<125,JSON.stringify(r));
+      assert.ok(r.x>=0 && r.x+r.width<=viewport.width && r.y>=0 && r.y+r.height<=viewport.height && r.height<125,JSON.stringify(r));
       assert.ok(r.y+r.height<y-45 || r.y>y+45,'clear of pointer');
       assert.ok(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)===window.__app.canvas,{x,y}));
     };
     await scene(7,16,'empty',true);
     await page.keyboard.press('Digit1');
-    await page.mouse.move(400.4,540.2);
+    await move(400.4,540.2);
     await checkCard(400,540);
     await page.mouse.down();
-    await page.mouse.move(659.6,669.8,{steps:10});
+    await move(659.6,669.8,{steps:10});
     await page.mouse.up();
     const [inv,hours,yard]=await stock();
     assert.equal(yard.devices.length,7);
@@ -82,13 +93,13 @@ try {
     assert.equal(await info.locator('.plan-done .res').textContent(),'7');
     assert.equal(await page.evaluate(()=>window.__app.scene.currentGhost().ghost),null);
     await shot('stroke');
-    await page.mouse.move(530,605);
+    await move(530,605);
     assert.equal(await info.locator('.bad').count(),1,'returning to an occupied cell shows a real error');
 
     await scene(7,2,'intact');
     const before=await stock();
     await page.keyboard.press('Digit1');
-    await page.mouse.move(780,382);
+    await move(780,382);
     assert.equal(await back.textContent(),'1');
     assert.equal(await back.getAttribute('data-next'),'0');
     assert.equal(await routes(),true);
@@ -101,7 +112,7 @@ try {
     assert.equal(await back.getAttribute('data-next'),'0');
     assert.equal(await info.locator('.plan-detour').count(),1);
     assert.deepEqual(await stock(),before);
-    await page.mouse.click(780,382);
+    await click(780,382);
     assert.equal(await back.textContent(),'0');
     assert.equal(await back.getAttribute('data-next'),null);
     await page.keyboard.press('Backspace');
@@ -111,22 +122,26 @@ try {
 
     await scene(5,2);
     await page.keyboard.press('Digit2');
-    await page.mouse.move(780,382);
+    await move(780,382);
+    assert.equal(await back.getAttribute('data-next'),null,'A diagonal past a board does not touch it');
+    await scene(6,2);
+    await page.keyboard.press('Digit2');
+    await move(780,382);
     assert.equal(await back.getAttribute('data-next'),'1');
     assert.match(await info.innerText(),/07:30/);
     await shot('spikes');
-    await page.mouse.click(780,382);
+    await click(780,382);
     assert.equal(await back.textContent(),'1');
     assert.equal(await page.locator('.topbar').innerText().then(s=>s.includes('07:30')),true);
     await page.keyboard.press('Escape');
     await page.locator('.tool-row button').first().click();
-    await page.mouse.move(780,380);
+    await move(780,380);
     assert.equal(await back.getAttribute('data-next'),'0');
     assert.match(await info.locator('.plan-detour').innerText(),/Arrière|Back/i);
-    await page.mouse.click(780,380);
+    await click(780,380);
     assert.equal(await back.textContent(),'0');
 
-    await scene(8,3,'broken');
+    await scene(7,3,'broken');
     const repair=page.locator('.tool-row button.btn-alert');
     await repair.hover();
     assert.equal(await back.getAttribute('data-next'),'1');
@@ -135,11 +150,13 @@ try {
     assert.equal(await back.getAttribute('data-next'),null);
     await scene(7,2,'detour');
     const original=await stock();
-    await page.mouse.move(780,382);
+    await move(780,382);
     const warning=info.locator('.plan-detour');
     assert.match(await warning.innerText(),/Arrière|Back/i);
     assert.match(await info.innerText(),/Hors service|Broken/i);
     assert.match(await info.locator('.plan-end').innerText(),/07:03/);
+    await page.keyboard.press('t');
+    assert.equal(await routes(),true);
     await page.keyboard.press('t');
     assert.equal(await routes(),false);
     assert.match(await warning.innerText(),/Arrière|Back/i);
@@ -151,12 +168,12 @@ try {
     assert.equal(await page.locator('.device-survey').count(),0);
     await repair.hover();
     assert.match(await warning.innerText(),/Arrière|Back/i);
-    await page.mouse.move(780,382);
+    await move(780,382);
     await page.keyboard.press('i');
     await page.locator('.device-survey[data-device="2"]').waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.device-survey').waitFor({state:'hidden'});
-    await page.mouse.move(780,382);
+    await move(780,382);
     await page.mouse.down();
     await page.waitForTimeout(600);
     await shot('held-repair');
@@ -178,11 +195,11 @@ try {
     assert.deepEqual((await stock()).slice(0,3),paid.slice(0,3));
 
     await scene(7,16,'short');
-    await page.mouse.move(780,382);
+    await move(780,382);
     const short=await stock();
     assert.equal(await info.locator('.plan-end,.repair-hint').count(),0);
     assert.match(await info.locator('.bad').innerText(),/manque|missing/i);
-    await page.mouse.click(780,382);
+    await click(780,382);
     assert.deepEqual(await stock(),short);
 
     await scene(11,11,'door');
@@ -191,7 +208,7 @@ try {
       const {doorSill}=await import('/src/render/world.ts');
       return doorSill(window.__app.scene.view,sector);
     },sector);
-    await page.mouse.move(sill.x,sill.y-12);
+    await move(sill.x,sill.y-12);
     const gate=await stock();
     assert.equal(await page.evaluate(()=>window.__app.scene.hoverDoor),sector);
     assert.match(await info.innerText(),/07:15/);
@@ -201,7 +218,7 @@ try {
     await page.keyboard.press('Escape');
     await page.mouse.up();
     assert.deepEqual(await stock(),gate);
-    await page.mouse.click(sill.x,sill.y-12);
+    await click(sill.x,sill.y-12);
     const nailed=await stock();
     assert.equal(nailed[2].barricades[sector].hp,75);
     assert.equal(nailed[0].wood,49);
@@ -223,14 +240,14 @@ try {
     assert.deepEqual(await stock(),beforeSurvey);
     await scene(5,2,'poor');
     await page.keyboard.press('Digit2');
-    await page.mouse.move(780,382);
+    await move(780,382);
     assert.equal(await info.locator('.bad').count(),1);
     assert.equal(await info.locator('.plan-end').count(),0);
     assert.equal(await page.locator('.cover[data-next]').count(),0);
     await scene(14,10);
     for(let i=1;i<=7;i++) {
       await page.keyboard.press('Digit'+i);
-      await page.mouse.move(780,382);
+      await move(780,382);
       await checkCard(780,382);
       assert.doesNotMatch(await info.innerText(),/break|wagon/i);
     }

@@ -577,6 +577,40 @@ describe('night simulation', () => {
     expect(sim.report().triggers).toBe(0);
   });
 
+  it('uses the stake board itself for both the pressure plate and the hit, including its corners', () => {
+    const sim = new NightSim(1, newGame(11).yard, 11);
+    run(sim, NIGHT_LEAD_IN + 6.5);
+    const board = sim.devices.find(d => d.type === 'spikes' && d.x === 10)!;
+    const [walker, beside, beyond] = sim.enemies;
+    const x = board.x + .5, y = board.y + .5;
+    Object.assign(walker!, { x: x + .31, y });
+    Object.assign(beside!, { x: x - .31, y });
+    Object.assign(beyond!, { x, y: y + .31 });
+    sim.step(1 / 60);
+    expect(board.state).toBe('armed');
+
+    Object.assign(walker!, { x: x + .30, y: y + .30 });
+    Object.assign(beside!, { x: x - .31, y });
+    Object.assign(beyond!, { x, y: y - .31 });
+    sim.step(1 / 60);
+    expect(sim.report().traps[board.id]).toMatchObject({ fired: 1, hits: 1, kills: 1 });
+    expect(walker!.alive).toBe(false);
+    expect(beside!.hp).toBe(beside!.def.hp);
+    expect(beyond!.hp).toBe(beyond!.def.hp);
+  });
+
+  it('cannot keep hitting a crowd at the gate after it has left the board', () => {
+    const home = newGame(11);
+    const log = home.yard.devices.find(d => d.type === 'log')!;
+    const placed = unwrap(build(unwrap(dismantle(home, log.id)), 'spikes', 10, 14));
+    const board = placed.yard.devices.at(-1)!;
+    const sim = new NightSim(1, placed.yard, 11);
+    run(sim, 400);
+    expect(sim.report().traps[board.id]!.kills).toBeGreaterThan(0);
+    expect(sim.barricades.portail.hp).toBe(0);
+    expect(sim.outcome).toBe('survived');
+  });
+
   it('flags a manual trap only when what stands under it is worth it', () => {
     const state = newGame(1);
     const log = state.yard.devices.find((d) => d.type === 'log')!;

@@ -88,19 +88,26 @@ describe('the yard work preview', () => {
     expect(approachFrom(yard(...open).yard, trail).cover).toBe(1);
   });
 
-  it('counts diagonal reach once per door but only direct footfall for a barrier', () => {
+  it('requires a direct step on spikes and barriers, even beside a diagonal', () => {
     const base = yardForecast([]);
+    // A walker steps from (5,1) to (6,2), grazing the corner of (5,2).
+    expect(base.diagonals.has(idx(5, 1))).toBe(true);
     expect(base.traffic.has(idx(5, 2))).toBe(false);
-    expect(coversRoute(piece(1, 'spikes', 5, 2), base)).toBe(true);
-    expect(coversRoute(piece(1, 'barrier', 5, 2), base)).toBe(false);
-    const preview = yardForecast([piece(1, 'spikes', 5, 2)], base);
+    expect(coversRoute(piece(1, 'net', 5, 2), base)).toBe(true);
+    for (const type of ['spikes', 'barrier'] as const) {
+      expect(coversRoute(piece(1, type, 5, 2), base)).toBe(false);
+      expect(coversRoute(piece(1, type, 6, 2), base)).toBe(true);
+    }
+    // Two paths cross the same board. That still counts as a single defense.
+    expect(base.byDoor.arriere.traffic.get(idx(7, 3))).toBeGreaterThan(1);
+    const preview = yardForecast([piece(1, 'spikes', 5, 2), piece(2, 'spikes', 7, 3)], base);
     expect(preview.routes).toBe(base.routes);
     expect(preview.cover).toEqual({ portail: 0, grange: 0, arriere: 1, verger: 0 });
     expect(base.cover.arriere).toBe(0);
   });
 
   it('shows the trap a new palisade will bypass, then restores it on removal', () => {
-    const game = yard(piece(1, 'spikes', 8, 3));
+    const game = yard(piece(1, 'spikes', 7, 3));
     const base = yardForecast(game.yard.devices);
     const placed = build(game, 'fence', 7, 2);
     if (!placed.ok) throw Error(placed.error.code);
@@ -113,7 +120,7 @@ describe('the yard work preview', () => {
   });
 
   it('does not count a broken trap or divert a route around a broken fence', () => {
-    const game = yard(piece(1, 'spikes', 8, 3, true), piece(2, 'fence', 7, 2, true));
+    const game = yard(piece(1, 'spikes', 7, 3, true), piece(2, 'fence', 7, 2, true));
     const base = yardForecast(game.yard.devices);
     expect(base).toEqual(yardForecast([]));
     const repair = repairDevice(game, 1);

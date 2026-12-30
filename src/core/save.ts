@@ -96,8 +96,9 @@ function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Re
         ...(raw['fired'] > 0 && isCount(raw['contacts']) && { contacts: raw['contacts'] }) };
       tallies[Number(id)] = base;
       const seen = raw['sighting'];
-      if (base.fired || !isRecord(seen) || !isCount(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
+      if (!isRecord(seen) || !isCount(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
       const reason = seen['reason'];
+      if (base.fired && reason !== 'manual') continue;
       if (reason !== 'manual' && reason !== 'power' && reason !== 'away' && reason !== 'threshold' && reason !== 'signature') continue;
       const trace = parseTrace(seen['trace'], tracks);
       tallies[Number(id)] = { ...base, sighting: { targets: seen['targets'], reason, ...(trace && { trace }) } };

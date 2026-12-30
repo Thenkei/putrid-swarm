@@ -1,3 +1,4 @@
+import { DEVICES } from '../core/data/devices';
 import type { DeviceTypeId } from '../core/types';
 import { TH, TW, type Rot } from './projection';
 import { fitGroundFrame, type Foot, type PaintFit } from './registration';
@@ -9,7 +10,7 @@ type Landmark = readonly [x: number, y: number];
 // The left and right corners are opposite ends of a diagonal of the stake box.
 // Fit both rails to the tile axes and keep the original resting board's 39px span.
 function stake(width: number, left: Landmark, near: Landmark, right: Landmark): Mount {
-  return fitGroundFrame(width, 130, 39, left, near, right);
+  return fitGroundFrame(width, 130, 2 * DEVICES.spikes.radius * TW, left, near, right);
 }
 
 // Post and rail landmarks are in the same 200-square coordinates as the animations.

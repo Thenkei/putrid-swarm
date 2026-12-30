@@ -33,7 +33,7 @@ import { prepareWhistlePaintings } from './chief-whistle';
 import { bossOfNight, clockLabel, neighborsStopped, startNextDay, yardBeforeShed } from '../core/game';
 import { sectorOf } from '../core/map';
 import { brokenAtDawn, deviceTrace, silentTraps, tallyOf } from '../core/yard';
-import { deviceLossText, deviceRecord } from './device-survey';
+import { deviceLossText, deviceReview } from './device-survey';
 import { shellStage, shellsOf } from '../core/shells';
 import type { DefenseTake } from '../core/cassette';
 import type { Cell, DeviceInstance, GameState, NightHighlight, SectorId } from '../core/types';
@@ -232,10 +232,14 @@ export class MorningScene implements Scene {
 
     const silent = silentTraps(state);
     const broken = brokenAtDawn(state);
+    const rearmed = state.yard.devices.filter(device => {
+      const tally = tallyOf(state, device);
+      return !device.broken && tally?.fired && tally.sighting;
+    });
     const row = (label: string, value: string, tone: '' | 'bad' | 'good' | 'warn' = '', icon?: keyof typeof dawnIcons): HTMLElement =>
       el('tr', {}, [el('td', {}, [icon && dawnIcon(icon), label]), el('td', { class: tone, text: value })]);
-    const devicesRow = (kind: 'broken' | 'silent', items: DeviceInstance[], label: string, count = items.length) => {
-      const result = row(label, String(count), kind === 'silent' ? 'warn' : count ? 'bad' : 'good');
+    const devicesRow = (kind: 'broken' | 'silent' | 'rearmed', items: DeviceInstance[], label: string, count = items.length) => {
+      const result = row(label, String(count), kind === 'broken' ? (count ? 'bad' : 'good') : 'warn');
       if (!items.length) return result;
       const button = el('button', { class: 'morning-device-link', text: label, data: { group: kind },
         onClick: () => {
@@ -277,6 +281,7 @@ export class MorningScene implements Scene {
       row(s.morning.breaches, String(report?.breaches ?? 0), (report?.breaches ?? 0) > 0 ? 'bad' : 'good'),
       losses,
       ...(silent.length ? [devicesRow('silent', silent, s.morning.silent)] : []),
+      ...(rearmed.length ? [devicesRow('rearmed', rearmed, line('Pièges avec cibles après réarmement', 'Traps with targets after rearming'))] : []),
       house,
       ...SECTOR_IDS.map((sector) => {
         const barricade = state.yard.barricades[sector];
@@ -698,7 +703,7 @@ export class MorningScene implements Scene {
     const tally = tallyOf(this.state, device);
     const trace = deviceTrace(this.state, device);
     const label = [s.device[device.type].name, s.sector[sector], device.x + ', ' + device.y].join(' · ');
-    const detail = tally ? deviceRecord(device, tally) : s.morning.broken;
+    const detail = tally ? deviceReview(device, tally) : s.morning.broken;
     this.inspect({ sector, label, detail, loss: deviceLossText(this.state, device), deviceId: device.id, spot: { x: device.x + .5, y: device.y + .5 },
       ...(trace && { trace }) }, button, { items, index });
   }
