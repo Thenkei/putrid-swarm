@@ -257,6 +257,9 @@ function facade(c: Ctx, wear: RefugeWear, rot: Rot, doors: YardState['barricades
 /** To wait for before the desk shows: the board over its window is there from the first frame. */
 export const warmWatchRoom = (): Promise<void> => warmPictures([deskPlank]);
 
+/** How low the current is, 0 to 1: from the sixth day, one long brownout after another. */
+export const brownout = (day: number, time: number): number => (day < 6 ? 0 : Math.pow(.5 + .5 * Math.cos(time * 1.25 - 3), 5));
+
 /** Chair, window and batteries share the same registration on both views of Hugo. */
 export function drawWatchRoom(c: Ctx, rect: { x: number; y: number; w: number; h: number },
   wear: RefugeWear, time: number, still: boolean) {
@@ -274,7 +277,7 @@ export function drawWatchRoom(c: Ctx, rect: { x: number; y: number; w: number; h
   }
   if (wear.day >= 6) {
     // One long brownout, with the monitors still lit. Reduced motion keeps the lower light steady.
-    const dim = still ? .34 : .18 + .46 * Math.pow(.5 + .5 * Math.cos(time * 1.25 - 3), 5);
+    const dim = still ? .34 : .18 + .46 * brownout(wear.day, time);
     const shade = c.createRadialGradient(509, 172, 43, 509, 172, 363);
     shade.addColorStop(0, 'rgba(9,12,22,0)');
     shade.addColorStop(1, 'rgba(9,12,22,' + dim + ')');

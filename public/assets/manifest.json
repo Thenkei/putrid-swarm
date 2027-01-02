@@ -3099,5 +3099,10 @@
     "file": "sprites/intro_smoke.webp",
     "w": 1024,
     "h": 916
+  },
+  "watch_room_life": {
+    "file": "sprites/watch_room_life.webp",
+    "w": 1024,
+    "h": 587
   }
 }
