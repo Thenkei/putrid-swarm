@@ -55,7 +55,7 @@ def grounds():
     fence = lambda by: [(x, y + by) for x, y in FENCE]
     valley = area(SHAPE, [(34, 200), (52, 150), (84, 112), (200, 92), (300, 88), (420, 76), (520, 62), (600, 44), (732, 30), *fence(36)[:3:-1]], 10)
     house = area(SHAPE, [(CORNER, 0), (CORNER, 853), (1280, 853), (1280, 0)], 4) * area(SHAPE, [(0, 0), (0, HATS), (1280, HATS), (1280, 0)], 14)
-    garden = area(SHAPE, [*fence(12), (740, 0), (1280, 0), (1280, 853), (0, 853)], 10) * (1 - house)
+    garden = area(SHAPE, [*fence(12), (1280, 147), (1280, 853), (0, 853)], 10) * (1 - house)
     return valley, np.pad(garden[:, 30:-30], ((0, 0), (30, 30), (0, 0)), mode="edge")
 
 
