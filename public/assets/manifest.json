@@ -3169,5 +3169,15 @@
     "file": "sprites/police_sun.webp",
     "w": 512,
     "h": 789
+  },
+  "morning_wind": {
+    "file": "sprites/morning_wind.webp",
+    "w": 1024,
+    "h": 1104
+  },
+  "morning_wind_tall": {
+    "file": "sprites/morning_wind_tall.webp",
+    "w": 1024,
+    "h": 441
   }
 }

@@ -50,6 +50,7 @@ import { ledByKeys, onPointed, pointedAt } from '../engine/pointing';
 import { THRESHOLDS } from '../house-layout';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { MorningGarden } from '../render/morning-garden';
+import { GARDEN, MorningWind, windArt } from '../render/morning-wind';
 import { smoothstep } from '../render/noise';
 import { reframed } from '../render/projection';
 import { SUNRISE_LIT_AT, SUNRISE_SECONDS } from '../render/sunrise';
@@ -116,6 +117,7 @@ export class MorningScene implements Scene {
   private garden!: MorningGarden;
   /** The garden as the nights played so far have left it. */
   private picture: Picture = morningPicture(1);
+  private wind!: MorningWind;
   private cassette: CassettePlayer | null = null;
   private inspecting = false;
   private inspectionProgress = 0;
@@ -172,7 +174,8 @@ export class MorningScene implements Scene {
   }
 
   prepare(): Promise<void> {
-    return warmArt([...plateArt(this.gardenPicture()), ...yardArt()]);
+    const picture = this.gardenPicture();
+    return warmArt([...plateArt(picture), ...windArt(picture), ...yardArt()]);
   }
 
   /** The garden as last night, and those before it, have left it, with what stands or lies broken in the yard. */
@@ -193,6 +196,8 @@ export class MorningScene implements Scene {
     const trail = packTrail(state);
     this.garden = new MorningGarden(night, Math.max(SUNRISE_LIT_AT, this.dawnAge), trail);
     this.picture = this.gardenPicture();
+    // The report of the first night ends on a wind that has dropped.
+    this.wind = new MorningWind(this.picture, night === 1);
     const arrow = (step: number, label: string) => {
       const button = el('button', { text: step < 0 ? '‹' : '›', title: label, onClick: () => this.turnDevice(step) });
       button.setAttribute('aria-label', label);
@@ -820,8 +825,9 @@ export class MorningScene implements Scene {
 
   private painting(ctx: CanvasRenderingContext2D, still: boolean, alpha = 1): void {
     const plate = { zoom: PUSH_FROM + (still ? 0 : PUSH_BY * smoothstep(0, PUSH_SECONDS, this.time)), focusX: DAWN_FOCUS.x, focusY: DAWN_FOCUS.y };
-    const bounds = drawPlate(ctx, this.picture, { ...plate, alpha });
-    this.followPainting(bounds ?? dawnFrame({ w: STAGE_W, h: STAGE_H }, plate.zoom), still);
+    const frame = dawnFrame({ w: STAGE_W, h: STAGE_H }, plate.zoom, GARDEN.w / GARDEN.h);
+    const bounds = this.wind.draw(ctx, frame, this.time, alpha) ? frame : drawPlate(ctx, this.picture, { ...plate, alpha });
+    this.followPainting(bounds ?? frame, still);
     if (bounds) {
       ctx.save(); ctx.globalAlpha = alpha;
       this.garden.draw(ctx, bounds, this.time, still);
