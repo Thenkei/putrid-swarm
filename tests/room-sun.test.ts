@@ -69,6 +69,20 @@ function laid(log: Log): { readonly img: Source; readonly share: number }[] {
   });
 }
 
+/** The pieces of the sheet that a picture was made from, however many canvases lie between. */
+function madeOf({ canvas }: Source, painting: string): string[] {
+  const names = pictures(canvas?.log ?? []).flatMap(([, from, sx, sy]) => ((from as Source).key === `${painting}_sun`
+    ? Object.entries(ROOMS[painting]!).filter(([, piece]) => piece[0] === sx && piece[1] === sy).map(([name]) => name)
+    : madeOf(from as Source, painting)));
+  return [...new Set(names)];
+}
+
+/** How much of its sun a cloud takes from the room: the share at which the surfaces without any lie over it. */
+function clouded(painting: string, hours: number, t: number): number {
+  const bare = laid(draw(painting, hours, t).stage).filter(({ img }) => madeOf(img, painting).join() === 'floor-shade');
+  return Math.max(0, ...bare.map(({ share }) => share));
+}
+
 const seconds = (from: number, to: number, step = .25): number[] => Array.from({ length: Math.round((to - from) / step) }, (_, i) => from + i * step);
 /** The shares at which the pictures of a second lie over the room. */
 const shares = (painting: string, hours: number, t: number): number[] => laid(draw(painting, hours, t).stage).map(({ share }) => share);
@@ -118,7 +132,7 @@ it('leaves the room as it was painted in the morning while nothing stirs', () =>
     enter(painting, 9);
     const quiet = seconds(0, 150, 1).filter(t => !pictures(draw(painting, 9, t).stage).length);
     expect(quiet.length).toBeGreaterThan(12);
-    expect(quiet.length).toBeLessThan(150);
+    expect(quiet.length).toBeLessThan(75);
   }
 });
 
@@ -158,6 +172,18 @@ it('works its pictures out once, and then only copies them', () => {
   }
 });
 
+it('shakes the sun in a gust, and puts it out while a cloud goes by', () => {
+  enter('townhall', 9);
+  const gust = seconds(2, 6, .1).map(t => shares('townhall', 9, t));
+  expect(new Set(gust.map(all => all.join())).size).toBeGreaterThan(30);
+  expect(Math.max(...gust.flat())).toBeGreaterThan(.6);
+  // Out of step: the two halves of a surface are seldom as far from their place as each other.
+  expect(gust.filter(all => new Set(all.map(share => share.toFixed(2))).size > 3).length).toBeGreaterThan(20);
+  expect(clouded('townhall', 9, 3)).toBe(0);
+  expect(clouded('townhall', 9, overcast)).toBeGreaterThan(.75);
+  expect(clouded('townhall', 9, overcast)).toBeLessThan(1);
+});
+
 it('lets the sun through most of the time, and always when one comes in', () => {
   expect(seconds(0, 11).every(t => sunshine(t) === 1)).toBe(true);
   const hour = seconds(0, 3600);
@@ -166,6 +192,25 @@ it('lets the sun through most of the time, and always when one comes in', () => 
   // Clouds do not come by the clock.
   const comings = hour.filter(t => sunshine(t) < 1 && sunshine(t - .25) === 1);
   expect(new Set(comings.slice(1).map((t, i) => Math.round(t - comings[i]!))).size).toBeGreaterThan(8);
+});
+
+it('carries the sun further into the room as the day passes, and has none of it left by evening', () => {
+  const [sx, sy] = ROOMS.townhall!['floor-sun']!;
+  const places = [13, 15, 16, 17].map(hours => {
+    enter('townhall', 9);
+    draw('townhall', 9, 1);
+    const { within } = draw('townhall', hours, 2);
+    return within.find(([name, , x, y]) => name === 'drawImage' && x === sx && y === sy)![6] as number;
+  });
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(places.at(-1)! - places[0]!).toBeGreaterThan(4);
+  // In the same gust, nothing is left on the floor or the walls to tremble.
+  const trembling = (hours: number) => {
+    enter('townhall', hours);
+    return seconds(2, 6, .4).flatMap(t => laid(draw('townhall', hours, t).stage)).filter(({ img, share }) => share < 1 && madeOf(img, 'townhall').some(name => name.endsWith('-ground'))).length;
+  };
+  expect(trembling(16)).toBeGreaterThan(20);
+  expect(trembling(18.5)).toBe(0);
 });
 
 it('turns the light before the eyes of somebody in the room, and at once for somebody who comes in', () => {
@@ -187,7 +232,7 @@ it('turns the light of a room whose art comes in late, instead of changing it at
   enter('police', 16);
   expect(shares('shed', 16, still)).toEqual([]);
   const between = shares('shed', 16, still + .8);
-  expect(between.length).toBeGreaterThan(0);
+  expect(between.length).toBeGreaterThan(2);
   expect(between.every(share => share > .2 && share < .8)).toBe(true);
   expect(whole(shares('shed', 16, still + 2))).toBe(true);
 });
@@ -199,7 +244,7 @@ it('keeps still for somebody who asked for less motion, and still shows the hour
     for (const t of [0, 3.6, overcast]) expect(draw(painting, 9, t).stage).toEqual([]);
     enter(painting, 16);
     const afternoon = draw(painting, 16, 0);
-    expect(pictures(afternoon.stage).length).toBeGreaterThan(0);
+    expect(pictures(afternoon.stage).length).toBeGreaterThan(2);
     for (const t of [3.6, overcast]) expect(told(draw(painting, 16, t).stage)).toBe(told(afternoon.stage));
     expect(told(draw(painting, 18.5, 0).stage)).not.toBe(told(afternoon.stage));
   }

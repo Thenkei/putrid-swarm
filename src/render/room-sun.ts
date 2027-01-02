@@ -1,9 +1,15 @@
-// The day going by behind the windows of the seven rooms of the village. The sheet of each room (tools/room-sun.py) has
-// the glass of its window, without its bars nor what stands before it: the street turns from gold to blue behind them,
-// its branches lean in the wind and its leaves come down. All of it is made once for each hour, and laid over the
-// painting at its share of the moment. As long as it is morning and nothing stirs, nothing is drawn.
+// The day going by in the seven rooms of the village. They were painted in the sun of the morning. The sheet of each one
+// (tools/room-sun.py) has its floor, its walls and its benches without that sun, the shape the sun has there, and the
+// glass of its window. So the light trembles with the leaves outside, goes out behind a cloud, crosses the floor, turns
+// to gold and is gone by evening, while the street behind the bars goes from gold to blue.
+//
+// All of it is made once for each hour: the room in that light, the same with its sun and its branches where a gust
+// takes them, and behind a cloud. What a frame does is to lay these over the painting, each at its share of the moment:
+// two positions some pixels apart, one fading into the other, are a movement. As long as it is morning and nothing
+// stirs, nothing is drawn at all: the room is its painting.
 
 import { sprite, type Sprite } from '../engine/assets';
+import { sway } from './alive';
 import { place, type Piece, type Pieces, type Pivot } from './cutout';
 import { calmMotion } from './lighting';
 import { windOn } from './living-plate';
@@ -17,34 +23,43 @@ type Rgb = readonly [r: number, g: number, b: number];
 type Bough = readonly [x: number, y: number, r: number];
 
 interface Room {
+  /** Where the sun has gone on each surface by the end of the day, in pixels of the painting. What is not named only changes colour. */
+  readonly way: Readonly<Record<string, Pivot>>;
   readonly boughs: readonly Bough[];
 }
 
 const SHED: Room = {
+  way: { floor: [9, 4], bench: [8, -4], reveal: [0, 8] },
   // The window looks down on the village: nothing near enough to be seen moving.
   boughs: [],
 };
 
-// In pixels of the paintings.
+// In pixels of the paintings. The sun goes on into the room, away from the window it came through.
 const ROOMS: Readonly<Record<string, Room>> = {
   shed: SHED,
   shed_mower: SHED,
   garage: {
+    way: { floor: [9, -3] },
     boughs: [[95, 150, 28], [98, 192, 26], [135, 120, 28], [135, 172, 26], [170, 100, 26], [172, 150, 28], [208, 125, 28]],
   },
   hardware: {
+    way: { floor: [-8, 6], reveal: [0, 8] },
     boughs: [[768, 66, 28], [786, 106, 20], [825, 76, 28], [840, 98, 22], [874, 92, 27], [872, 140, 22], [826, 160, 24], [828, 206, 28], [870, 180, 22], [870, 218, 26]],
   },
   grocery: {
+    way: { floor: [-9, 5], aisle: [-8, 4], stall: [-9, 5], reveal: [0, 7] },
     boughs: [[892, 48, 24], [892, 88, 24], [895, 124, 22], [925, 52, 24], [926, 94, 26], [925, 132, 22], [962, 68, 26], [960, 108, 24], [990, 78, 24], [962, 146, 18], [990, 138, 20]],
   },
   post: {
+    way: { floor: [-8, 6], street: [-7, 5], racks: [-7, 4], reveal: [0, 8] },
     boughs: [[690, 36, 28], [735, 36, 30], [694, 76, 26], [736, 78, 28], [736, 114, 24], [794, 52, 28], [800, 88, 26], [836, 78, 24], [840, 112, 24]],
   },
   police: {
+    way: { cell: [-8, 6], counter: [6, 5], floor: [8, 5], door: [9, 2], reveal: [0, 7] },
     boughs: [[205, 140, 24], [205, 182, 24], [208, 222, 22], [235, 126, 24], [235, 168, 26], [235, 214, 26], [268, 110, 24], [268, 152, 26], [270, 196, 24], [298, 96, 22], [298, 140, 22], [300, 186, 22]],
   },
   townhall: {
+    way: { floor: [9, 5], wall: [5, 5], reveal: [0, 8] },
     boughs: [[205, 140, 30], [236, 132, 30], [232, 196, 26], [272, 114, 30], [268, 186, 28], [305, 96, 26], [305, 158, 32], [308, 206, 26], [304, 262, 28]],
   },
 };
@@ -53,6 +68,10 @@ const ROOMS: Readonly<Record<string, Room>> = {
 
 interface Hour {
   readonly at: number;
+  /** What the sun has left of the red, the green and the blue it had in the morning. */
+  readonly sun: Rgb;
+  /** How far it has gone across the floor: 0 where it was painted, 1 at the end of its way. */
+  readonly gone: number;
   /** The colours the street is seen through, at the top and at the foot of the glass, and how much of the night lies over it. */
   readonly high: Rgb;
   readonly low: Rgb;
@@ -60,15 +79,15 @@ interface Hour {
 }
 
 const DAY: readonly Hour[] = [
-  { at: 11, high: [1, 1, 1], low: [1, 1, 1], night: 0 },
-  { at: 13, high: [1, .99, .95], low: [1, .97, .88], night: 0 },
-  { at: 15, high: [1, .93, .78], low: [1, .9, .68], night: 0 },
-  { at: 16, high: [1, .87, .66], low: [1, .81, .5], night: 0 },
-  { at: 17, high: [1, .74, .66], low: [1, .72, .42], night: 0 },
-  { at: 17.5, high: [.88, .63, .75], low: [1, .74, .55], night: .1 },
-  { at: 18, high: [.5, .48, .82], low: [1, .62, .68], night: .18 },
-  { at: 18.5, high: [.22, .29, .5], low: [.42, .42, .58], night: .2 },
-  { at: 19, high: [.14, .2, .38], low: [.24, .29, .46], night: .24 },
+  { at: 11, sun: [1, 1, 1], gone: 0, high: [1, 1, 1], low: [1, 1, 1], night: 0 },
+  { at: 13, sun: [1, .98, .9], gone: .22, high: [1, .99, .95], low: [1, .97, .88], night: 0 },
+  { at: 15, sun: [1, .9, .66], gone: .48, high: [1, .93, .78], low: [1, .9, .68], night: 0 },
+  { at: 16, sun: [.98, .8, .48], gone: .64, high: [1, .87, .66], low: [1, .81, .5], night: 0 },
+  { at: 17, sun: [.86, .56, .24], gone: .84, high: [1, .74, .66], low: [1, .72, .42], night: 0 },
+  { at: 17.5, sun: [.6, .33, .12], gone: .93, high: [.88, .63, .75], low: [1, .74, .55], night: .1 },
+  { at: 18, sun: [.2, .1, .04], gone: 1, high: [.5, .48, .82], low: [1, .62, .68], night: .18 },
+  { at: 18.5, sun: [0, 0, 0], gone: 1, high: [.22, .29, .5], low: [.42, .42, .58], night: .2 },
+  { at: 19, sun: [0, 0, 0], gone: 1, high: [.14, .2, .38], low: [.24, .29, .46], night: .24 },
 ];
 /** Up to here the rooms are as they were painted. */
 const PAINTED = DAY[0]!.at;
@@ -77,6 +96,7 @@ const OVERCAST: Rgb = [.66, .7, .76];
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const scaled = ([r, g, b]: Rgb, k: number): Rgb => [r * k, g * k, b * k];
 const css = ([r, g, b]: Rgb): string => `rgb(${[r, g, b].map(v => Math.round(Math.min(1, v) * 255)).join(', ')})`;
 
 function hourAt(at: number): Hour {
@@ -86,7 +106,8 @@ function hourAt(at: number): Hour {
   const a = DAY[next - 1] ?? b;
   const t = a === b ? 0 : (at - a.at) / (b.at - a.at);
   return {
-    at, high: blend(a.high, b.high, t), low: blend(a.low, b.low, t), night: mix(a.night, b.night, t),
+    at, sun: blend(a.sun, b.sun, t), gone: mix(a.gone, b.gone, t),
+    high: blend(a.high, b.high, t), low: blend(a.low, b.low, t), night: mix(a.night, b.night, t),
   };
 }
 
@@ -212,6 +233,145 @@ function spot(c: Brush, x: number, y: number, r: number, core: number): void {
   soft.addColorStop(1, '#fff0');
   c.fillStyle = soft;
   c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+
+/** Soft spots strewn over a part of the painting: what is under them trembles together. */
+function strewn(piece: Piece, seed: number): Layer {
+  const layer = blank(piece);
+  const [, , w, h, left, top] = piece;
+  const r = 34;
+  for (let row = 0; row * r < h + r; row++) {
+    for (let column = row % 2; column * r < w + r; column += 2) {
+      spot(layer.c, left + (column + hash2(column, row, seed) * .8 - .4) * r, top + (row + hash2(row, column, seed + 1) * .8 - .4) * r, r, .35);
+    }
+  }
+  return layer;
+}
+
+// ───────────────────────────── The sun on a surface ─────────────────────────────
+
+/** Pieces of the sheet that make a surface. Only where the sun slides is there the shape of it and its light run everywhere. */
+interface Cut { readonly shade: Piece; readonly ground: Piece; readonly sun: Piece | undefined; readonly light: Piece | undefined }
+
+/** A surface at one hour: in its light, unless that is the painting's own, and its two halves as a gust leaves them. */
+interface Light { readonly now: Print | undefined; readonly blown: readonly Print[] }
+
+/** Where a gust takes the sun in each half of the spots, in pixels, and what is left of it there under the leaves. */
+const BLOWN: readonly Pivot[] = [[2.8, 1.3], [-2.6, 1.6]];
+const UNDER_LEAVES = .62;
+/** A patch of sun has a red rim in the paintings: this much of its green starts with the red, the rest further in with the blue. */
+const RIM = .45;
+
+class Surface {
+  /** The surface without its sun, and the light the painting has over it: together they are the painting. */
+  private readonly bare: Layer;
+  private readonly morning: Layer;
+  /** The same light as if the sun lay everywhere. */
+  private readonly everywhere: Layer | undefined;
+  /** The two halves that tremble out of step. Near what stands on the ground neither has anything: the light would spill over its ink. */
+  private readonly halves: readonly Layer[];
+  private readonly root: Pivot;
+  private readonly clouded: Print;
+  private light: Light;
+  private before: Light | undefined;
+
+  constructor(plate: Sprite, private readonly sheet: Sprite, private readonly cut: Cut, private readonly way: Pivot, private readonly seed: number, hour: Hour) {
+    const all = around(cut.shade, cut.ground);
+    const [, , w, h, left, top] = all;
+    this.root = [left + w / 2, top + h / 2];
+    this.bare = painted(plate, all);
+    place(this.bare.c, sheet, cut.shade);
+    const shade = blank(around(cut.shade));
+    place(shade.c, sheet, cut.shade);
+    this.clouded = new Print(shade);
+    this.morning = mixed(painted(plate, all), 'difference', c => lay(c, this.bare));
+    const ground = blank(all);
+    place(ground.c, sheet, cut.ground);
+    const spots = strewn(all, seed);
+    this.halves = (['destination-in', 'destination-out'] as const).map(how => mixed(copied(ground), how, c => lay(c, spots)));
+    this.everywhere = cut.sun && this.carriedOn(ground);
+    this.light = this.lit(hour);
+  }
+
+  turn(hour: Hour): void {
+    this.before = this.light;
+    this.light = this.lit(hour);
+  }
+
+  /** Where the sun was painted in full its light is the painter's own, and elsewhere what runs on from there, up to what stands on the ground. */
+  private carriedOn(ground: Layer): Layer {
+    const run = blank(ground.piece);
+    place(run.c, this.sheet, this.cut.light);
+    const floor = blank(ground.piece);
+    // Laid four times over itself, the soft edge of the ground is next to none.
+    for (let i = 0; i < 4; i++) lay(floor.c, ground);
+    within(run, floor);
+    const own = copied(this.morning);
+    for (const [dx, dy] of [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]] as const) {
+      mixed(own, 'destination-in', c => place(c, this.sheet, this.cut.sun, dx, dy));
+    }
+    const all = tinted(blank(ground.piece), [0, 0, 0]);
+    lay(all.c, run);
+    lay(all.c, own);
+    return all;
+  }
+
+  private lit(hour: Hour): Light {
+    const under = (sun: Layer, share: number): Layer => mixed(copied(this.bare), 'lighter', c => {
+      c.globalAlpha = share;
+      lay(c, sun);
+      c.globalAlpha = 1;
+    });
+    const left = smoothstep(PAINTED, PAINTED + 2, hour.at);
+    return {
+      now: hour.at > PAINTED ? new Print(mixed(under(this.sunAt(hour, left), 1), 'destination-in', c => place(c, this.sheet, this.cut.shade))) : undefined,
+      blown: hour.sun.some(Boolean) ? BLOWN.map((to, i) => new Print(within(under(this.sunAt(hour, 1, to), UNDER_LEAVES), this.halves[i]!))) : [],
+    };
+  }
+
+  /**
+   * The sun of an hour. As much of it as has `left` the place it was painted in is laid anew, a little further on: its
+   * shape alone goes there, or the grain of the wood that is in the painted light would no longer lie on that of the floor.
+   */
+  private sunAt(hour: Hour, left: number, [dx, dy]: Pivot = [0, 0]): Layer {
+    const { sun: [r, g, b], gone } = hour;
+    const sun = blank(this.morning.piece);
+    if (!this.everywhere) {
+      lay(sun.c, this.morning, dx, dy);
+      return tinted(sun, hour.sun);
+    }
+    lay(sun.c, this.morning);
+    tinted(sun, scaled(hour.sun, 1 - left));
+    if (left === 0) return sun;
+    const there = blank(sun.piece);
+    place(there.c, this.sheet, this.cut.sun, this.way[0] * gone + dx, this.way[1] * gone + dy);
+    const wide = copied(there);
+    lay(wide.c, there);
+    const rim = within(tinted(copied(this.everywhere), scaled([r, g * RIM, 0], left)), wide);
+    const heart = within(tinted(copied(this.everywhere), scaled([0, g * (1 - RIM), b], left)), within(copied(there), there));
+    return mixed(sun, 'lighter', c => {
+      lay(c, rim);
+      lay(c, heart);
+    });
+  }
+
+  /** `turned` is how far the last change of hour has come, and `cloud` how far a cloud has come over the sun. */
+  draw(ctx: Brush, t: number, cloud: number, turned: number): void {
+    const { before, light } = this;
+    if (before && turned < 1) this.lay(ctx, before, t, 1, 1 - turned);
+    this.lay(ctx, light, t, turned, turned);
+    faded(ctx, CLOUDED * cloud, this.clouded);
+  }
+
+  private lay(ctx: Brush, { now, blown }: Light, t: number, there: number, moving: number): void {
+    faded(ctx, there, now);
+    for (const [i, half] of blown.entries()) faded(ctx, moving * this.shaken(i, t), half);
+  }
+
+  /** How far a half of the spots is from where the sun falls in still air, 0 to 1: it shakes as hard as the wind blows. */
+  private shaken(i: number, t: number): number {
+    return smoothstep(0, .5, gust(this.root, t, .35 * i)) * (.5 + .5 * sway(t, .83 + .24 * i, this.seed + 5 * i));
+  }
 }
 
 // ───────────────────────────── The street behind the glass ─────────────────────────────
@@ -363,6 +523,7 @@ const TURNING = 1.6;
 const BEHIND_BOARDS = 'boards-seen';
 
 class RoomSun {
+  private readonly surfaces: readonly Surface[];
   private readonly panes: readonly Pane[];
   private readonly gap: Layer | undefined;
   /** The hour the light turns from, and the second it began to. */
@@ -374,10 +535,13 @@ class RoomSun {
 
   constructor(private readonly painting: string, readonly plateKey: string, plate: Sprite, private readonly sheet: Sprite, private hours: number) {
     const pieces = PIECES[painting]!;
-    const { boughs } = ROOMS[painting]!;
+    const { way, boughs } = ROOMS[painting]!;
     const hour = this.shown = hourAt(hours);
     this.from = hours;
     const names = Object.keys(pieces);
+    this.surfaces = names.filter(name => name.endsWith('-shade')).map(name => name.slice(0, -'-shade'.length)).map((name, i) => new Surface(plate, sheet, {
+      shade: pieces[`${name}-shade`]!, ground: pieces[`${name}-ground`]!, sun: pieces[`${name}-sun`], light: pieces[`${name}-light`],
+    }, way[name] ?? [0, 0], 20 + i, hour));
     this.panes = names.filter(name => !name.includes('-'))
       .map(name => new Pane(plate, sheet, pieces[name]!, name === 'glass' ? boughs : [], YARD.includes(name) ? YARD_SHARE : 1, hour));
     const gap = pieces[BEHIND_BOARDS];
@@ -394,7 +558,7 @@ class RoomSun {
     this.from = atOnce ? hours : this.hours;
     this.since = atOnce ? t - TURNING : t;
     this.hours = hours;
-    for (const pane of this.panes) pane.turn(hourAt(hours));
+    for (const part of [...this.surfaces, ...this.panes]) part.turn(hourAt(hours));
   }
 
   draw(ctx: Brush, hours: number, t: number): void {
@@ -403,6 +567,7 @@ class RoomSun {
     const turned = still ? 1 : smoothstep(0, TURNING, t - this.since);
     this.shown = hourAt(mix(this.from, hours, turned));
     const cloud = still ? 0 : cloudAt(t) * (1 - smoothstep(16.5, 17.5, this.shown.at));
+    for (const surface of this.surfaces) surface.draw(ctx, t, cloud, turned);
     for (const pane of this.panes) pane.draw(ctx, this.shown, t, cloud, turned, still);
   }
 

@@ -37,6 +37,8 @@ GREY = (.114, .587, .299)
 WARMTH = (-1, 0, 1)
 # How far the sun is carried on behind what stands before it, and over how many pixels it stops moving near an edge.
 BEHIND, CALM = 14, 3.5
+# How dark a drawing may be, in hundredths, where no stroke of ink can be.
+FAINT = -8
 # How many pixels of the painting one pixel of a light without drawing stands for.
 COARSE = 4
 
@@ -296,6 +298,9 @@ def sun_off(picture, zone):
     if not zone.plain:
         lead = np.where(sunlit[..., None], in_sun * strength, 0).astype(np.float32)
         sewn = sewn_in(drawing.astype(np.float32), hole & ~kept, source | thin(kept, 1), lead, sunlit.astype(np.float32) * .15)
+        if zone.own:
+            # Only a rim is sewn here, along what stands in the sun: the ink of its outline would run on as whiskers.
+            sewn = np.where(kept[..., None], sewn, np.maximum(sewn, FAINT))
         new = np.exp(np.log(tone + 1) + sewn / 100) - 1
     for points, width, colour in zone.redrawn:
         new = ink(new, [(x - window[1].start, y - window[0].start) for x, y in points], width, colour)
@@ -369,7 +374,7 @@ GARAGE = Room(
         "floor": (
             Sunny(on=(GARAGE_FLOOR,), less=([(421, 606), (440, 588), (470, 566), (480, 574), (452, 596), (431, 612)],), grain=(GARAGE_SHADE,), sun=163,
                   own=True, ink_everywhere=True, ink=.62, lines=(KERB,)),
-            Sunny(on=([(325.5, 632.5), (340, 626), (333, 644.5)],), tone=(GARAGE_SHADE,), sun=163, past=0, plain=True),
+            Sunny(on=([(322.5, 631), (328, 626), (334, 625), (341, 624.5), (333, 644.5)],), tone=(GARAGE_SHADE,), sun=163, past=0, plain=True),
             Sunny(on=([(367, 700), (372, 690), (400, 701.5), (440, 715.5), (458, 722), (480, 732), (505, 742), (530, 752), (552, 762), (575, 770), (600, 780),
                        (610, 792), (340, 792), (340, 771), (345, 768), (368, 758), (378, 750), (377.5, 735), (371.5, 729), (370, 722)],),
                   leaves=(box(375, 740, 420, 764), box(425, 716, 492, 752), box(478, 726, 548, 792), box(548, 765, 612, 792)), leaf_shade=.72, leaf_blue=.7,

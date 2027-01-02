@@ -3138,7 +3138,7 @@
   "garage_sun": {
     "file": "sprites/garage_sun.webp",
     "w": 512,
-    "h": 1052
+    "h": 1050
   },
   "shed_sun": {
     "file": "sprites/shed_sun.webp",
