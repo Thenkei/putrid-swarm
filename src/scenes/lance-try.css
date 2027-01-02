@@ -1,0 +1,5 @@
+/* The lance tried at midday, over the painting of the kitchen and under its daylight (lance-try.ts). */
+.lance-flame, .lance-gloom, .lance-glow { position:absolute; pointer-events:none; }
+.lance-gloom, .lance-glow { inset:0; opacity:0; }
+.lance-gloom { background:#6a5a66; mix-blend-mode:multiply; }
+.lance-glow { background:radial-gradient(ellipse var(--reach) at var(--from), var(--fire), color-mix(in srgb, var(--fire) 40%, transparent) 42%, transparent); mix-blend-mode:color-dodge; }
