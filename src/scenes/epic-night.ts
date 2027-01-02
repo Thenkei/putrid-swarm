@@ -11,7 +11,7 @@ import { leaveScene, livedScene, type Lived } from './lived-scene';
 import { AT_DOOR, AT_WALL, HOB, HOB_UNDER_ROD } from './refuge-room';
 import { stoveReturn } from './stove-return';
 import { caughtAtLock, prepareHands } from './caught-at-lock';
-import { kitchenBolts, watchKitchenDoor } from './kitchen-bolts';
+import { kitchenBolts, watchKitchenDoor, type KitchenDoor, type StovePlace } from './kitchen-bolts';
 import darkroomPlate from '../assets/darkroom-paper.webp';
 import kitchenPlate from '../assets/epic-kitchen.webp';
 import kitchenEmptyPlate from '../assets/epic-kitchen-night-empty.webp';
@@ -102,6 +102,10 @@ type Spot = Detail & { finding?: FindingId };
 interface Offer { at: { x: number; y: number }; choices: HTMLButtonElement[]; point?: number }
 const KITCHEN_NIGHT: Readonly<Record<NightKitchenPicture, string>> = {
   night: kitchenPlate, nightStoveAtDoor: kitchenDoorPlate, nightBottleOnStove: kitchenBottlePlate, nightRodOnStove: kitchenRodPlate, nightLanceOnStove: kitchenLancePlate, nightStoveGone: kitchenEmptyPlate,
+};
+/** Where the stove is on each of them. */
+const STOVE_STANDS: Readonly<Record<NightKitchenPicture, StovePlace>> = {
+  night: 'wall', nightStoveAtDoor: 'door', nightBottleOnStove: 'bottled', nightRodOnStove: 'bottled', nightLanceOnStove: 'bottled', nightStoveGone: 'gone',
 };
 
 /** Hugo on the porch, drawn facing left with the lance: its size in the yard, and where its feet, the lance's tip and the hose's end are. */
@@ -767,7 +771,8 @@ export class EpicNight {
     };
   }
 
-  private kitchen(manual = false) {
+  /** `since` is how long they have been at the door, when he only takes a step back from it. */
+  private kitchen(manual = false, since?: number) {
     const ready = stoveReady(this.app.state!);
     const reserved = stoveReserved(this.app.state!);
     // A stove reserved before its trip was recorded is by the door all the same.
@@ -777,6 +782,9 @@ export class EpicNight {
     // A day that ran out left the work where it was: the stove is in front of the door, as far along as it got.
     const stage = kitchenStage(this.app.state!);
     const picture = nightKitchenPicture(stage), plate = KITCHEN_NIGHT[picture];
+    let door: KitchenDoor | undefined;
+    /** The door of the room as it has just been painted. They do not stop pushing at it while he moves about the room. */
+    const watchDoor = (image: HTMLImageElement) => { this.clock = (door = watchKitchenDoor(image, STOVE_STANDS[picture], door?.time ?? since)).update; };
     // He fires from the front door's own porch: the picture is the yard on that side, with him and the stove in it.
     const facing: SectorId = 'portail';
     const hero = pictureOf(porchHeroArt), runner = pictureOf(porchFleeArt);
@@ -1000,9 +1008,9 @@ export class EpicNight {
         L('La jauge tremble déjà. Une seule sortie par bouteille, même si tu rentres tout de suite. Huit flambées au mieux. Dans ton dos, la porte va claquer. Si tu rates la serrure, ils te rattraperont sur le perron.',
           'The gauge is already shaking. One outing per bottle, even if you come straight back. Eight bursts at best. The door will slam behind you. Miss the lock and they’ll catch you on the porch.'), false);
       // He is in the doorway: both things he can do are at the door, and the painting is held on it.
-      this.paint(plate, KITCHEN_RATIO, [], {
-        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz', 'Open the gas'), outside), choice(L('Refermer la porte', 'Shut the door again'), manual ? this.close : () => this.kitchen())],
-      }, { ...KITCHEN_DOOR, scale: 1.5 });
+      watchDoor(this.paint(plate, KITCHEN_RATIO, [], {
+        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz', 'Open the gas'), outside), choice(L('Refermer la porte', 'Shut the door again'), manual ? this.close : () => this.kitchen(false, door?.time))],
+      }, { ...KITCHEN_DOOR, scale: 1.5 }).image);
     };
     if (manual) { stepOut(); return; }
     this.field.style.backgroundImage = 'url("' + plate + '")';
@@ -1038,7 +1046,7 @@ export class EpicNight {
       choice(L('Tirer les verrous', 'Slide the bolts'), bolt),
     ];
     // Pushed out by day, the stove waits on the porch and the kitchen keeps its pale rectangle; otherwise it never left its wall.
-    const kitchen = this.paint(plate, KITCHEN_RATIO, [
+    watchDoor(this.paint(plate, KITCHEN_RATIO, [
       { finding: 'latch', ...KITCHEN_DOOR, shape: DOOR_SHAPE[picture], label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
       reserved
         ? { x: 12, y: 52, shape: STOVE_SHAPE[picture], label: L('Regarder la place de la gazinière', 'Look at where the stove stood'),
@@ -1053,8 +1061,7 @@ export class EpicNight {
               : rigDone(this.app.state!, 'dial')
                 ? L('Montée, réglée, et toujours dans ta cuisine, du mauvais côté de la porte. Ce n’est pas maintenant que tu vas l’ouvrir pour la sortir.', 'Built, set, and still in your kitchen, on the wrong side of the door. This is no time to open it and push the thing out.')
                 : L('La lance est en travers du couvercle, le bouton pas réglé. Tu ne vas pas craquer des allumettes maintenant pour trouver le bon cran. À chaque coup, la porte cogne dedans.', 'The lance lies across the lid, the dial not set. You are not going to strike matches now to find the right notch. At every knock the door bangs into it.') },
-    ], { at: KITCHEN_DOOR, point: 0, choices: atDoor });
-    this.clock = watchKitchenDoor(kitchen.image, stage === 'pulled' ? 'stove' : stage === 'bottle' || stage === 'rod' || stage === 'lance' ? 'bottle' : undefined);
+    ], { at: KITCHEN_DOOR, point: 0, choices: atDoor }).image);
   }
 
   /**
@@ -1186,14 +1193,17 @@ export class EpicNight {
    */
   private overTheSill() {
     this.stage(L('Cuisine', 'Kitchen'), '', false);
-    this.paint(KITCHEN_NIGHT[nightKitchenPicture(kitchenStage(this.app.state!))], KITCHEN_RATIO, []);
+    const picture = nightKitchenPicture(kitchenStage(this.app.state!));
+    // They are still at the door, between two blows: he gets his breath back first.
+    const door = watchKitchenDoor(this.paint(KITCHEN_NIGHT[picture], KITCHEN_RATIO, []).image, STOVE_STANDS[picture], .7);
     audio.play('rail_creak', .95, .86);
     const beats: Array<readonly [at: number, then: () => void]> = [
       [.36, () => audio.play('effort_breath', .6)],
       [.85, () => say('vo_stove_in', { interrupt: true })],
       [2.6, this.close],
     ];
-    this.clock = () => {
+    this.clock = dt => {
+      door.update(dt);
       while (beats.length > 0 && this.elapsed >= beats[0]![0]) beats.shift()![1]();
     };
   }
