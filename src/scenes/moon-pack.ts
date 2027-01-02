@@ -762,10 +762,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         once('slip',m>=RESCUE.look+.8,()=>audio.play('hedge_leaves',.5));
         once('far',m>=RESCUE.gone-.3,()=>howl(.24,1.06));
         if(m>=RESCUE.close && m<RESCUE.wide){
-          const push=smoothstep(RESCUE.close,RESCUE.wide,m);
-          drawReunion(ctx,reunion,still()?.45:push);
-          once('breath',m>=RESCUE.close+.9,()=>air.puff(446/AIR,196/AIR,54,'rgba(226, 232, 236, 0.4)',10,-18));
-          once('breath2',m>=RESCUE.close+2.1,()=>air.puff(452/AIR,206/AIR,46,'rgba(226, 232, 236, 0.36)',-8,-16));
+          drawReunion(ctx,reunion,still()?undefined:m-RESCUE.close);
           vignette(ctx,.3);
           ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx); ctx.restore();
           whip(m<RESCUE.close+WHIP/2?900*(1-(m-RESCUE.close)/(WHIP/2))**2:m>RESCUE.wide-WHIP/2?-900*((m-RESCUE.wide+WHIP/2)/(WHIP/2))**2:0,WHIP/2);
@@ -808,8 +805,6 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       }
     } else {
       woodClock+=dt; air.update(dt);
-      once('breath',time>=2.9,()=>air.puff(206/AIR,196/AIR,40,'rgba(226, 232, 236, 0.4)',12,-14));
-      once('breath2',time>=3.3,()=>air.puff(262/AIR,200/AIR,40,'rgba(226, 232, 236, 0.4)',-12,-14));
       once('growl',time>=3.1,()=>audio.play('wolf_lunge',.5,.8));
       once('door',time>=3.9,()=>audio.play('door',.9));
       framed(ctx,still()?{x:300,y:250,zoom:1.3}:blend(WIDE,{x:236,y:262,zoom:1.44},smoothstep(0,4.4,time)),tremor(woodClock,still()?0:5*Math.exp(-Math.max(0,time-3.9)*8)*(time>=3.9?1:0)),

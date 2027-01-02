@@ -172,7 +172,7 @@ describe('the picture of the howl', () => {
       const art = artIn(pictureAt(route, t));
       expect(art).not.toContain(SHEET);
       expect(art.filter(key => key === 'epic_pack_art')).toHaveLength(2);
-      expect(art.filter(key => key === 'epic_cub_moves')).toHaveLength(1);
+      expect(art).toContain('epic_cub_alive');
     }
   });
 });

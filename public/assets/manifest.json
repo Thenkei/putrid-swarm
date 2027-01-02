@@ -3084,5 +3084,15 @@
     "file": "sprites/epic_wolf_howl.webp",
     "w": 1150,
     "h": 713
+  },
+  "epic_cub_alive": {
+    "file": "sprites/epic_cub_alive.webp",
+    "w": 340,
+    "h": 127
+  },
+  "epic_pack_reunion": {
+    "file": "sprites/epic_pack_reunion.webp",
+    "w": 560,
+    "h": 587
   }
 }

@@ -1,7 +1,9 @@
 import { clamp01, smoothstep } from '../core/math';
+import { sprite } from '../engine/assets';
 import { blend, felledCel, FRAME, glints, moveStride, ownGround, parent, plate, pup, risingCel, runningCel, straggler, thrownCel, WIDE, type Body, type Cel, type Shot, type Spot } from './moon-hollow';
 import { wolfBreath, wolfLeapCel } from './moon-pack';
 import { attending, bearing, cubListens, howlBreath, howlCel, howlingParent, howlShot, listeningCub, moonlight, MOON_HOWL } from './pack-howl';
+import { drawEmbrace, REUNION_SHEET } from './moon-reunion';
 
 /** The close-up comes in the silence after the howl, and the rest follows from there. */
 const CLOSE = MOON_HOWL.over;
@@ -208,7 +210,7 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
   const cubFace = looking ? -1 : leaving ? 1 : run > 0 && run < 1 ? (met.cub.x > start.cub.x ? 1 : -1) : run >= 1 ? met.cubFace : start.cub.x < 540 ? 1 : -1;
   const listening = cubListens(t, met.cubFace > 0);
   if (listening) figures.push({ y: cubAt.y + .2, draw: () => listeningCub(ctx, listening, cubAt, cubScale) });
-  else if (slips < 1) figures.push({ y: cubAt.y + .2, draw: () => pup(ctx, cubAt, cubScale, cubFace, clock, cubMoving, run > 0 ? 0 : .8, run > 0 ? 0 : 1) });
+  else if (slips < 1) figures.push({ y: cubAt.y + .2, draw: () => pup(ctx, cubAt, cubScale, cubFace, clock, cubMoving, run > 0 ? 0 : .8, run > 0 ? 0 : 1, looking ? d - 1.25 : undefined) });
 
   ctx.save();
   if (leaving) behindOak(ctx);
@@ -222,13 +224,26 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
   if (t < RESCUE.burst + .1) glints(ctx, 716, 199, 4.6 + 2.2 * smoothstep(RESCUE.hit, RESCUE.burst, t), Math.max(.55, peer) * (1 - smoothstep(RESCUE.burst - .04, RESCUE.burst + .1, t)), '#e8b65a');
 }
 
-/** A painting held close: the nose that comes down to the cub's. `push` leans in from 0 to 1. */
-export function drawReunion(ctx: CanvasRenderingContext2D, painting: HTMLImageElement, push: number) {
+/** What is seen of the painting of the close shot, in its own 1440 pixels: as it opens, with the moon and the father on his
+ * wall whole, as it ends on the two of them, and held when movement is reduced. The old gate and its chain stay out of
+ * the frame: this is the clearing, seen from the ground. */
+const OPENS = { x: 148, y: 6, w: 1100 }, ENDS = { x: 292, y: 137, w: 800 }, HELD = { x: 227.4, y: 92.6, w: 933.3 };
+/** The camera waits for their noses to meet, and the notebook for its picture, before it goes in. */
+const WAITS = .7;
+
+/** The mother's nose comes down to the cub's, `since` seconds after the shot began; nobody moves when that is undefined. */
+export function drawReunion(ctx: CanvasRenderingContext2D, painting: HTMLImageElement, since?: number) {
   ctx.fillStyle = '#0b1016'; ctx.fillRect(0, 0, FRAME.w, FRAME.h);
   if (!painting.naturalWidth) return;
-  // The old gate and its chain stay out of the frame: this is the clearing, seen from the ground.
-  const w = mix(676, 470, push), h = w * FRAME.h / FRAME.w;
-  const x = mix(98, 196, push), y = mix(30, 92, push);
-  const k = painting.naturalWidth / FRAME.w;
-  ctx.drawImage(painting, x * k, y * k, w * k, h * k, 0, 0, FRAME.w, FRAME.h);
+  const push = since === undefined ? 0 : smoothstep(WAITS, RESCUE.wide - RESCUE.close, since);
+  const from = since === undefined ? HELD : OPENS, to = since === undefined ? HELD : ENDS;
+  const x = mix(from.x, to.x, push), y = mix(from.y, to.y, push), w = mix(from.w, to.w, push);
+  ctx.drawImage(painting, x, y, w, w * FRAME.h / FRAME.w, 0, 0, FRAME.w, FRAME.h);
+  const pieces = sprite(REUNION_SHEET);
+  if (since === undefined || !pieces) return;
+  ctx.save();
+  ctx.scale(FRAME.w / w, FRAME.w / w);
+  ctx.translate(-x, -y);
+  drawEmbrace(ctx, painting, pieces, since);
+  ctx.restore();
 }

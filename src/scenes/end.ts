@@ -56,6 +56,9 @@ export interface EndOptions {
   readonly swarmTime?: number;
 }
 
+/** What is seen of the house under the moon (moon-outside-barn.webp, 1536 x 719): all of it up to the well, which a stage less wide than the painting would cut in two. */
+const MOON_PORCH = { x: 0, y: 4, w: 1254 } as const;
+
 /** The swarm picture fades in from where the last scene left it: this many seconds into it. */
 const SWARM_SECONDS = 9;
 
@@ -398,7 +401,8 @@ export class EndScene implements Scene {
       return;
     }
     if (state?.fate === 'outside' || state?.fate === 'werewolves') {
-      if (this.moonLane.complete && this.moonLane.naturalWidth) ctx.drawImage(this.moonLane, 0, 0, STAGE_W, STAGE_H);
+      const { x, y, w } = MOON_PORCH;
+      if (this.moonLane.complete && this.moonLane.naturalWidth) ctx.drawImage(this.moonLane, x, y, w, w * STAGE_H / STAGE_W, 0, 0, STAGE_W, STAGE_H);
       return;
     }
     if (state?.fate) {

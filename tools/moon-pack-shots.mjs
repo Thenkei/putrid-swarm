@@ -18,6 +18,18 @@ async function run(mode) {
   const button=name=>page.getByRole('button',{name,exact:true});
   const click=el=>phone?el.tap():el.click();
   const resume=()=>click(page.getByRole('button',{name:/^(▶ )?Continuer$/}));
+  // A lost night goes dark on its last picture: once that one is up, the desk is not to be seen again.
+  const watchDesk=()=>page.evaluate(()=>{
+    const ui=document.getElementById('ui');
+    window.deskSeen=0;
+    const look=()=>{
+      const last=ui.querySelector('.moon-screen')?.closest('.epic-night');
+      if(ui.querySelector('.night-desk')&&ui.style.opacity!=='0'&&(!last||last.classList.contains('put-away')))window.deskSeen++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const deskHidden=async()=>assert.equal(await page.evaluate(()=>window.deskSeen),0,'the desk shows between the lost night and its end');
   try {
     let state={...newGame(54),day:mode==='day1'?1:6,hoursLeft:0};
     const waitAtDoor=mode==='track'||mode==='keys';
@@ -57,9 +69,9 @@ async function run(mode) {
       await shot('passage');await page.keyboard.press('Space');
       await scene.locator('..').locator('[data-outcome=outside]').waitFor();
       await page.getByText(/Le rôdeur te saisit/).waitFor();
-      await page.waitForTimeout(550);await shot('attaque');
+      await page.waitForTimeout(550);await shot('attaque');await watchDesk();
       const end=page.getByRole('heading',{name:'À deux pas du perron'});
-      await end.waitFor();await page.waitForTimeout(1000);await shot('fin');
+      await end.waitFor();await deskHidden();await page.waitForTimeout(1000);await shot('fin');
       await page.reload();await resume();await end.waitFor();
       await click(button('Rejouer cette nuit'));await button('Prendre le poste').waitFor();return;
     }
@@ -121,8 +133,8 @@ async function run(mode) {
       await page.waitForTimeout(1500);await shot('cri');
       await page.waitForTimeout(2600);await shot('yeux');
       await page.locator('.moon-screen[data-phase=revenge]').waitFor();
-      await page.waitForTimeout(3000);await shot('parents');
-      await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();
+      await page.waitForTimeout(3000);await shot('parents');await watchDesk();
+      await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();await deskHidden();
       await shot('fin');
       await page.reload();await resume();
       await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();

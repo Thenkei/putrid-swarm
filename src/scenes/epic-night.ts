@@ -1334,8 +1334,9 @@ export class EpicNight {
       },
       leave: () => {
         this.outside = false;
-        this.close();
+        // The last picture of a lost night goes dark with the screen, and leaves with the night: closed here, it would show the desk.
         if (this.app.state?.phase === 'lost') goEnd(this.app, { firstTime });
+        else this.close();
       }
     });
   }

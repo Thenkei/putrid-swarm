@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 import { ALL_ENDINGS, CHAPTERS, ENDINGS, REACHABLE_ENDINGS, RETIRED, endingId, mergeSeen, parseOrchardLegacy, parseSeen, tallyOf, withSeen, type EndingId } from '../src/core/endings';
+import { newGame } from '../src/core/game';
 import { isFate, type Ending } from '../src/core/orchard';
+import { STAGE_H, STAGE_W, type App } from '../src/engine/app';
+import { EndScene } from '../src/scenes/end';
+import { recorder } from './canvas';
+
+// The buttons of the end page lead to every other scene; its picture needs none of them.
+vi.mock('../src/scenes/flow', () => ({}));
+vi.mock('../src/scenes/finale', () => ({}));
+vi.mock('../src/scenes/credits', () => ({}));
+vi.mock('../src/scenes/rewind', () => ({}));
 
 describe('the endings: one list for the whole game', () => {
   it('lists every chapter’s endings once, under the chapter’s name', () => {
@@ -55,5 +66,28 @@ describe('the endings: reading what a browser kept', () => {
     expect(tallyOf(['finale.rampage'])).toEqual({ seen: 0, total: REACHABLE_ENDINGS.length });
     expect(tallyOf(['finale.rampage', 'finale.desk'], 'finale')).toEqual({ seen: 1, total: 3 });
     expect(tallyOf(['finale.desk', 'finale.dawn', 'finale.chord'], 'finale')).toEqual({ seen: 3, total: 3 });
+  });
+});
+
+describe('the last picture of a night lost under the moon', () => {
+  const painting = { w: 0, h: 0 };
+  beforeAll(async () => {
+    const { width = 0, height = 0 } = await sharp('src/assets/moon-outside-barn.webp').metadata();
+    Object.assign(painting, { w: width, h: height });
+    vi.stubGlobal('Image', class { src = ''; complete = true; naturalWidth = width; naturalHeight = height; });
+  });
+
+  it.each(['outside', 'werewolves'] as const)('is the house in its own proportions, as large as the stage: %s', fate => {
+    const state = { ...newGame(54), phase: 'lost' as const, fate };
+    const scene = new EndScene({ state, history: () => [] } as unknown as App);
+    const { ctx, log, depth } = recorder();
+    scene.render(ctx);
+    expect(depth()).toBe(0);
+    const drawn = log.filter(([name]) => name === 'drawImage');
+    expect(drawn).toHaveLength(1);
+    const [x, y, w, h, ...on] = drawn[0]!.slice(2) as [number, number, number, number, ...number[]];
+    expect(on).toEqual([0, 0, STAGE_W, STAGE_H]);
+    expect(w / h).toBeCloseTo(STAGE_W / STAGE_H, 5);
+    expect([x >= 0, y >= 0, x + w <= painting.w, y + h <= painting.h]).toEqual([true, true, true, true]);
   });
 });
