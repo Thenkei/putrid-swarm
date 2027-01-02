@@ -224,7 +224,7 @@ describe('a gust over the garden', () => {
     for (const picture of [MOWN, WILD]) {
       const { at } = watched(picture);
       let before = new Map<string, readonly Point[]>();
-      for (const time of seconds(0, 18)) {
+      for (const time of seconds(0, 18, 1 / 30)) {
         const pieces = laid(at(time)), now = new Map(pieces.map(({ name, part, corners }) => [`${name} in ${part}`, corners]));
         const boxes = [...new Set(pieces.map(({ part }) => part))].map((part) => ({ part, box: part.split(' ').map(Number) as [number, number, number, number] }));
         for (const { name, corners } of pieces) {
