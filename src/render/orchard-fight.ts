@@ -41,7 +41,7 @@ export interface Pose {
   readonly thrust: number;
   readonly sole: number;
   readonly farFoot: number;
-  /** 0 open, 1 shut. */
+  /** Its eye: 0 open, .5 narrowed, 1 shut. */
   readonly lids: number;
 }
 
@@ -77,7 +77,7 @@ const MOVES = {
     seconds: .28, jerk: .42,
     head: u => -2.6 * held(u, 0, .4, .6, 1), back: u => 6.5 * held(u, 0, .42, .62, 1),
     pull: u => -4 * held(u, 0, .14, .14, .3) + 10 * held(u, .14, .46, .6, 1),
-    shin: u => 9 * held(u, 0, .4, .6, 1), sole: u => 16 * held(u, .1, .45, .6, 1), lids: u => held(u, .1, .35, .7, 1),
+    shin: u => 9 * held(u, 0, .4, .6, 1), sole: u => 16 * held(u, .1, .45, .6, 1), lids: u => .5 * held(u, .1, .35, .7, 1),
   },
   /** The same, and it does not let go: it trembles with it. */
   strain: {
@@ -94,7 +94,7 @@ const MOVES = {
   /** Longer and smaller: it will not open its mouth. */
   worry: {
     seconds: .5, jerk: .3,
-    head: u => 4.4 * wag(u, 3), back: u => 5.5 * wag(u, 3), pull: u => 4 * held(u, 0, .2, .8, 1), lids: u => held(u, .04, .14, .86, 1),
+    head: u => 4.4 * wag(u, 3), back: u => 5.5 * wag(u, 3), pull: u => 4 * held(u, 0, .2, .8, 1), lids: u => .5 * held(u, .04, .14, .86, 1),
   },
   /** Both hind legs gathered under it, and off the arm. */
   kick: {
@@ -171,6 +171,8 @@ const yank = (since: number): number =>
 const wearied = (since: number): number => (since < 0 ? 0 : smoothstep(0, .12, since) * Math.exp(-1.1 * since));
 
 const ofAll = (tugs: readonly number[], t: number, one: (since: number) => number): number => tugs.reduce((sum, tug) => sum + one(t - tug), 0);
+/** It winces at each pull, and through a series of them it does not open its eye. */
+const winced = (t: number, tugs: readonly number[]): number => Math.max(0, ...tugs.map(tug => held(t - tug, .02, .06, .3, .42)));
 const hanging = (t: number, tugs: readonly number[]): number => Math.min(1, ofAll(tugs, t, wearied) * .3);
 
 /** Nearly `v`, and never past `most`: what is asked of it beyond that is lost in its neck. */
@@ -246,7 +248,7 @@ export function fighting(t: number, tugs: readonly number[]): Pose {
     thrust: 1 + effort(t, 'thrust'),
     sole: effort(t, 'sole') + loose.legs * .8 + settled(t, 5, 5) + 8 * low,
     farFoot: loose.farFoot * 1.1 + effort(t - .025, 'shin') * 1.1,
-    lids: Math.min(1, effort(t, 'lids')),
+    lids: Math.max(Math.min(1, effort(t, 'lids')), .5 * winced(t, tugs)),
   };
 }
 
@@ -328,27 +330,45 @@ function drawHindLeg(ctx: CanvasRenderingContext2D, art: Sheet, pose: Pose): voi
   ctx.restore();
 }
 
+/** The sleeve as it was before its teeth were in it: the arm alone was painted torn. */
+export const drawUnbitten = (ctx: CanvasRenderingContext2D, art: Sheet): void => place(ctx, art, FIGHT_PIECES.unbitten);
+
 /** Where its teeth go in, how long a drop is seen for, and how fast it falls, in pixels of the cel. */
 const WOUND: Pivot = [286, 296];
-const FALL = { seconds: .5, pull: 1100 } as const;
+const FALL = { seconds: .55, pull: 1100 } as const;
+
+/** A drop in the air, as round as `size` in front and drawn out `long` behind it. */
+function drop(ctx: CanvasRenderingContext2D, size: number, long: number): void {
+  ctx.beginPath();
+  ctx.moveTo(-long, 0);
+  ctx.quadraticCurveTo(-size, -size, 0, -size);
+  ctx.arc(0, 0, size, -Math.PI / 2, Math.PI / 2);
+  ctx.quadraticCurveTo(-size, size, -long, 0);
+  ctx.fill();
+  ctx.stroke();
+}
 
 /** The drops that leave the wound at each jerk and at each pull of the arm: up over the sleeve, away from its face, and down. */
 export function drawDrops(ctx: CanvasRenderingContext2D, t: number, tugs: readonly number[]): void {
   if (t < 0) return;
   ctx.save();
-  ctx.fillStyle = '#7c150b';
-  for (const [nth, at] of [...tugs, ...JERKS].entries()) {
+  ctx.fillStyle = '#93240f';
+  ctx.strokeStyle = '#5c170b';
+  ctx.lineWidth = .5;
+  // A drop takes its path from its place in this list: the pulls come last, so that one more changes none of those in the air.
+  for (const [nth, at] of [...JERKS, ...tugs].entries()) {
     const since = t - at;
     if (since <= 0 || since >= FALL.seconds) continue;
-    for (let i = 0; i < 5; i++) {
-      const way = -1.45 + 1.7 * hash2(nth, i, 51);
-      const speed = 190 + 330 * hash2(nth, i, 52);
+    for (let i = 0; i < 9; i++) {
+      const way = -1.15 + 1.5 * hash2(nth, i, 51);
+      const speed = 200 + 420 * hash2(nth, i, 52);
       const [vx, vy] = [Math.cos(way) * speed, Math.sin(way) * speed + FALL.pull * since];
-      const size = 1.5 + 2 * hash2(nth, i, 53) ** 2;
-      ctx.globalAlpha = 1 - smoothstep(.6, 1, since / FALL.seconds);
-      ctx.beginPath();
-      ctx.ellipse(WOUND[0] + vx * since, WOUND[1] + (vy - FALL.pull * since / 2) * since, size + Math.hypot(vx, vy) / 130, size * .8, Math.atan2(vy, vx), 0, Math.PI * 2);
-      ctx.fill();
+      const size = (.8 + 2.4 * hash2(nth, i, 53) ** 2) * (1 - smoothstep(.7, 1, since / FALL.seconds));
+      ctx.save();
+      ctx.translate(WOUND[0] + vx * since, WOUND[1] + (vy - FALL.pull * since / 2) * since);
+      ctx.rotate(Math.atan2(vy, vx));
+      drop(ctx, size, size + Math.hypot(vx, vy) * .022);
+      ctx.restore();
     }
   }
   ctx.restore();
@@ -364,7 +384,7 @@ export function drawRabbitFight(ctx: CanvasRenderingContext2D, art: Sheet, pose:
   drawCarried(ctx, art, pose, pieces.tail, HINGE.tail, pose.tail);
   drawCarried(ctx, art, pose, pieces.farFoot, HINGE.farFoot, pose.farFoot);
   drawBent(ctx, art, pieces.trunk, squares.trunk, cell, inBody(pose));
-  if (pose.lids > .3) drawCarried(ctx, art, pose, pose.lids > .7 ? pieces.lidShut : pieces.lidHalf, EYE, 0);
+  if (pose.lids > .3) drawCarried(ctx, art, pose, pose.lids > .7 ? pieces.eyeShut : pieces.eyeNarrowed, EYE, 0);
   drawHindLeg(ctx, art, pose);
   drawBent(ctx, art, pieces.nearEar, squares.nearEar, cell, inEar(pose, HINGE.nearEar, pose.nearEar, 142));
   drawBent(ctx, art, pieces.foreleg, squares.foreleg, cell, inForeleg(pose));

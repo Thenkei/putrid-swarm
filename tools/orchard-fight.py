@@ -10,7 +10,11 @@ the scraps of cloth under them. Nothing of it is painted again. The bake
   that holds the sleeve;
 - grows what they hid out of its own coat: the top of its skull, its rump, its belly and its chest, the shin behind the
   folded foot, the leg the far foot hangs from;
-- leaves the cloth round the wound to the arm, and lowers the skin of its brow over its eye.
+- leaves the cloth round the wound to the arm;
+- narrows its eye and shuts it, drawing the skin of its brow down over the ball.
+
+The first cel, the arm without it, was painted torn. The bake also mends that sleeve out of its own cloth, for the moment
+before the teeth are in it.
 
 `public/assets/sprites/orchard_fight.webp` holds the pieces. `src/render/orchard-fight.json` says where each is in the
 sheet and where it was on the cel, in the cel's own pixels: drawn there, they are the cel. It also says which squares of
@@ -66,8 +70,16 @@ SLEEVE = [(290, 212), (292, 220), (293.5, 228), (297, 234), (302, 239), (305.5, 
 LOOSE = [[(160, 396), (158, 391), (174, 368), (183, 366), (183, 376), (168, 394)], [(187, 358), (186.5, 352), (192, 344), (197.4, 337.6), (202, 336), (202, 344), (194, 357)],
          [(132, 480), (131, 470), (137, 455), (146, 450), (146, 462), (138, 478)], [(199, 331), (207, 328), (207, 343), (197, 341)],
          [(165, 139), (171, 143), (185, 153), (203, 170), (205, 176), (198, 170), (180, 155)], [(85.5, 408), (88.5, 411), (92.5, 427), (89, 428)]]
-# Where the ball of its eye is, and how large.
-EYE = (240.6, 235.4, 10.4)
+# The edge of its brow over the ball of its eye, and the rim of the skin under the ball. They close between its corners.
+BROW = [(217, 228.5), (224, 227.6), (231, 225.6), (238, 223.9), (245, 224.6), (251, 229), (255, 236), (259, 242), (264, 246)]
+UNDER = [(217, 232), (226, 238), (231, 243), (237, 246.3), (243, 246.8), (249, 245), (255, 245.4), (264, 247)]
+CORNERS = (221, 258)
+# The two sides of the sleeve as they ran before it was torn, and what the cloth of two folds lower is laid over.
+SIDES = [[(291, 195), (281, 215), (268, 238), (256, 258), (239, 281), (220, 301), (210, 313), (193, 335), (185, 350), (176, 369), (166, 390), (157, 415), (152, 436),
+          (139, 462), (126, 496), (112, 518), (98, 540)],
+         [(408, 215), (405, 250), (402, 285), (393, 310), (381, 340), (378, 365), (370, 395), (358, 420), (346, 447), (342, 470), (335, 500), (322, 520), (321, 545)]]
+TORN = [(300, 236), (318, 238), (338, 248), (356, 268), (362, 292), (356, 318), (344, 342), (328, 362), (310, 370), (292, 372), (270, 369), (256, 374), (238, 374), (226, 362),
+        (206, 356), (179, 359), (190, 331), (207, 309), (236, 277), (253, 254), (262, 238)]
 
 
 # ---------------------------------------------------------------- the tools
@@ -203,29 +215,46 @@ class Rabbit:
         """A little further than it is seen, for the jaws to slide over."""
         return self.paint, self.cover * mask(outline, .5, 1.6)
 
-    def lid(self, down):
-        """The skin of its brow over the ball of its eye: `down` is 1 when it is shut. Drawn four times as fine as the cel."""
-        x, y, r = EYE
-        fine = (np.mgrid[0:H * 4, 0:W * 4].astype(np.float32)[..., None] + .5) / 4 - .5
-        u, v = (fine[1] - x) / r, (fine[0] - y) / r
-        edge = -1 + (1.3 + .36 * (1 - u ** 2)) * down - .14 * u * (1 - down)
-        skin = np.array((84, 118, 158), np.float32) * (.42 + .62 * smooth((v + 1.1) / 1.2) - .25 * smooth((v - edge + .4) / .4))
-        for fold in (.34, .62):
-            skin = over(skin, INK, .55 * np.exp(-((v - (-1 + (edge + 1) * fold)) / .06) ** 2) * smooth(1 - np.abs(u)))
-        skin = over(skin, INK, np.exp(-((v - edge) / .12) ** 4))
-        under = np.float32((62, 88, 122)) * (1 - .3 * smooth((v - .6) / .5))
-        cover = np.clip((1.07 - np.hypot(u, v)) * r, 0, 1) * np.maximum(np.clip((edge + .1 - v) * r, 0, 1), float(down == 1))
-        taken = lambda picture: cv2.resize(picture, (W, H), interpolation=cv2.INTER_AREA).reshape(H, W, -1)
-        cover, paint = taken(cover), taken(np.where(v > edge + .1, under, skin) * cover)
-        return (paint / np.maximum(cover, 1e-3)).astype(np.float32), cover.astype(np.float32)
+    def lids(self, down, up):
+        """Its eye narrowed: the skin of its brow drawn `down` over the ball, and the skin under it drawn `up`, in pixels, each
+        with its own lines and its own edge. Drawn four times as fine as the cel."""
+        y, x = (np.mgrid[0:H * 4, 0:W * 4].astype(np.float32) + .5) / 4 - .5
+        brow, under = (cv2.GaussianBlur(np.interp(x[0], *np.float32(curve(edge)).T)[None], (0, 0), 5) for edge in (BROW, UNDER))
+        between = np.clip((x[:1] - CORNERS[0]) / (CORNERS[1] - CORNERS[0]), 0, 1)
+        closing = np.sin(np.pi * between).clip(0) ** .8
+        rim = under - up * closing
+        edge = np.minimum(brow + down * closing, rim)
+        top, foot = brow - 30, under + 16
+        above = top + (brow - top) * (y - top) / (edge - top)
+        below = under + (foot - under) * (y - rim) / (foot - rim)
+        skin = cv2.remap(self.paint, x, np.where((y > top) & (y < edge), above, np.where((y > rim) & (y < foot), below, y)).astype(np.float32), cv2.INTER_CUBIC)
+        closing = closing[..., None]
+        # The ball is in the shade of its brow.
+        shade = ((y >= edge) & (y <= rim))[..., None] * np.exp(-np.abs(y - edge) / 3.2)[..., None] * smooth(closing * 3)
+        skin = skin * (1 - shade * np.float32((.45, .4, .33)))
+        lash = np.exp(-(np.clip(np.abs(y - edge) - .5 - .6 * closing[..., 0], 0, None) / .45) ** 2)[..., None] * smooth(closing * 4)
+        cover = smooth(closing * 6) * smooth((y - top) / 10)[..., None] * smooth((foot - y) / 6)[..., None]
+        taken = lambda picture: cv2.resize(picture.astype(np.float32), (W, H), interpolation=cv2.INTER_AREA).reshape(H, W, -1)
+        return taken(over(skin, INK, lash)), taken(cover) * self.cover
 
     def pieces(self):
         """In the order they are drawn."""
         return {
             "wound": self.cloth(WOUND), "sleeve": self.cloth(SLEEVE), "farEar": self.far_ear(), "tail": self.tail(), "farFoot": self.far_foot(),
-            "trunk": self.trunk(), "lidHalf": self.lid(.5), "lidShut": self.lid(1.), "shin": self.shin(), "sole": self.sole(), "nearEar": self.near_ear(),
+            "trunk": self.trunk(), "eyeNarrowed": self.lids(8.5, 2), "eyeShut": self.lids(16, 5), "shin": self.shin(), "sole": self.sole(), "nearEar": self.near_ear(),
             "foreleg": self.foreleg(),
         }
+
+
+def unbitten():
+    """The sleeve without its tear: its own cloth from two folds lower, carried up between its two sides."""
+    arm = np.asarray(Image.open(SPRITES / "orchard_cels_guard.webp").convert("RGBA")).astype(np.float32)[:, :W]
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    lower = 365 + (y - 232) * 1.05
+    left, right = ([np.interp(row, *np.float32(curve(side)).T[::-1]) for row in (y, lower)] for side in SIDES)
+    across = left[1] + (x - left[0]) * (right[1] - left[1]) / (right[0] - left[0])
+    cloth = cv2.remap(arm, across.astype(np.float32), lower, cv2.INTER_CUBIC)
+    return cloth[..., 2::-1], mask(TORN, 2.2) * (cloth[..., 3:] / 255).clip(0, 1)
 
 
 def squares(alpha, places, bent=("trunk", "nearEar", "farEar", "foreleg")):
@@ -245,8 +274,8 @@ def squares(alpha, places, bent=("trunk", "nearEar", "farEar", "foreleg")):
 def main():
     rabbit = Rabbit()
     pieces = rabbit.pieces()
-    sheet = Sheet(482)
-    for name, (paint, cover) in pieces.items():
+    sheet = Sheet(300)
+    for name, (paint, cover) in [*pieces.items(), ("unbitten", unbitten())]:
         sheet.add(name, paint, cover, 0, 0)
     _, alpha, places = sheet.packed()
     published("orchard_fight", sheet, LAYOUT, "pieces", 90, more={"cell": CELL, "squares": squares(alpha, places)})
@@ -257,7 +286,7 @@ def main():
             look(folder, name, over(ground, paint, cover)[80:540, :330], 3)
         laid = ground
         for name, (paint, cover) in pieces.items():
-            if not name.startswith("lid"):
+            if not name.startswith("eye"):
                 laid = over(laid, paint, cover)
         look(folder, "together", laid[80:540, :330], 3)
         look(folder, "difference", np.abs(laid - over(ground, rabbit.paint, rabbit.cover))[80:540, :330] * 4, 3)

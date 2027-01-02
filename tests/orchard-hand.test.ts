@@ -4,6 +4,7 @@ import manifest from '../public/assets/manifest.json';
 import { startOrchard, type Orchard } from '../src/core/orchard';
 import type { App } from '../src/engine/app';
 import type { Pivot } from '../src/render/cutout';
+import { FIGHT_PIECES, FIGHT_SPRITE } from '../src/render/orchard-fight';
 import { HAND_PIECES, HAND_SPRITE, drawHand, onHand, unruly, type Hand } from '../src/render/orchard-hand';
 import { drawArmInfection } from '../src/render/orchard-infection';
 import { OrchardScene } from '../src/scenes/orchard';
@@ -92,13 +93,13 @@ describe('the hand that stops obeying', () => {
     expect(pauses).toBeGreaterThan(10);
   });
 
-  it('closes slowly when it is further gone, never more than half by itself, and is forced open again', () => {
+  it('closes slowly when it is further gone, never all the way by itself, and is forced open again', () => {
     // The least bent finger of the five: one that jumps does not close the hand.
     const shut = times(0, 60, .05).map(t => Math.min(...Object.values(unruly(t, 1, 1))));
-    expect(Math.max(...shut)).toBeGreaterThan(.45);
-    expect(Math.max(...shut)).toBeLessThan(.6);
-    expect(Math.min(...shut)).toBeLessThan(.2);
-    const closes = shut.flatMap((now, i) => (i > 0 && shut[i - 1]! < .45 && now >= .45 ? [i] : []));
+    expect(Math.max(...shut)).toBeGreaterThan(.6);
+    expect(Math.max(...shut)).toBeLessThan(.75);
+    expect(Math.min(...shut)).toBeLessThan(.25);
+    const closes = shut.flatMap((now, i) => (i > 0 && shut[i - 1]! < .55 && now >= .55 ? [i] : []));
     expect(closes.length).toBeGreaterThan(7);
     expect(new Set(closes.slice(1).map((at, i) => at - closes[i]!)).size).toBeGreaterThan(3);
   });
@@ -110,7 +111,7 @@ describe('the hand that stops obeying', () => {
       for (const finger of FINGERS) {
         expect(Math.abs(hand[finger]), `${finger} at ${t}`).toBeLessThanOrEqual(1);
         const [now, last] = [onHand(hand, false)(...ENDS[finger]), onHand(before, false)(...ENDS[finger])];
-        expect(Math.hypot(now[0] - last[0], now[1] - last[1]), `${finger} at ${t}`).toBeLessThan(5);
+        expect(Math.hypot(now[0] - last[0], now[1] - last[1]), `${finger} at ${t}`).toBeLessThan(7);
       }
       before = hand;
     }
@@ -132,7 +133,7 @@ describe('the hand that stops obeying', () => {
       };
       expect(went(ROOTS[finger]), finger).toBeLessThan(.5);
       expect(went(ENDS[finger]), finger).toBeGreaterThan(5);
-      expect(went(ENDS[finger]), finger).toBeLessThan(20);
+      expect(went(ENDS[finger]), finger).toBeLessThan(30);
       // The back of the hand, and the other fingers, stay where they are.
       expect(went([110, 130])).toBeCloseTo(0, 9);
       for (const other of FINGERS) if (other !== finger) expect(went(ENDS[other]), `${other} with ${finger}`).toBeCloseTo(0, 9);
@@ -177,6 +178,26 @@ describe('the veins on it', () => {
     expect(moved('index')).toBeGreaterThan(1);
     expect(moved('ring')).toBeGreaterThan(5);
     expect(moved('little')).toBe(0);
+  });
+});
+
+describe('the arm he puts up', () => {
+  /** What the scene takes out of the sheet of the fight, `clock` seconds after he put his arm up, or `fling` after he threw it off. */
+  function shown(clock: number, fling: number | null = null): string[] {
+    vi.stubGlobal('document', { createElement: () => ({ dataset: {}, getContext: () => recorder().ctx }) });
+    const scene: OrchardScene = Object.assign(new OrchardScene({} as App), { orchard: { ...startOrchard(), beat: fling === null ? 'clamped' : 'loose', place: 'pole', clock }, phase: 'play', time: 9, hung: 0, fling });
+    const { ctx, log } = recorder();
+    scene['drawBody'](ctx);
+    return log.flatMap(([name, img, x, y]) => (name === 'drawImage' && (img as { key?: string }).key === FIGHT_SPRITE ? Object.keys(FIGHT_PIECES).filter(one => FIGHT_PIECES[one]![0] === x && FIGHT_PIECES[one]![1] === y) : []));
+  }
+
+  it('has a whole sleeve until the teeth are in it, and a torn one from then on', () => {
+    for (const clock of [0, .05, .1]) expect(shown(clock)).toEqual(['unbitten']);
+    expect(shown(.4)).toContain('wound');
+    expect(shown(.4)).not.toContain('unbitten');
+    expect(shown(.2, .2)).not.toContain('unbitten');
+    env.calm = true;
+    expect(shown(.05)).toEqual([]);
   });
 });
 

@@ -3067,8 +3067,8 @@
   },
   "orchard_fight": {
     "file": "sprites/orchard_fight.webp",
-    "w": 482,
-    "h": 439
+    "w": 300,
+    "h": 690
   },
   "orchard_canopy": {
     "file": "sprites/orchard_canopy.webp",

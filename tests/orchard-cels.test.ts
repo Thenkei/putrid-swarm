@@ -158,7 +158,7 @@ describe('the rabbit fighting on the arm', () => {
     const [painted, { data }] = await Promise.all([cel('guard', 1), rgba(art.file)]);
     const laid = new Uint8Array(cellW * cellH * 4);
     for (const [name, [sx, sy, w, h, left, top]] of Object.entries(FIGHT_PIECES)) {
-      if (name.startsWith('lid')) continue;
+      if (name.startsWith('eye') || name === 'unbitten') continue;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const from = ((sy + y) * art.w + sx + x) * 4;
         const to = ((top + y) * cellW + left + x) * 4;
@@ -219,6 +219,56 @@ describe('the rabbit fighting on the arm', () => {
     expect(wrenched(-.05, [])).toEqual({ x: 0, y: 0, turn: 0 });
     expect(wrenched(still + .05, [still]).x).toBeGreaterThan(15);
     expect(Math.abs(wrenched(still + .45, [still]).x - wrenched(still + .45, []).x)).toBeLessThan(4);
+  });
+
+  it('hangs on a sleeve that was whole until then: no blood where the tear was painted, and the same cloth round it', async () => {
+    const art = listing[FIGHT_SPRITE]!, [sx, sy, w, h, left, top] = FIGHT_PIECES.unbitten!;
+    const [torn, { data }] = await Promise.all([cel('guard', 0), rgba(art.file)]);
+    // Brighter than the brown of the folds.
+    const bleeds = (r: number, g: number): boolean => r > 130 && r > 2.4 * g;
+    let before = 0, after = 0, rim = 0, apart = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const from = ((sy + y) * art.w + sx + x) * 4, to = ((top + y) * SETS.guard!.cellW + left + x) * 4, cover = data[from + 3]! / 255;
+      if (torn[to + 3]! < 200) continue;
+      const [was, now] = [[0, 1, 2].map(c => torn[to + c]!), [0, 1, 2].map(c => data[from + c]! * cover + torn[to + c]! * (1 - cover))] as [number[], number[]];
+      before += +bleeds(was[0]!, was[1]!);
+      after += +bleeds(now[0]!, now[1]!);
+      if (cover > .02 && cover < .2) { rim++; apart += was.reduce((sum, one, c) => sum + Math.abs(one - now[c]!), 0) / 3; }
+    }
+    expect(before).toBeGreaterThan(2000);
+    expect(after / before).toBeLessThan(.005);
+    expect(apart / rim).toBeLessThan(6);
+  });
+
+  it('narrows its eye with the effort, shuts it as it shakes, and looks again with each stillness', () => {
+    const eye = (t: number, tugs: readonly number[] = []): string => {
+      const over = drawn(t, tugs).flatMap(([name, , x, y]) => (name === 'drawImage' ? [`${x},${y}`] : []));
+      return ['eyeNarrowed', 'eyeShut'].find(lid => over.includes(`${FIGHT_PIECES[lid]![0]},${FIGHT_PIECES[lid]![1]}`)) ?? 'open';
+    };
+    const seen = times(0, 12).map(t => eye(t));
+    const share = (lid: string): number => seen.filter(one => one === lid).length / seen.length;
+    for (const lid of ['open', 'eyeNarrowed', 'eyeShut']) expect(share(lid), lid).toBeGreaterThan(.12);
+    expect(share('open')).toBeGreaterThan(.4);
+    // It never goes from open to shut without the one between, which is what makes it a lid that comes down.
+    expect(seen.some((lid, i) => i > 0 && lid === 'eyeShut' && seen[i - 1] === 'open')).toBe(false);
+    const still = times(1, 2).find(t => times(t - .1, t + .3).every(at => eye(at) === 'open'))!;
+    expect(eye(still + .08, [still])).toBe('eyeNarrowed');
+    // Pulled at again and again, it does not blink.
+    const series = [0, .22, .44, .66].map(late => still + late);
+    for (const t of times(still + .08, still + .9)) expect(eye(t, series), `at ${t - still}`).not.toBe('open');
+  });
+
+  it('lets the drops that are in the air fall as they were falling when he pulls again', () => {
+    const drops = (t: number, tugs: readonly number[]): string[] => {
+      const { ctx, log } = recorder();
+      drawDrops(ctx, t, tugs);
+      return log.flatMap(([name, x, y]) => (name === 'translate' ? [`${x},${y}`] : []));
+    };
+    const jerk = times(1, 5).find(t => jerks(t) > jerks(t - FRAME))!, t = jerk + .2;
+    const falling = drops(t, []), pulled = drops(t, [t - .05]);
+    expect(falling.length).toBeGreaterThan(5);
+    expect(pulled.length).toBeGreaterThan(falling.length);
+    for (const drop of falling) expect(pulled).toContain(drop);
   });
 
   it('is the same picture at the same second, and holds over the whole infection', () => {

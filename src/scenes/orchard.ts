@@ -45,7 +45,7 @@ import { ARM_TRAVEL, Atmosphere, drawArm } from './atmosphere';
 import { calmMotion } from '../render/lighting';
 import { drawArmInfection } from '../render/orchard-infection';
 import { CELS, CLAP_KEYS, TUMBLE_ON_ARM, celArt, drawCelAt, drawFlyingCel, drawRabbitCel, hasCels } from '../render/orchard-cels';
-import { FIGHT_SPRITE, drawDrops, drawRabbitFight, fighting, jerks, wrenched } from '../render/orchard-fight';
+import { FIGHT_SPRITE, drawDrops, drawRabbitFight, drawUnbitten, fighting, jerks, wrenched } from '../render/orchard-fight';
 import { CANOPY_SPRITE, bared, drawApple, drawHanging, gaze, type Stroke } from '../render/orchard-canopy';
 import { HAND_SPRITE, drawHand, onHand, unruly } from '../render/orchard-hand';
 import { RUN_GRASS, RUN_LANDINGS, RUN_SECONDS, pawGap, runAt, runSize } from '../render/orchard-run';
@@ -1398,18 +1398,19 @@ export class OrchardScene implements Scene {
   }
 
   /** The guard arm without the rabbit (tools/orchard-cels.py guard), and the rabbit alone, fighting where it hangs on it. */
-  private drawGuard(ctx: CanvasRenderingContext2D, place: { x: number; y: number; rot: number }, layers: { arm: boolean; rabbit: boolean }): void {
+  private drawGuard(ctx: CanvasRenderingContext2D, place: { x: number; y: number; rot: number }, layers: { bitten: boolean; rabbit: boolean }): void {
     const art = sprite(CELS.guard.sprite);
     if (!art) return;
     const scale = 810 / CELS.guard.cellH;
     ctx.save();
     ctx.translate(place.x, place.y);
     ctx.rotate(place.rot);
-    if (layers.arm) drawCelAt(ctx, 'guard', 0, 0, -810, scale);
+    drawCelAt(ctx, 'guard', 0, 0, -810, scale);
     const fight = this.fightArt();
     if (fight) {
       ctx.translate(0, -810);
       ctx.scale(scale, scale);
+      if (!layers.bitten) drawUnbitten(ctx, fight);
       if (layers.rabbit) drawRabbitFight(ctx, fight, fighting(this.hung, this.tugs));
       drawDrops(ctx, this.hung, this.tugs);
     } else if (layers.rabbit) drawCelAt(ctx, 'guard', 1, 0, -810, scale);
@@ -1443,7 +1444,7 @@ export class OrchardScene implements Scene {
       const caught = still ? 1 : clamp01(o.clock / CATCH_SECONDS);
       const recoil = still ? 0 : Math.sin(Math.PI * smooth((o.clock - .12) / .26));
       if (caught < 1) this.drawAttack(ctx, this.interceptedAt, caught, this.onGuard(this.guardPlace(1, recoil, shiver, still), ...JAWS_ON_ARM));
-      this.drawGuard(ctx, this.guardPlace(smooth(caught), recoil, shiver, still), { arm: true, rabbit: caught === 1 });
+      this.drawGuard(ctx, this.guardPlace(smooth(caught), recoil, shiver, still), { bitten: caught === 1, rabbit: caught === 1 });
       return;
     }
 
@@ -1469,7 +1470,7 @@ export class OrchardScene implements Scene {
         const start = this.guardPlace(1, 0, 0, false);
         const fight = this.fightArt();
         if (!fight) start.rot = 0;
-        if (drop < 1) this.drawGuard(ctx, { x: start.x - drop * 160, y: start.y + drop * drop * 860, rot: start.rot - drop * .5 }, { arm: true, rabbit: false });
+        if (drop < 1) this.drawGuard(ctx, { x: start.x - drop * 160, y: start.y + drop * drop * 860, rot: start.rot - drop * .5 }, { bitten: true, rabbit: false });
         const [x0, y0, x1, y1] = TUMBLE_ON_ARM.guardBox;
         const from = this.onGuard(start, (x0 + x1) / 2, (y0 + y1) / 2);
         // The cel is drawn so the rabbit of its first frame is exactly as large as on the arm.

@@ -1,6 +1,6 @@
 // Hugo's bitten hand, as it stops obeying him. Its fingers are cut apart (tools/orchard-hand.py): one or another jumps by
-// itself once the infection has reached it, and later the whole hand closes, slowly, and is forced open again. They are
-// small movements. Each finger bends about its own joints, and the veins drawn on it bend with it.
+// itself once the infection has reached it, and later the whole hand closes, slowly, and is forced open again. Each finger
+// bends about its own joints, and the veins drawn on it bend with it.
 // Coordinates are pixels of orchard_arm_bitten, 210 x 640.
 
 import { place, type Pieces, type Pivot, type Sheet } from './cutout';
@@ -22,11 +22,11 @@ export type Hand = Readonly<Record<Finger, number>>;
 interface Bones { readonly root: Pivot; readonly joint: Pivot; readonly tip: Pivot; readonly drawn: number; readonly curl: number; readonly lean: number }
 
 const BONES: Readonly<Record<Finger, Bones>> = {
-  index: { root: [129, 76], joint: [128, 24], tip: [160, 11], drawn: 4.5, curl: 23, lean: 0 },
-  middle: { root: [98, 76], joint: [92, 29], tip: [116, 27], drawn: 6, curl: 13, lean: 0 },
-  ring: { root: [78, 80], joint: [74, 55], tip: [82, 52], drawn: 7.5, curl: 0, lean: 0 },
-  little: { root: [59, 103], joint: [54, 82], tip: [63, 78], drawn: 7, curl: 0, lean: 4 },
-  thumb: { root: [174, 126], joint: [190, 93], tip: [195, 68], drawn: 2, curl: -19, lean: -6 },
+  index: { root: [129, 76], joint: [128, 24], tip: [160, 11], drawn: 7, curl: 34, lean: 0 },
+  middle: { root: [98, 76], joint: [92, 29], tip: [116, 27], drawn: 9, curl: 20, lean: 0 },
+  ring: { root: [78, 80], joint: [74, 55], tip: [82, 52], drawn: 9.5, curl: 0, lean: 0 },
+  little: { root: [59, 103], joint: [54, 82], tip: [63, 78], drawn: 8, curl: 0, lean: 5 },
+  thumb: { root: [174, 126], joint: [190, 93], tip: [195, 68], drawn: 3.5, curl: -33, lean: -11 },
 };
 /** The tied arm was painted again, a little to the left. */
 const TIED_ASIDE = -5.4;
@@ -52,7 +52,7 @@ function jumping(finger: Finger, time: number, infection: number): number {
     // Never the one that jumped last.
     const one = FINGERS[(2 * nth + Math.round(own(1))) % FINGERS.length]!;
     const share = one === finger ? 1 : TAKES[one]?.[finger] ?? 0;
-    const enough = .25 + .4 * own(2) ** 1.5, force = (.6 + .4 * own(3)) * smoothstep(enough, enough + .06, infection);
+    const enough = .25 + .35 * own(2) ** 2, force = (.6 + .4 * own(3)) * smoothstep(enough, enough + .06, infection);
     return sum + share * force * jumped(time - nth - .8 * own(4) - (share < 1 ? .03 : 0));
   }, 0);
 }
@@ -66,7 +66,7 @@ function closed(time: number): number {
 /** What the hand does without him, `infection` being how far it has come. `left` is what is left of its strength, 1 for all of it. */
 export function unruly(time: number, infection: number, left: number): Hand {
   const grip = smoothstep(.6, .95, infection);
-  const bent = (finger: Finger): number => left * Math.min(1, jumping(finger, time, infection) + grip * (.16 + .4 * closed(time - LATE[finger])));
+  const bent = (finger: Finger): number => left * Math.min(1, jumping(finger, time, infection) + grip * (.2 + .5 * closed(time - LATE[finger])));
   return { index: bent('index'), middle: bent('middle'), ring: bent('ring'), little: bent('little'), thumb: bent('thumb') };
 }
 
