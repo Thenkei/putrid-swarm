@@ -100,6 +100,16 @@ export function frameAt(frames: readonly BakerFrame[], u: number, reverse = fals
   return frames[reverse ? last - index : index]!;
 }
 
+/**
+ * Getting up, a share `u` (0..1) of the way: which frame shows, and how much lower than it was painted he still is in it.
+ * Where no in-between leads to a painted key, he starts low and pushes himself up into it.
+ */
+export function rising(frames: readonly BakerFrame[], u: number): { readonly index: number; readonly bent: number } {
+  const at = Math.min(1, Math.max(0, u)) * (frames.length - 1), index = Math.round(at);
+  const led = index === 0 || frames[index]!.mid || frames[index - 1]!.mid;
+  return { index, bent: led ? 0 : .05 * (1 - smoothstep(-.5, 0, at - index)) };
+}
+
 /** What he does while he stays in a pose: a painted loop, and how long each of its frames shows. */
 export const LOOPS: Partial<Readonly<Record<Pose, { readonly sequence: string; readonly frameSeconds: number }>>> = {
   drift: { sequence: 'drift_loop', frameSeconds: 0.2 },
@@ -119,6 +129,13 @@ export function cycleIndex(seq: BakerSequence, seconds: number, frameSeconds: nu
   const length = seq.frames.length - start;
   const n = Math.floor(Math.max(0, seconds) / frameSeconds);
   return start + (((n % length) + length) % length);
+}
+
+/** `seconds` into a cycle, `by` seconds nearer to the frame it starts on, the shorter way round. It stops there. */
+export function homeward(seq: BakerSequence, seconds: number, frameSeconds: number, by: number): number {
+  const round = (seq.frames.length - (seq.cycle ?? 0)) * frameSeconds, into = seconds % round;
+  if (into * 2 <= round + frameSeconds) return Math.max(0, into - by);
+  return into + by < round ? into + by : 0;
 }
 
 // ───────────────────────────── The beast on his chain ─────────────────────────────

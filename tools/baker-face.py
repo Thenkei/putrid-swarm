@@ -11,6 +11,8 @@ the bake
 - lays his own lower lip, chin and cheeks along other outlines for the shapes of speech, the dark of a mouth behind
   them: one jaw for each, neck and all. His moustache is lifted off to lie over it;
 - makes his brown eye whole, for it to look about and blink. The blind one is never touched;
+- gives him back the eye he has, on three cels where it was painted like the other one: he looks up from his dough with
+  two that see, and gets up, himself, with two that do not;
 - cuts his two brows and the loose ends of his hair;
 - opens his lips on the cels where he says his last line, standing and walking away (`shed_baker_cels.webp`);
 - draws his jaw up, for the words he mumbles away with himself (`shed_baker_drift.webp` and the cels of its loop): his
@@ -220,9 +222,10 @@ class Jaw(NamedTuple):
     reach: float        # how far down the skin follows
     size: float = 1.    # how large his face is, beside the lucid one
     behind: float = 4.  # how far up the dark of his mouth goes, where a moustache lies over it
+    aside: float = 0.   # how far along them from there they part: the painted line is not always centred under his nose
 
 
-SEATED = Jaw(box=(186, 84, 288, 172), at=(236., 108.6), across=(.967, -.254), down=(.254, .967), sides=((-16, -42), (18, 44)), reach=54,
+SEATED = Jaw(box=(186, 84, 288, 172), at=(236., 108.6), across=(.967, -.254), down=(.254, .967), sides=((-16, -42), (18, 44)), reach=54, aside=-1.8,
              lips=[(196, 117), (203, 115.6), (208, 115.2), (214, 114), (222, 112.3), (230, 109.8), (236, 108.6), (244, 105.6), (252, 102.5), (258, 100.5), (264, 98.5), (272, 96)])
 # Up, his face bowed: with his hand on his heart, then walking away. Each in the pixels of a cel of src/render/shed-baker.json.
 STANDING = Jaw(box=(100, 84, 156, 126), at=(127., 101.8), across=(.947, -.32), down=(.32, .947), sides=((-9, -23), (9, 19)), reach=22, size=.52, behind=.3,
@@ -290,26 +293,28 @@ def shaved(paint):
 # ---------------------------------------------------------------- his mouth
 
 # Each shape: how many pixels his lower lip comes down, half how wide the lips part, how square the opening is (`n`), and
-# how much they are drawn together (`purse`). The letters are those of src/render/lips.json. Any wider and he laughs.
+# how much they are drawn together (`purse`). The letters are those of src/render/lips.json. The line they meet on goes up
+# on one side, as in a smile: a mouth that opens along much of it is a grin, whatever he says.
 SHAPES = {
     "a": dict(drop=0),
     "b": dict(drop=-.9),
-    "c": dict(drop=2.1, half=13, n=3, purse=.03),
-    "h": dict(drop=4, half=13.5, n=3.2),
-    "i": dict(drop=5.6, half=13.5, n=3),
-    "j": dict(drop=7.2, half=13.5, n=2.9),
-    "k": dict(drop=8.8, half=14, n=2.8, purse=.02),
-    "m": dict(drop=3.7, half=16.5, n=3.2, purse=-.05),
-    "n": dict(drop=5.3, half=16.5, n=3, purse=-.04),
-    "q": dict(drop=4.1, half=8.5, n=2.5, purse=.24),
-    "r": dict(drop=5.6, half=10, n=2.4, purse=.2),
-    "s": dict(drop=7.2, half=11, n=2.4, purse=.14),
+    "c": dict(drop=2.1, half=9.5, n=2.6, purse=.04),
+    "h": dict(drop=4.2, half=10, n=2.4, purse=.03),
+    "i": dict(drop=6, half=10.5, n=2.3, purse=.03),
+    "j": dict(drop=7.6, half=11, n=2.3, purse=.03),
+    "k": dict(drop=9, half=11.5, n=2.3, purse=.04),
+    "m": dict(drop=3.8, half=12, n=2.6, purse=-.03),
+    "n": dict(drop=5.5, half=12.5, n=2.5, purse=-.02),
+    "q": dict(drop=4.3, half=6.8, n=2.2, purse=.26),
+    "r": dict(drop=6, half=7.8, n=2.2, purse=.22),
+    "s": dict(drop=7.6, half=8.8, n=2.2, purse=.18),
 }
-# The few that can be seen of a face so bowed.
+# The few that can be seen of a face so bowed. It is half as large, and opens further for its size, or nobody would see it
+# speak. Its cheeks are up: these are narrow, or it would laugh.
 BOWED = {
-    "h": dict(drop=1.5, half=7.5, n=2.3),
-    "j": dict(drop=3.1, half=8, n=2.2),
-    "r": dict(drop=2.1, half=6, n=2.1, purse=.14),
+    "h": dict(drop=2.4, half=5, n=2.2, purse=.04),
+    "j": dict(drop=4, half=5, n=2.1, purse=.06),
+    "r": dict(drop=3, half=3.7, n=2.1, purse=.2),
 }
 
 
@@ -319,7 +324,7 @@ def mouth(jaw, paint, drop, half=18., n=2.4, purse=0.):
     u, v = on_face(jaw, *grid(jaw.box, fine))
     line = np.interp(u, *on_face(jaw, *np.array(curve(jaw.lips)).T)).astype(np.float32)
     at = lambda u, v: seen(paint, jaw.at[0] + u * jaw.across[0] + v * jaw.down[0], jaw.at[1] + u * jaw.across[1] + v * jaw.down[1])
-    across = np.abs(u) / half
+    across = np.abs(u - jaw.aside) / half
     part = np.clip(1 - across ** n, 0, 1) ** (1 / n)
     # Under the lip the whole jaw comes down, further out than the lips part.
     (left, far_left), (right, far_right) = jaw.sides
@@ -335,15 +340,15 @@ def mouth(jaw, paint, drop, half=18., n=2.4, purse=0.):
         edge = line + drop * part
         dark = np.full((*u.shape, 3), INK, np.float32)
         # His tongue, low and far back in the dark.
-        tongue = np.clip(1 - (u / (half * .62)) ** 2, 0, 1) ** .5 * smooth((drop - 3) / 4)
+        tongue = np.clip(1 - (across / .62) ** 2, 0, 1) ** .5 * smooth((drop - 3) / 4)
         rise = smooth((v - (line + drop * (1 - .42 * tongue))) / 1.6) * (tongue > 0)
         dark = over(dark, np.array((56, 56, 122), np.float32), (rise * .85)[..., None])
         opening = np.clip((edge - v) * 1.5 + .5, 0, 1) * np.clip((v - line + jaw.behind) * 2, 0, 1) * (across < 1)
         face = over(face, dark, opening[..., None].astype(np.float32))
         # His lower lip all along the opening, wet and lit on top, and a line between it and the dark.
-        under, full = (v - edge) / size, 3.6 * np.clip(1 - across ** 3, 0, 1) ** .5 * min(1, .55 + drop / size / 9)
+        under, full = (v - edge) / size, 4.2 * np.clip(1 - across ** 3, 0, 1) ** .5 * min(1, .55 + drop / size / 9)
         lip = np.array((112, 142, 208), np.float32) * (1.1 - .32 * smooth(under / 3.4))[..., None]
-        face = over(face, lip, (np.clip(under + .6, 0, 1) * np.clip(full - under + .4, 0, 1) * .62)[..., None].astype(np.float32))
+        face = over(face, lip, (np.clip(under + .6, 0, 1) * np.clip(full - under + .4, 0, 1) * .8)[..., None].astype(np.float32))
         rim = np.clip(1. - np.abs(under - .1), 0, 1) * (across < 1) * .6
         face = over(face, np.array((34, 40, 80), np.float32), rim[..., None].astype(np.float32))
     return reduced(face, jaw.box).clip(0, 255), fading(jaw.box, top=9, soft=7)
@@ -613,6 +618,23 @@ def bowed(sheet):
             sheet.add(f"bowed-{n}-{letter}", lower, soft * within(cover, his.box), *his.box[:2])
 
 
+# His two eyes on a cel that has them right, in its pixels: the middle of each, and how far it is taken from there. And
+# where the cels that have one of them wrong are to have it.
+RIGHT, EYES = 74, {"brown": ((145.6, 46.6), (9.5, 8)), "blind": ((175.5, 40.1), (13, 9.4))}
+WRONG = {5: ("brown", (129.4, 46)), 72: ("blind", (191.6, 40.2)), 73: ("blind", (179.3, 38.8))}
+
+
+def mended(sheet):
+    """The eye he should have, for the cels where it was painted like the other one."""
+    for n, (eye, (to_x, to_y)) in WRONG.items():
+        (x, y), (wide, tall) = EYES[eye]
+        box = (round(to_x) - 16, round(to_y) - 12, round(to_x) + 17, round(to_y) + 13)
+        across, down = grid(box, 1)
+        across, down = across - to_x, down - to_y
+        soft = 1 - smooth((np.hypot(across / wide, down / tall) - .68) / .32)
+        sheet.add(f"mended-{n}", seen(cel(RIGHT)[0], x + across, y + down), soft[..., None] * within(cel(n)[1], box), *box[:2])
+
+
 def away(sheet):
     """His jaw as he mumbles, for each painting he may mumble in."""
     for name, hanging in HANGING.items():
@@ -635,6 +657,7 @@ def main():
     sheet = Sheet(512)
     himself(sheet)
     bowed(sheet)
+    mended(sheet)
     away(sheet)
     beast(sheet)
     padlock(sheet)

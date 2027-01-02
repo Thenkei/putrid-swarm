@@ -1,8 +1,8 @@
 // What moves of the baker of the shed, drawn from painted pieces (tools/baker-face.py). Himself, he is put together at
 // every frame, in pixels of his lucid painting: his head on a neck that stretches, his jaw on his recording, a brown eye
 // that looks about and a blind one that never does. In any other painting of him only his jaw is laid over it, for his
-// mumbling, his last words and the snarls of the beast, as his padlock and the water he is given are over theirs. At rest
-// the pieces are those paintings again.
+// mumbling, his last words and the snarls of the beast, and an eye where both had been painted alike; as his padlock and
+// the water he is given are over theirs. At rest the pieces are those paintings again.
 
 import { HeardClock } from '../engine/heard-clock';
 import { blink, breath, lidsDown, sway } from './alive';
@@ -144,6 +144,8 @@ const mouthFor = (letter: string): string => (MOUTH_SHAPES[letter] ? letter : ne
 const BOWED_SHAPES = shapes(['a', 'h', 'j', 'r']);
 /** Away with himself, his mouth hangs open about as far as this: see `MOUTHS`. */
 const HANGS = .55;
+/** What he has said stays on his face this long, in seconds: a man does not get over it with his last word. */
+const LINGERS = 1.1;
 
 /** The face of a man who has come back to himself for a minute. */
 export class BakerFace {
@@ -154,6 +156,8 @@ export class BakerFace {
   private back = 0;
   private air = 0;
   private offered = { what: null as string | null, since: 9 };
+  /** What he says, or said last, and how long ago. */
+  private said = { line: '', ago: 0 };
   private look: Look = 'At';
   private lid = 0;
   private shake = 0;
@@ -161,6 +165,7 @@ export class BakerFace {
   private readonly across = new Eased();
   private readonly down = new Eased();
   private readonly tilt = new Eased();
+  private readonly nods = new Eased();
   private readonly brows = new Eased();
   private readonly lips = new Eased();
   private readonly droop = new Eased();
@@ -175,7 +180,10 @@ export class BakerFace {
   }
 
   /** He is cut off in the middle of a word. */
-  cut(): void { this.speech.end(); }
+  cut(): void {
+    this.speech.end();
+    this.said = { line: '', ago: 0 };
+  }
 
   /** 0 to 1: how much of what is drawn is himself, and how much the painting he goes back to before he moves. */
   get himself(): number { return this.here.value; }
@@ -192,28 +200,33 @@ export class BakerFace {
     this.speech.step(dt, heard);
     this.clock.step(dt, heard);
     // He goes back to his painting before the next one is on the screen: two frames, sometimes.
-    this.here.to(himself ? 1 : 0, dt, himself ? 7 : 125);
+    this.here.to(himself ? 1 : 0, dt, himself ? 7 : 150);
     this.back = himself ? this.back + dt : 0;
     // He has just come back: he is short of breath.
     this.air += dt / (2.7 + 2 * smoothstep(1, 14, this.back));
     this.offered = held === this.offered.what ? { what: held, since: this.offered.since + dt } : { what: held, since: 0 };
 
-    const line = this.speech.saying, at = this.clock.time, acting = line === null ? undefined : LINES[line];
+    const { saying } = this.speech, at = this.clock.time;
+    this.said = saying === null ? { line: this.said.line, ago: this.said.ago + dt } : { line: saying, ago: 0 };
+    const acting = this.said.ago < LINGERS ? LINES[this.said.line] : undefined;
     this.look = acting ? told(acting.looks, at, 'At') : this.idles(held, spokenTo);
-    // Speaking, he blinks as he looks elsewhere. Silent, at no fixed beat.
-    this.lid = acting ? lidOn(acting, at) : blink(this.time, 29, 3.7);
+    // Speaking, he blinks as he looks elsewhere. Silent, as he comes back from it, and then at no fixed beat.
+    this.lid = acting ? lidOn(acting, at) : Math.max(blink(this.time, 29, 3.7), lidsDown(this.said.ago - LINGERS - .04));
 
     const [across, down, tilt] = TURNS[this.look];
     this.shake = (acting?.no ?? []).reduce((sum, from) => sum + shaken(at - from), 0);
     this.across.to(across, dt, 9);
     this.down.to(down * .8 + told(acting?.bow, at, 0), dt, 9);
     this.tilt.to(tilt, dt, 7);
-    this.brows.to(told(acting?.brows, at, held === 'key' ? .9 : 0) + this.speech.lean * .7, dt, 20);
+    // His head is heavy: it comes back up from the last syllable he leans on after his line is over.
+    this.nods.to(this.speech.lean, dt, saying === null ? 10 : 30);
+    this.brows.to(told(acting?.brows, at, held === 'key' ? .9 : 0) + this.speech.lean * .7, dt, acting ? 20 : 4);
     const [open, wide] = MOUTHS[this.mouth]!;
     this.lips.to(this.mouth === 'b' ? -.5 : open, dt, 34);
     this.mumbled.to(this.mouth === SHUT ? 0 : 1 - Math.min(1, open / HANGS), dt, 34);
     // It is painted with its ends up, like a smile. They come down when he speaks: more on a round sound, less on a wide one, most when he is ashamed.
-    this.droop.to((line === null ? 0 : 5.5) - wide * 2 + Math.max(0, -this.brows.value) * 2, dt, line === null ? 6 : 16);
+    // They go up again so slowly that he is not seen to smile at what he has just said.
+    this.droop.to((saying === null ? 0 : 5.5) - wide * 2 + Math.max(0, -this.brows.value) * 2, dt, saying === null ? .8 : 16);
     // His chin is heavy: it gets there after his lips, and is late to stop.
     this.chin.to(this.lips.value, dt, 15);
     this.hair.to(this.across.value + this.shake * .5, dt, 11);
@@ -235,13 +248,13 @@ export class BakerFace {
   draw(ctx: CanvasRenderingContext2D, body: Sheet, art: Sheet, x: number, y: number, tall: number): void {
     const here = this.here.value, scale = tall / PAINTING.h;
     const air = breath(this.air, 1) * here;
-    const t = this.time, lean = this.speech.lean;
+    const t = this.time, nods = this.nods.value;
     const across = (this.across.value + sway(t, .11, 3) * .16) * here, shake = this.shake * here;
-    const down = (this.down.value + sway(t, .083, 5) * .14 + lean * .55) * here;
+    const down = (this.down.value + sway(t, .083, 5) * .14 + nods * 1.2) * here;
     const head: Carriage = {
       x: across * 3 + shake * 2.2,
       y: down * 2.7,
-      turn: (this.tilt.value + sway(t, .067, 8) * .5 + lean * .35 + shake * .5) * here * DEGREE,
+      turn: (this.tilt.value + sway(t, .067, 8) * .5 + nods * .4 + shake * .5) * here * DEGREE,
     };
     // His features go a little further than his skull: that is what makes it a turn.
     const fx = across * 1.1 + shake * 1.1, fy = down * .9;
@@ -284,10 +297,10 @@ export interface Jaw {
 /**
  * Lays his jaw over a painting of him: `on` is that painting, or a cel of src/render/shed-baker.json, drawn with its top
  * left corner at `x`, `y`, `scale` times as large as it was painted. Each has the jaw of what he does in it, if he does
- * anything with it there.
+ * anything with it there. Three cels were painted with two eyes alike: they are given the one he should have.
  */
-export function drawJawOver(ctx: CanvasRenderingContext2D, art: Sheet, on: string | number, { mouth, mumble, snarl }: Jaw, x: number, y: number, scale: number): void {
-  for (const name of [`bowed-${on}-${nearestMouth(mouth, BOWED_SHAPES)}`, `mumble-${on}-${Math.round(mumble * MUMBLES)}`, `snarl-${on}-${Math.round(snarl * SNARLS)}`]) {
+export function drawFaceOver(ctx: CanvasRenderingContext2D, art: Sheet, on: string | number, { mouth, mumble, snarl }: Jaw, x: number, y: number, scale: number): void {
+  for (const name of [`mended-${on}`, `bowed-${on}-${nearestMouth(mouth, BOWED_SHAPES)}`, `mumble-${on}-${Math.round(mumble * MUMBLES)}`, `snarl-${on}-${Math.round(snarl * SNARLS)}`]) {
     const piece = PIECES[name];
     if (!piece) continue;
     const [sx, sy, w, h, left, top] = piece;
@@ -370,6 +383,9 @@ function drawJaw(ctx: CanvasRenderingContext2D, art: Sheet, jaw: Piece | undefin
   }
 }
 
+/** How much of the droop each half of his moustache takes: the right one is painted curled up, and has further to come down. */
+const DROOPS = { left: .5, right: 1.7 };
+
 interface Features { readonly fx: number; readonly fy: number; readonly lips: number; readonly droop: number; readonly brows: number; readonly look: Look; readonly lid: number }
 
 /** What lies on his face: his nose and his cheeks, the moustache over his mouth, the eye he sees with, his brows. */
@@ -378,8 +394,8 @@ function drawFeatures(ctx: CanvasRenderingContext2D, art: Sheet, head: Carriage,
   carried(ctx, head);
   ctx.translate(fx, fy);
   place(ctx, art, PIECES.face);
-  hinged(ctx, art, PIECES.moustacheLeft, [233, 100], -droop * DEGREE, 0, -lips * 1.1);
-  hinged(ctx, art, PIECES.moustacheRight, [236, 99], droop * DEGREE, 0, -lips * 1.1);
+  hinged(ctx, art, PIECES.moustacheLeft, [233, 100], -droop * DROOPS.left * DEGREE, 0, -lips * 1.1);
+  hinged(ctx, art, PIECES.moustacheRight, [236, 99], droop * DROOPS.right * DEGREE, 0, -lips * 1.1);
   const lidded = lid > .86 ? 'shut' : `${look}-${lid > .5 ? 'half' : lid > .2 || brows < -.55 ? 'low' : 'open'}`;
   place(ctx, art, PIECES['eye-' + lidded]);
   // His brows hold by their outer ends. Pleading, the inner ones go up; ashamed, the whole of them comes down.

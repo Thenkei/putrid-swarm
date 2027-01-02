@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAKER, Beast, LOOPS, SEATED, TWEENS, cycleIndex, frameAt, headUp, pathBetween, sequence, sipping, type BakerFrame, type Pose } from '../src/render/shed-baker';
+import { BAKER, Beast, LOOPS, SEATED, TWEENS, cycleIndex, frameAt, headUp, homeward, pathBetween, rising, sequence, sipping, type BakerFrame, type Pose } from '../src/render/shed-baker';
 import SPRITES from '../public/assets/manifest.json';
 
 const manifest = SPRITES as unknown as Record<string, { w: number; h: number }>;
@@ -84,6 +84,34 @@ describe('the baker of the shed, painted moving', () => {
     const rest = rise.frames[rise.dropped!]!.shackle;
     for (const frame of rise.frames.slice(rise.dropped)) expect(frame.shackle).toEqual(rest);
     expect(BAKER.props.shackle).toBeDefined();
+  });
+
+  it('gets back to the painting a loop starts from by the shorter way round, frame by frame, and stops there even in long steps', () => {
+    for (const { sequence: name, frameSeconds } of Object.values(LOOPS)) {
+      const loop = sequence(name)!, frames = loop.frames.length, shows = (at: number): number => cycleIndex(loop, at, frameSeconds);
+      for (const by of [.05, .3]) for (let from = 0; from < 3 * frames * frameSeconds; from += .07) {
+        let at = from, way = 0;
+        for (; shows(at) !== 0 && way < 9; way += by) {
+          const before = shows(at);
+          at = homeward(loop, at, frameSeconds, by);
+          const moved = Math.abs(shows(at) - before);
+          if (by < frameSeconds) expect(Math.min(moved, frames - moved), `${name}, ${from} s`).toBeLessThanOrEqual(1);
+        }
+        expect(way, `${name}, ${from} s`).toBeLessThan((frames / 2) * frameSeconds + by);
+      }
+    }
+  });
+
+  it('pushes himself up off the floor without ever sinking back, and ends as he was painted', () => {
+    const { frames, dropped } = sequence('rise')!, heights: number[] = [];
+    for (let share = 0; share <= 1; share += .005) {
+      const { index, bent } = rising(frames, share);
+      if (index >= dropped!) heights.push(-BAKER.cels[frames[index]!.cel!]![5] * (1 - bent));
+    }
+    heights.slice(1).forEach((tall, i) => expect(tall, `${i}`).toBeGreaterThanOrEqual(heights[i]! - 1e-6));
+    // He is on his way up most of the time, not held in one pose after another.
+    expect(heights.filter((tall, i) => tall > (heights[i - 1] ?? 0)).length).toBeGreaterThan(heights.length * .4);
+    expect(rising(frames, 1)).toEqual({ index: frames.length - 1, bent: 0 });
   });
 
   it('stands him up taller than he sits, as the standing painting is drawn', () => {

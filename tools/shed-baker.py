@@ -127,8 +127,10 @@ ATLAS = "shed_baker_cels"
 # paintings have about 1.4), whether its frames go round (`cycle`: the frame the loop starts on), whether its chain
 # is drawn, and the first column it uses.
 ROWS = {
-    # Getting up ends on the painter's own standing figure, not the older one, which was drawn too small.
-    ("shed_move_rise", 0): {"name": "rise", "p": 1.0, "keep": [0]},
+    # Getting up ends on the painter's own standing figure, not the older one, which was drawn too small. He moves too far
+    # between some of its keys: the in-betweens that follow those (`torn`) pinch his head to half its width, or leave a
+    # piece of him beside it. They are not played, and only keep their place in the atlas, for the other cels to keep theirs.
+    ("shed_move_rise", 0): {"name": "rise", "p": 1.0, "keep": [0], "torn": [0, 2, 3]},
     # The walk sets off from that same standing figure, the last key of the rise, and goes round its four keys.
     ("shed_move_walk", 0): {"name": "walk", "p": 1.0, "cycle": 1, "chain": False, "lead": ("shed_move_rise", 0, 4)},
     ("shed_move_lunge", 0): {"name": "lunge", "p": 1.0},
@@ -439,6 +441,8 @@ def bake(sheet_dir=None):
                 cels.append((image, round(box[0] + left / p, 2), round(box[1] + top / p, 2), p))
             if kind == "mid":
                 entry["mid"] = True
+                if i in out.get("torn", ()):
+                    continue
             frames.append(entry)
         extra = {}
         if baked["cycle"] is not None:
@@ -447,7 +451,7 @@ def bake(sheet_dir=None):
             extra["chain"] = False
         if out["name"] in SHACKLE_ON_FLOOR:
             # From this frame on the shackle lies on the floor, a prop of its own, where `shackle` says.
-            extra["dropped"] = 2 * SHACKLE_ON_FLOOR[out["name"]][0]
+            extra["dropped"] = [frame["shackle"] for frame in frames].index(list(SHACKLE_ON_FLOOR[out["name"]][1]))
         sequences[out["name"]] = {"frames": frames, **extra}
         contact.append([gait.unpremultiply(cel) for _, _, cel, _ in baked["frames"]])
         print(f"✓ {out['name']}: {len(frames)} frames, {note}")

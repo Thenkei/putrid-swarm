@@ -16,8 +16,8 @@ import bakerHands from '../assets/baker-hands.webp';
 import { calmMotion } from '../render/lighting';
 import { contactShadow } from '../render/shadows';
 import HANDS from '../render/fp-hands.json';
-import { BAKER, Beast, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, headUp, pathBetween, sequence, sipping, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
-import { BakerFace, FACE_SPRITE, SNARL, drawJawOver, drawKnockedLock, drawWater, type Jaw } from '../render/baker-face';
+import { BAKER, Beast, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, headUp, homeward, pathBetween, rising, sequence, sipping, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
+import { BakerFace, FACE_SPRITE, SNARL, drawFaceOver, drawKnockedLock, drawWater, type Jaw } from '../render/baker-face';
 import { lipsOf } from '../render/talking';
 import { bindPromptButton, promptLayer, replaceAnswers, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
@@ -1188,9 +1188,10 @@ export class ShedScene implements Scene {
     this.loopTime = 0;
   }
 
-  /** How long the change under way takes: the virus snaps him back faster than anything brings him up. */
+  /** How long the change under way takes: the virus snaps him back faster than anything brings him up. As he comes to, he already has a line on his lips. */
   private stepSeconds(): number {
-    return this.pose === 'feral' ? 0.26 : 0.42;
+    if (this.pose === 'feral') return 0.26;
+    return this.shed.beat === 'flash' ? 0.3 : 0.42;
   }
 
   private startLunge(): void {
@@ -1257,10 +1258,8 @@ export class ShedScene implements Scene {
     const loop = LOOPS[this.shown];
     const looped = loop ? sequence(loop.sequence) : undefined;
     if (step && this.stepTime === 0 && loop && looped && cycleIndex(looped, this.loopTime, loop.frameSeconds) !== (looped.cycle ?? 0)) {
-      // Finish the round of the loop, quickly, so the change starts from the painting it starts from.
-      const before = Math.floor(this.loopTime / loop.frameSeconds);
-      this.loopTime += dt * 3;
-      if (Math.floor(this.loopTime / loop.frameSeconds) !== before && cycleIndex(looped, this.loopTime, loop.frameSeconds) === (looped.cycle ?? 0)) this.loopTime = 0;
+      // The change starts from the painting its loop starts from: he gets there quickly, and the shorter way round.
+      this.loopTime = homeward(looped, this.loopTime, loop.frameSeconds, dt * 3);
       return;
     }
     if (!step) {
@@ -1828,7 +1827,7 @@ export class ShedScene implements Scene {
         return;
       }
       this.drawSprite(ctx, POSE_SPRITE[frame.pose as Pose], x, y, h, { alpha });
-      if (face && painting) drawJawOver(ctx, face, frame.pose, jaw, x - painting.w * h / painting.h / 2, y - h, h / painting.h);
+      if (face && painting) drawFaceOver(ctx, face, frame.pose, jaw, x - painting.w * h / painting.h / 2, y - h, h / painting.h);
       return;
     }
     const atlas = sprite(BAKER.sprite);
@@ -1839,7 +1838,7 @@ export class ShedScene implements Scene {
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.drawImage(atlas.img, sx, sy, sw, sh, x + ox * k, y + oy * k, (sw / p) * k, (sh / p) * k);
-    if (face && frame.cel !== undefined) drawJawOver(ctx, face, frame.cel, jaw, x + ox * k, y + oy * k, k / p);
+    if (face && frame.cel !== undefined) drawFaceOver(ctx, face, frame.cel, jaw, x + ox * k, y + oy * k, k / p);
     ctx.restore();
   }
 
@@ -1876,13 +1875,14 @@ export class ShedScene implements Scene {
     const t = this.phaseTime;
     let frame: BakerFrame | null = null;
     let onFloor = true;
-    let x = base.x, y = base.y, h = height, alpha = 1;
+    let x = base.x, y = base.y, h = height, alpha = 1, bent = 0;
     const riseU = still ? 1 : (t - EXIT.rise) / EXIT.riseSeconds;
     if (gone) frame = null;
     else if (riseU < 1) {
-      const index = Math.round(clamp01(riseU) * (rise.frames.length - 1));
-      frame = rise.frames[index]!;
-      onFloor = index >= (rise.dropped ?? 0);
+      const up = rising(rise.frames, riseU);
+      frame = rise.frames[up.index]!;
+      onFloor = up.index >= (rise.dropped ?? 0);
+      bent = up.bent;
     } else if (still || t < EXIT.walk) {
       frame = last;
       if (still) alpha = 1 - clamp01((t - EXIT.walk) / EXIT.walkSeconds);
@@ -1904,7 +1904,10 @@ export class ShedScene implements Scene {
     if (onFloor) this.drawShackleProp(ctx, rest, k);
     if (!frame) return;
     contactShadow(ctx, x, y - 6, h * 0.42, h * 0.08, 0.8 * alpha);
+    ctx.save();
+    ctx.transform(1, 0, 0, 1 - bent, 0, bent * y);
     this.drawFrame(ctx, frame, x, y, h, alpha);
+    ctx.restore();
   }
 
   /** The open shackle he left on the floor, hung from its ring where the chain ends. */

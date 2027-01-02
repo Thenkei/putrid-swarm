@@ -3,10 +3,10 @@ import manifest from '../public/assets/manifest.json';
 import { fr } from '../src/i18n/fr';
 import type { App } from '../src/engine/app';
 import LAYOUT from '../src/render/baker-face.json';
-import { BakerFace, FACE_SPRITE, LINES, drawJawOver, drawWater, type Around } from '../src/render/baker-face';
+import { BakerFace, FACE_SPRITE, LINES, drawFaceOver, drawWater, type Around } from '../src/render/baker-face';
 import type { Pieces } from '../src/render/cutout';
 import LIPS from '../src/render/lips.json';
-import { BAKER, LOOPS, sequence, sipping, type Beast } from '../src/render/shed-baker';
+import { BAKER, LOOPS, pathBetween, sequence, sipping, type BakerFrame, type Beast } from '../src/render/shed-baker';
 import { ShedScene } from '../src/scenes/shed';
 import { outside, recorder, type Log } from './canvas';
 
@@ -91,22 +91,31 @@ describe('what was cut from the painting of the baker', () => {
     const up = sequence('rise')!.frames.at(-1)!, away = sequence('walk')!.frames;
     for (const { cel } of [up, ...away]) {
       const { ctx, log } = recorder();
-      drawJawOver(ctx, ART, cel!, { ...CLENCHED, mouth: 'j' }, 0, 0, 1);
+      drawFaceOver(ctx, ART, cel!, { ...CLENCHED, mouth: 'j' }, 0, 0, 1);
       expect(log.map(([name]) => name), `cel ${cel}`).toEqual(['drawImage']);
       // His lips shut, and a cel he never speaks on, are left as they were painted.
-      drawJawOver(ctx, ART, cel!, CLENCHED, 0, 0, 1);
-      drawJawOver(ctx, ART, 30, { ...CLENCHED, mouth: 'j' }, 0, 0, 1);
+      drawFaceOver(ctx, ART, cel!, CLENCHED, 0, 0, 1);
+      drawFaceOver(ctx, ART, 30, { ...CLENCHED, mouth: 'j' }, 0, 0, 1);
       expect(log).toHaveLength(1);
     }
+  });
+
+  it('has the eye he should have for the cels that were painted with two alike: looking up from his dough, and getting up', () => {
+    const laid = (name: string): unknown[] => sequence(name)!.frames.flatMap(({ pose, cel }) => {
+      const { ctx, log } = recorder();
+      drawFaceOver(ctx, ART, pose ?? cel!, CLENCHED, 0, 0, 1);
+      return log.length ? [cel] : [];
+    });
+    expect([laid('knead_lucid'), laid('rise')]).toEqual([[72, 73], [5]]);
   });
 
   it('has his jaw on its way up for every picture of the loop he mumbles in', () => {
     for (const { pose, cel } of sequence(LOOPS.drift!.sequence)!.frames) {
       const { ctx, log } = recorder();
-      for (let mumble = 0; mumble <= 1; mumble += .05) drawJawOver(ctx, ART, pose ?? cel!, { ...CLENCHED, mumble }, 0, 0, 1);
+      for (let mumble = 0; mumble <= 1; mumble += .05) drawFaceOver(ctx, ART, pose ?? cel!, { ...CLENCHED, mumble }, 0, 0, 1);
       expect(new Set(log.map(([, , sx, sy]) => `${sx} ${sy}`)).size, pose ?? `cel ${cel}`).toBe(3);
       log.length = 0;
-      drawJawOver(ctx, ART, pose ?? cel!, CLENCHED, 0, 0, 1);
+      drawFaceOver(ctx, ART, pose ?? cel!, CLENCHED, 0, 0, 1);
       expect(log).toEqual([]);
     }
   });
@@ -162,6 +171,18 @@ describe('the baker, himself for a minute', () => {
     }
   });
 
+  it('nods on a syllable he leans on, and his head never jumps, not even as his line ends', () => {
+    for (const line of SAID_SITTING) {
+      const face = new BakerFace(), rows: number[] = [];
+      play(face, 1);
+      face.says(line, tracks[line]!.seconds);
+      play(face, tracks[line]!.seconds + 1, {}, () => rows.push(landed(pictureOf(face)).find(isOf('head'))!.y));
+      rows.slice(2).forEach((row, i) => expect(Math.abs(row - 2 * rows[i + 1]! + rows[i]!), `${line}, frame ${i + 2}`).toBeLessThan(.15));
+      // « Le *Chef* ? »
+      if (line === 'vo_baker_chief') expect(rows[30]! - rows[13]!).toBeGreaterThan(1.5);
+    }
+  });
+
   it('shuts his mouth with his voice, wherever he is cut off', () => {
     const open = (face: BakerFace): void => {
       face.says('vo_baker_chief', 5.88);
@@ -177,6 +198,42 @@ describe('the baker, himself for a minute', () => {
     open(hushed);
     hushed.step(1 / 60, QUIET);
     expect(hushed.mouth).toBe('a');
+  });
+
+  it('keeps what he has just said on his face a moment, and then looks at Hugo again; cut off, he keeps nothing of it', () => {
+    const face = new BakerFace();
+    play(face, 1);
+    face.says('vo_baker_lucid_3', 2.01);
+    play(face, 2.6, { spokenTo: true });
+    expect([face.saying, face.eye.look]).toEqual([null, 'Down']);
+    play(face, .8, { spokenTo: true });
+    expect(face.eye.look).toBe('At');
+    face.says('vo_baker_lucid_3', 2.01);
+    play(face, 1.9);
+    expect(face.eye.look).toBe('Down');
+    face.cut();
+    play(face, .1, { spokenTo: true });
+    expect(face.eye.look).toBe('At');
+  });
+
+  it('brings the ends of his moustache down to speak, and is not seen to smile once he has', () => {
+    const face = new BakerFace();
+    const curl = (): number => {
+      const drawn = landed(pictureOf(face));
+      return drawn.find(isOf('moustacheRight'))!.turn - drawn.find(isOf('head'))!.turn;
+    };
+    play(face, 1);
+    expect(curl()).toBeCloseTo(0);
+    face.says('vo_baker_lucid_3', 2.01);
+    play(face, 2.01);
+    let was = curl();
+    expect(was).toBeGreaterThan(.1);
+    play(face, 9, {}, () => {
+      const now = curl();
+      expect(was - now).toBeLessThan(.0025);
+      was = now;
+    });
+    expect(was).toBeLessThan(.01);
   });
 
   it('presses his lips', () => {
@@ -314,6 +371,18 @@ describe('the baker in the shed', () => {
     env.hidden.clear();
     env.calm = true;
     expect(sheets(atThePost(HIMSELF))).toEqual(['shed_baker_lucid']);
+  });
+
+  it('has his own lips from the first word he says as himself, or nearly, whatever he was doing when he came to', () => {
+    const { ctx } = recorder({ canvas: { width: 1280, height: 720 } });
+    const scene = new ShedScene({ ctx, state: null } as unknown as App) as unknown as Inside & { animate(dt: number): void; frameNow(): BakerFrame | null };
+    for (const shown of ['drift', 'drink', 'knead', 'slump'] as const) for (let loopTime = 0; loopTime < 3.2; loopTime += .05) {
+      Object.assign(scene, { pose: 'lucid', shown, loopTime, stepTime: 0, steps: pathBetween(shown, 'lucid'), shed: { ...scene.shed, beat: 'flash' } });
+      // His line begins a quarter of a second after he has come to.
+      let late = -.25;
+      for (; scene.frameNow()!.pose !== 'lucid' && late < 9; late += 1 / 60) scene.animate(1 / 60);
+      expect(late, `${shown}, ${loopTime} s into it`).toBeLessThan(.32);
+    }
   });
 
   it('pulls on his chain with his jaw open, and knocks his padlock; the plate keeps its own once it has settled, or is off', () => {
