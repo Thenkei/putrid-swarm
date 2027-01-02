@@ -103,7 +103,10 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
   if (onTitleReady) {
     await loadBatch(entries.filter(([key]) => TITLE_ART.has(key)));
     onTitleReady();
-    await loadBatch(entries.filter(([key]) => !TITLE_ART.has(key)));
+    // The news inset is alive as soon as the newscast is there (render/newscast.ts): it goes ahead of the campaign.
+    const rest = entries.filter(([key]) => !TITLE_ART.has(key));
+    const isNews = ([key]: (typeof rest)[number]): boolean => key.startsWith('news_');
+    await loadBatch([...rest.filter(isNews), ...rest.filter(entry => !isNews(entry))]);
   } else {
     await loadBatch(entries);
   }

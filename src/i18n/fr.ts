@@ -45,7 +45,20 @@ export const fr = {
   intro: {
     channel: 'TÉLÉ VALLÉE · INFO',
     live: 'DIRECT',
+    /** What the newscast writes on its pictures (render/newscast.ts): the title, then a headline for each part of the bulletin. */
+    special: 'ÉDITION SPÉCIALE',
+    towns: 'AGRESSIONS DANS LA VALLÉE',
     headline: 'UN PREMIER CAS ÉVOQUÉ',
+    home: 'RESTEZ CHEZ VOUS',
+    /** The line of small news that runs under them, on the Saturday evening before day 1. The longer it is, the faster it runs. */
+    ticker: [
+      'Dimanche : poste et épicerie fermées',
+      'Recommandés présentés deux fois',
+      'Municipales : le scrutin est maintenu',
+      'Pain : tournée du matin assurée',
+      'Pas de tonte le dimanche',
+      'Sirène : essai mercredi à midi',
+    ],
     broadcast:
       'Bonsoir. Nous interrompons nos programmes. Des agressions d’une violence inhabituelle sont signalées ce soir dans plusieurs communes de la vallée. Les autorités évoquent un premier cas, un « patient zéro », sans confirmer l’origine de la contamination. Il est demandé à chacun de rester chez soi, portes et volets fermés. Et de n’ouvrir à personne. Même à un voisin.',
     later: 'Plus tard',

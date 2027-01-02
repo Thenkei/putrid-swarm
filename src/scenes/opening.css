@@ -165,7 +165,8 @@
 .intro .desk-note-shadow { pointer-events: none; }
 #ui > .intro { pointer-events: auto; }
 .intro-page { position: absolute; inset: 0; z-index: 1; }
-.intro .intro-read { left: 22px; right: auto; }
+/* Beside the captions, in the room they leave: at the top it would lie on the sticky note. */
+.intro .intro-read { left: 16px; right: auto; top: auto; bottom: 35px; padding-inline: 10px; }
 .intro.reading .intro-page { background: #070808db; }
 .intro.reading .caption { display: none; }
 .intro.reading .intro-transcript {

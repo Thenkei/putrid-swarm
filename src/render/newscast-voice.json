@@ -1,0 +1,8 @@
+{
+ "seconds": 21.159,
+ "fps": 25,
+ "sentences": [[0.0, 0.62], [0.92, 2.29], [2.74, 7.42], [7.81, 13.59], [13.93, 17.83], [18.2, 19.7], [20.1, 21.15]],
+ "cues": {"programmes": 1.73, "towns": 6.04, "first": 9.07, "zero": 10.21, "origin": 12.26, "home": 15.4, "doors": 16.56, "shutters": 17.06, "nobody": 19.04, "neighbour": 20.47},
+ "beats": [[0.11, 0.67], [1.14, 0.88], [1.67, 0.76], [2.94, 0.92], [3.72, 1.0], [4.22, 0.91], [4.64, 0.92], [5.23, 0.8], [5.79, 0.78], [6.28, 0.85], [6.99, 0.73], [8.33, 0.9], [8.85, 0.77], [9.29, 0.7], [10.11, 0.68], [10.96, 0.73], [11.68, 0.66], [12.27, 0.92], [12.74, 0.72], [14.25, 0.79], [14.69, 0.89], [15.38, 0.7], [16.15, 0.68], [16.62, 0.83], [17.21, 0.93], [18.54, 0.89], [19.19, 0.67], [20.27, 0.97], [20.9, 0.47]],
+ "mouth": "brrhdqqrjjjjiiiiaaggggddqdijihdiirrrbqrddrqbhrrhhiijibbbggaaaaaggggdmndjjihiinnddhhrdgqdcghhifjjdddllmmdddbhmmlgdqhiiifddhrhddmmmdnfnnmddhhdddqrjjiidjihbfqqqddhihhhrrbqqqgddhffcifimmmmmmaaaaggghfffmmddhrqdrhhmmmdmmmdmhcrihhdiihbghhbhmmmhijkjjjjaggggijjjjihbhijjddddhijjidhiihrrrrrqaagggghddjjrrrhccmmgbhmmhfhmmeehmdddifjiirrdjjibbdidhhhrrrqaaagggllmmmffnnnhdhhbijdinojjieejkjiiijiidhiiiniddddmhehmhdddqijjjjaaggggbrsihhdddgmmhchifinihccinhhbbmmmmaaaagggmmmmmdhhhdhcghmmnniijjibhiiihddhiihdddggaaaagggggbhiibjjihchqrijjddiiiiiiiii"
+}

@@ -10,9 +10,10 @@ import { openingFrame } from './opening';
 import { fallenDeskPicture } from '../core/pictures';
 import { shownVersion } from '../core/version';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { assetUrl, sprite, warmArt } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import { HeardClock } from '../engine/heard-clock';
 import { S, fmt, getLang, line as L, setLang } from '../engine/i18n';
 import { albumButton } from './ending-album';
 import { hush, say, sayOnce } from '../engine/voice';
@@ -23,10 +24,17 @@ import { openPreferences, preferencesName } from './pc-settings';
 import { JOINT, MUG, POWER, SPEAKER, VOLUME_STEP_CLICK, VOLUME_STEP_WHEEL, desk, inside } from './desk';
 import { goDay, goTitle, resumeGame, replayChapter } from './flow';
 import { calmMotion } from '../render/lighting';
+import { NEWS_ART, SENTENCES, TITLE_SECONDS, TV, VOICE_SECONDS, drawNewscast, drawStandingBy, newsLight, sentenceAt, sentencesOf, signalLost } from '../render/newscast';
+import { smoothstep } from '../render/noise';
 import { openingSmoke } from '../render/opening-smoke';
 
 const SAVER_TINTS = ['#d8f2e8', '#f2a531', '#9fd8e3', '#e0725c', '#c8f08a', '#d9a8e6'] as const;
 const MIRE_SECONDS = 7;
+/** The news in the corner of the menu: how wide it is there, and how many pictures a second it gets. */
+const CORNER_WIDTH = 120;
+const CORNER_RATE = 25;
+/** How long it takes to come forward and fill the glass (styles.css, `news-forward`). */
+const FORWARD_SECONDS = .5;
 /** Up, up, down, down, left, right, left, right, B, A — by position, so any layout types it. */
 const CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'] as const;
 
@@ -73,6 +81,12 @@ export class TitleScene implements Scene {
   private time = 0;
   private alive = true;
   private recentDrags: number[] = [];
+  /** The corner of the menu: the newsreader before she is on the air, live, and nobody can hear her. */
+  private readonly corner = el('canvas', { class: 'crt-feed' });
+  private cornerArt: 'missing' | 'decoding' | 'ready' = 'missing';
+  private cornerDue = 0;
+  /** Scene time at which the news began to come forward. From then on the menu is closed. */
+  private forwardAt: number | null = null;
 
   constructor(private readonly app: App, private readonly whenReady: (launch: () => void) => void = launch => launch()) {}
 
@@ -191,6 +205,7 @@ export class TitleScene implements Scene {
   }
 
   onPointerDown(pointer: { x: number; y: number }): void {
+    if (this.forwardAt !== null) return;
     this.awake();
     if (inside(POWER, pointer.x, pointer.y)) this.togglePower();
     else if (inside(JOINT, pointer.x, pointer.y)) desk.take('joint', this.time);
@@ -212,6 +227,7 @@ export class TitleScene implements Scene {
   }
 
   onWheel(deltaY: number, pointer: { x: number; y: number }): void {
+    if (this.forwardAt !== null) return;
     this.awake();
     if (!inside(SPEAKER, pointer.x, pointer.y) || deltaY === 0) return;
     this.setVolume(audio.volume + (deltaY < 0 ? VOLUME_STEP_WHEEL : -VOLUME_STEP_WHEEL));
@@ -305,7 +321,7 @@ export class TitleScene implements Scene {
     }
 
     const newsUrl = assetUrl('plate_news');
-    const inset = el('div', { class: 'crt-inset' }, [el('span', { text: s.intro.live })]);
+    const inset = el('div', { class: 'crt-inset' }, [this.corner, el('span', { text: s.intro.live })]);
     if (import.meta.env.MODE === 'demo' && this.view === 'main') inset.append(versionLabel());
     if (newsUrl) inset.style.backgroundImage = `url(${newsUrl})`;
 
@@ -343,13 +359,48 @@ export class TitleScene implements Scene {
         this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
         this.app.save();
         goDay(this.app, { reveal: true });
+      } else if (this.canComeForward()) {
+        this.forwardAt = this.time;
+        this.cornerDue = 0;
+        this.root.inert = true;
+        this.root.classList.add('on-air');
+        audio.setMusic('none');
       } else this.app.go(() => new IntroScene(this.app));
     });
+  }
+
+  /** The news fills the glass in full view, unless something must be put away or framed anew: then behind a fade. */
+  private canComeForward(): boolean {
+    return this.alive && this.cornerArt === 'ready' && !calmMotion() && !this.saver && !this.mire
+      && !this.app.ui.parentElement?.dataset.opening && desk.settled(this.time);
+  }
+
+  private drawCorner(): void {
+    if (this.cornerArt === 'missing' && NEWS_ART.every(key => sprite(key))) {
+      this.cornerArt = 'decoding';
+      void warmArt(NEWS_ART).then(() => { this.cornerArt = 'ready'; });
+    }
+    if (this.cornerArt !== 'ready' || this.time < this.cornerDue || !desk.powered || this.saver || this.mire) return;
+    const forward = this.forwardAt !== null, still = calmMotion();
+    this.cornerDue = forward ? 0 : this.time + (still ? 1 : 1 / (CORNER_RATE * this.app.sideRate));
+    const wide = forward ? TV.w : Math.round(CORNER_WIDTH * this.app.pixelRatio);
+    const high = Math.round(wide * TV.h / TV.w);
+    if (this.corner.width !== wide || this.corner.height !== high) Object.assign(this.corner, { width: wide, height: high });
+    const ctx = this.corner.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(wide / TV.w, 0, 0, high / TV.h, 0, 0);
+    drawStandingBy(ctx, still ? 0 : this.time);
+    this.corner.classList.add('on');
   }
 
   update(dt: number): void {
     this.time += dt;
     desk.update(this.time, this.onExhale);
+    if (this.forwardAt !== null) {
+      const now = this.time;
+      if (now - this.forwardAt >= FORWARD_SECONDS) this.app.go(() => new IntroScene(this.app, now), 'cut');
+      return;
+    }
     this.updateSaver();
     if (this.mire && (this.time >= this.mire.until || !desk.powered)) {
       this.mire.node.remove();
@@ -362,9 +413,11 @@ export class TitleScene implements Scene {
     desk.draw(ctx, this.time);
     const grade = desk.grade(this.time);
     if (grade !== this.app.canvas.style.filter) this.app.canvas.style.filter = grade;
+    this.drawCorner();
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.forwardAt !== null) return;
     const sleeping = this.saver !== null;
     this.awake();
     if (sleeping) {
@@ -456,10 +509,13 @@ interface Puff {
   spin: number;
 }
 
-/** Reading speed of the broadcast caption when there is no recording to follow. */
-const CAPTION_CHARS_PER_SECOND = 17;
-const ANCHOR_CUE = 1.5;
+/** The middle of the glass on the desk, and where it comes, that much larger, as Hugo leans in to the news. */
+const GLASS = { x: 603.5, y: 257.5 } as const;
+const LEANT = { x: 640, y: 307.5, zoom: 1.4, seconds: 1.25 } as const;
+/** From her last word to the smoke: the signal goes. */
 const NEWS_TAIL_SECONDS = 1.4;
+/** How loud the static is when nothing is left of the picture. */
+const STATIC_LEVEL = .5;
 const SMOKE_SECONDS = 5;
 const LATER_SECONDS = 5.2;
 const LATER_VOICE_CUE = .9;
@@ -476,13 +532,20 @@ export class IntroScene implements Scene {
   private frame!: ReturnType<typeof openingFrame>;
   private phase: IntroPhase = 'news';
   private phaseTime = 0;
-  private time = 0;
+  private readonly began: number;
   private root!: HTMLElement;
+  /** What moves with the desk as he leans in: the glass, the television picture on it, the sticky note over its corner. */
+  private set!: HTMLElement;
+  private tube!: HTMLCanvasElement;
+  private tubeDue = 0;
+  /** The second of the bulletin on the tube, and how far he had leant in, when they were last drawn. */
+  private shown: number | null = null;
+  private leant = 0;
+  private clock = new HeardClock();
   private caption!: HTMLElement;
   private advanceButton!: HTMLButtonElement;
-  private broadcast = '';
   private reading = false;
-  private sentences: RegExpMatchArray[] = [];
+  private sentences: readonly string[] = [];
   private readonly puffs: Puff[] = [];
   private emitted = 0;
   private cutAt = 0;
@@ -490,10 +553,11 @@ export class IntroScene implements Scene {
   private voiced = false;
   /** When the card gives way to the yard: never before Hugo has finished his line. */
   private laterEnds = LATER_SECONDS;
-  /** How long the anchor speaks: the caption is paced on it. */
-  private newsSeconds = 0;
 
-  constructor(private readonly app: App) {}
+  /** `time` is the clock of the title, when it hands its desk over in full view: the smoke over it goes on. */
+  constructor(private readonly app: App, private time = 0) { this.began = time; }
+
+  prepare(): Promise<void> { return warmArt(NEWS_ART); }
 
   enter(): void {
     audio.setAmbience('room');
@@ -502,24 +566,22 @@ export class IntroScene implements Scene {
     audio.play('news');
     void audio.prepareSample('vo_broadcast');
     void audio.prepareSample('vo_later');
+    void warmArt([...NEWS_ART, 'plate_smoke']);
     const s = S();
-    this.broadcast = s.intro.broadcast;
-    this.sentences = [...this.broadcast.matchAll(/\S[^.!?]*[.!?]+|\S[^.!?]*$/g)];
-    this.newsSeconds = ANCHOR_CUE + this.broadcast.length / CAPTION_CHARS_PER_SECOND;
-    const newsUrl = assetUrl('plate_news');
-    const news = el('div', { class: 'news' }, [
-      el('div', { class: 'channel', text: s.intro.channel }),
-      el('div', { class: 'live-tag', text: s.intro.live }),
-      el('div', { class: 'headline', text: s.intro.headline }),
-    ]);
-    if (newsUrl) news.style.backgroundImage = `url(${newsUrl})`;
-    this.caption = el('div', { class: 'caption', text: this.sentences[0]?.[0] ?? '' });
+    this.sentences = sentencesOf(s.intro.broadcast);
+    this.tube = el('canvas', { class: 'news' });
+    Object.assign(this.tube, { width: TV.w, height: TV.h });
+    this.tube.setAttribute('role', 'img');
+    this.tube.setAttribute('aria-label', `${s.intro.channel} · ${s.intro.live}`);
+    this.set = el('div', { class: 'intro-set' }, [el('div', { class: 'crt intro-crt' }, [this.tube])]);
+    desk.mountNote(this.set);
+    this.caption = el('div', { class: 'caption waiting', text: this.sentences[0] ?? '' });
     this.caption.setAttribute('aria-hidden', 'true');
     this.advanceButton = el('button', { class: 'skip', text: s.intro.continue, onClick: event => {
       event.stopPropagation();
       this.next();
     } });
-    const transcript = el('p', { class: 'intro-transcript', text: this.broadcast });
+    const transcript = el('p', { class: 'intro-transcript', text: s.intro.broadcast });
     transcript.id = 'intro-transcript';
     const readLabel = L('Lire le flash', 'Read bulletin');
     const read = el('button', { class: 'intro-read', text: readLabel, onClick: event => {
@@ -529,14 +591,16 @@ export class IntroScene implements Scene {
       read.setAttribute('aria-expanded', String(this.reading));
       read.textContent = this.reading ? L('Revoir le flash', 'Replay bulletin') : readLabel;
       if (this.reading) {
-        hush();
+        this.quiet();
         transcript.tabIndex = 0;
         transcript.scrollTop = 0;
       } else {
         transcript.removeAttribute('tabindex');
         this.voiced = false;
         this.phaseTime = 0;
-        this.caption.textContent = this.sentences[0]?.[0] ?? '';
+        this.clock = new HeardClock();
+        this.caption.textContent = this.sentences[0] ?? '';
+        this.caption.classList.add('waiting');
         audio.play('news');
       }
     } });
@@ -545,17 +609,25 @@ export class IntroScene implements Scene {
     this.root = el('div', { class: 'intro hit', data: { phase: this.phase }, onClick: () => {
       if (!this.reading) this.next();
     } }, [
-      el('div', { class: 'crt intro-crt' }, [news]),
+      this.set,
       el('div', { class: 'intro-page' }, [this.caption, read, transcript, this.advanceButton]),
     ]);
-    desk.mountNote(this.root);
     this.app.ui.append(this.root);
   }
 
   exit(): void {
     this.frame.close();
-    hush();
+    this.quiet();
   }
+
+  private quiet(): void {
+    hush();
+    audio.hum('radio_static', 0);
+  }
+
+  // Nothing levels the static while the frames are stopped.
+  onBlur(): void { audio.hum('radio_static', 0); }
+  onHelpOpen(): void { audio.hum('radio_static', 0); }
 
   private showPhase(phase: IntroPhase, ...content: HTMLElement[]): void {
     const focused = document.activeElement === this.advanceButton;
@@ -574,8 +646,12 @@ export class IntroScene implements Scene {
   private next(): void {
     if (this.done) return;
     if (this.phase === 'news') {
+      const speaking = this.voiced && audio.speaking;
       this.showPhase('smoke');
-      hush();
+      audio.hum('radio_static', 0);
+      // The set behind him stays on, farther and farther away. Her bulletin over, it is given again from its first word.
+      if (!speaking) audio.say('vo_broadcast', true);
+      audio.muffleVoice(SMOKE_SECONDS * .92);
       audio.play('exhale');
     } else if (this.phase === 'smoke') {
       this.cutAt = Math.min(this.phaseTime, SMOKE_SECONDS);
@@ -583,6 +659,7 @@ export class IntroScene implements Scene {
       // Cut short, the smoke has not filled the picture yet: the pale card would come as a flash of light.
       else this.app.dissolve();
       const s = S();
+      hush();
       this.showPhase('later', el('div', { class: 'later' }, [el('h1', { text: s.intro.later }), el('p', { text: s.intro.laterSub })]));
       audio.setAmbience('none');
       audio.play('engine');
@@ -599,23 +676,10 @@ export class IntroScene implements Scene {
   update(dt: number): void {
     if (this.done || this.reading) return;
     this.time += dt;
+    if (this.phase === 'news') return this.updateNews(dt);
     this.phaseTime += dt;
 
-    if (this.phase === 'news') {
-      if (!this.voiced && this.phaseTime >= ANCHOR_CUE) {
-        this.voiced = true;
-        const spoken = audio.say('vo_broadcast', true);
-        if (spoken > 0) this.newsSeconds = ANCHOR_CUE + spoken;
-      }
-      const progress = (this.phaseTime - ANCHOR_CUE) / (this.newsSeconds - ANCHOR_CUE);
-      let caption = this.sentences[0];
-      for (const sentence of this.sentences) {
-        if ((sentence.index ?? 0) > progress * this.broadcast.length) break;
-        caption = sentence;
-      }
-      if (caption && this.caption.textContent !== caption[0]) this.caption.textContent = caption[0];
-      if (this.phaseTime > this.newsSeconds + NEWS_TAIL_SECONDS) this.next();
-    } else if (this.phase === 'smoke') {
+    if (this.phase === 'smoke') {
       // The drag: smoke rolls in from the right until nothing else is left.
       const t = Math.min(this.phaseTime, SMOKE_SECONDS);
       // Integrate the rate 10 + 14t. Each cloud has the same birth time on every display.
@@ -655,11 +719,66 @@ export class IntroScene implements Scene {
     }
   }
 
-  render(ctx: CanvasRenderingContext2D): void {
-    if (this.phase === 'news') {
-      desk.draw(ctx, this.time);
-      return;
+  /** The bulletin follows her recording to the frame. Without it, or without sound, it keeps its own time. */
+  private updateNews(dt: number): void {
+    const heard = this.voiced ? audio.voiceTime('vo_broadcast') : null;
+    this.phaseTime = this.clock.step(dt, heard === null ? null : TITLE_SECONDS + heard);
+    // Started as much earlier as it takes to be heard.
+    if (!this.voiced && this.phaseTime >= TITLE_SECONDS - audio.lag) {
+      this.voiced = true;
+      audio.say('vo_broadcast', true);
     }
+    const t = this.phaseTime - TITLE_SECONDS;
+    const line = this.sentences[sentenceAt(t)];
+    if (line && this.caption.textContent !== line) this.caption.textContent = line;
+    this.caption.classList.toggle('waiting', t < SENTENCES[0]![0] - .08);
+    audio.hum('radio_static', signalLost(t) * STATIC_LEVEL);
+    if (t > VOICE_SECONDS + NEWS_TAIL_SECONDS) this.next();
+  }
+
+  private renderNews(ctx: CanvasRenderingContext2D): void {
+    const t = this.phaseTime - TITLE_SECONDS;
+    const since = this.time - this.began;
+    // A small window is framed on the glass already (opening.ts).
+    const leant = this.app.ui.parentElement?.dataset.opening ? 0 : calmMotion() ? 1 : smoothstep(0, LEANT.seconds, since);
+    const zoom = 1 + (LEANT.zoom - 1) * leant;
+    const x = GLASS.x * (1 - zoom) + (LEANT.x - GLASS.x) * leant;
+    const y = GLASS.y * (1 - zoom) + (LEANT.y - GLASS.y) * leant;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(zoom, zoom);
+    desk.draw(ctx, this.time);
+    // The room sinks away from him, and takes the colour of what is on.
+    const on = smoothstep(0, LEANT.seconds, since);
+    const pool = (from: number, to: number, color: string, near: number, far: number): CanvasGradient => {
+      const gradient = ctx.createRadialGradient(GLASS.x, GLASS.y + 50, from, GLASS.x, GLASS.y + 50, to);
+      gradient.addColorStop(0, `rgba(${color}, ${near.toFixed(3)})`);
+      gradient.addColorStop(1, `rgba(${color}, ${far.toFixed(3)})`);
+      return gradient;
+    };
+    ctx.fillStyle = pool(250, 720, '9, 7, 18', 0, .62 * on);
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    const { color, level } = newsLight(t);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = pool(190, 600, color.join(', '), .3 * level * on, 0);
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    ctx.restore();
+    if (leant !== this.leant) {
+      this.leant = leant;
+      this.set.style.transform = leant ? `translate(${x}px, ${y}px) scale(${zoom})` : '';
+      this.set.style.setProperty('--line', `${(3 + leant) / zoom}px`);
+    }
+    if (t === this.shown || this.time < this.tubeDue) return;
+    const tube = this.tube.getContext('2d');
+    if (!tube) return;
+    this.shown = t;
+    // On a slow machine the set skips every other picture before the room loses its sharpness (engine/pace.ts).
+    this.tubeDue = this.app.sideRate < 1 ? this.time + 1 / 32 : 0;
+    drawNewscast(tube, t, S().intro, this.time);
+  }
+
+  render(ctx: CanvasRenderingContext2D): void {
+    if (this.phase === 'news') return this.renderNews(ctx);
     const elapsed = this.phase === 'later' ? this.cutAt : this.phaseTime;
     const zoom = calmMotion() ? 1 : 1 + elapsed * .012;
     const art = sprite('plate_smoke');
@@ -678,6 +797,16 @@ export class IntroScene implements Scene {
         glow.addColorStop(1, 'rgba(255, 98, 28, 0)');
         ctx.fillStyle = glow;
         ctx.fillRect(emberX - 12 * zoom, emberY - 12 * zoom, 24 * zoom, 24 * zoom);
+        // The set behind him is still on.
+        const setX = x + w * .578, setY = y + h * .45, reach = w * .11;
+        const screen = ctx.createRadialGradient(setX, setY, 1, setX, setY, reach);
+        const wave = Math.sin(elapsed * 5.1) * Math.sin(elapsed * 2.3 + 1);
+        screen.addColorStop(0, `rgba(104, 128, 196, ${(.13 + .07 * wave).toFixed(3)})`);
+        screen.addColorStop(1, 'rgba(104, 128, 196, 0)');
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = screen;
+        ctx.fillRect(setX - reach, setY - reach, reach * 2, reach * 2);
+        ctx.globalCompositeOperation = 'source-over';
       }
     } else {
       ctx.fillStyle = '#cfc7b8';

@@ -206,6 +206,11 @@ export const desk = {
   get busy(): boolean {
     return state.gesture !== null;
   },
+  /** The desk is as `reset` would leave it: the next scene can take it over in full view. */
+  settled(time: number): boolean {
+    return state.powered && !state.gesture && state.exhales.length === 0 && time >= state.volumeUntil
+      && !state.meme?.classList.contains('on') && (state.sippedAt < 0 || time - state.sippedAt >= SIP_STEAM_SECONDS);
+  },
   /** Back to how the desk is found: called when a scene that shows it starts. */
   reset(): void {
     state.powered = true;

@@ -739,8 +739,9 @@ button:disabled {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* `--line` is set where the glass is drawn larger: its lines then still fall a whole number of pixels apart. */
   background:
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 calc(var(--line, 3px) / 3), transparent calc(var(--line, 3px) / 3) var(--line, 3px)),
     radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
 }
 
@@ -850,8 +851,19 @@ button:disabled {
   background-position: center;
 }
 
-.crt-inset span,
-.live-tag {
+/* The newsreader waits there, live, as soon as her pieces are loaded. Until then, and without them, the painting. */
+.crt-feed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.crt-feed.on { opacity: 1; }
+
+.crt-inset span {
   position: absolute;
   right: 3px;
   top: 3px;
@@ -871,46 +883,17 @@ button:disabled {
   background: #101721;
 }
 
+.intro-set {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
 .news {
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center;
-}
-
-.news .live-tag {
-  right: 0;
-  top: 12px;
-  width: 61px;
-  padding: 2px 0;
-  background: transparent;
-  font-size: 15px;
-  text-align: center;
-}
-
-.news .channel {
-  position: absolute;
-  left: 56px;
-  top: 12px;
-  font-size: 17px;
-  letter-spacing: 0.14em;
-  color: #fff;
-  text-shadow: 0 1px 3px #000;
-}
-
-.news .headline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 12px;
-  height: 62px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 31px;
-  letter-spacing: 0.06em;
-  color: #fff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  width: 100%;
+  height: 100%;
 }
 
 .intro:not(.reading) .intro-transcript {
@@ -937,6 +920,8 @@ button:disabled {
   border: 2px solid var(--edge);
   border-radius: 8px;
 }
+
+.intro .caption.waiting { opacity: 0; }
 
 .intro :is(.skip, .intro-read) {
   position: absolute;
@@ -987,15 +972,19 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .intro-crt .news { animation: news-signal .58s ease-out both; }
+  .crt-feed { transition: opacity .5s ease-out; }
+  /* Over the rest of the menu, and still behind the lines of the glass and the sticky note. */
+  .title-desk.on-air .crt-menu { isolation: isolate; }
+  .title-desk.on-air .crt-inset { z-index: 1; animation: news-forward .5s cubic-bezier(.55, 0, .15, 1) both; }
+  .title-desk.on-air .crt-inset > :not(.crt-feed) { opacity: 0; transition: opacity .15s; }
+  .intro .caption { transition: opacity .2s ease-out; }
   .intro .later > * { animation: later-ink .48s ease-out both; }
   .intro .later p { animation-delay: .2s; }
 }
 
-@keyframes news-signal {
-  0% { opacity: 0; clip-path: inset(42% 0); }
-  45% { opacity: .8; clip-path: inset(8% 0); }
-  100% { opacity: 1; clip-path: inset(0); }
+/* From the corner of the menu to the whole glass: then it is the tube of the intro, which shows the same picture. */
+@keyframes news-forward {
+  to { right: 0; top: 0; width: 100%; height: 100%; border-width: 0; }
 }
 
 @keyframes later-ink {
