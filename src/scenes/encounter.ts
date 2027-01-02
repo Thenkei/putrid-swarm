@@ -42,7 +42,7 @@ import { WashersBoard, type Landing, type Side } from './washers';
 import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
 import { blowTimes, carryOn, comeIn, knockPlace, standing } from './meeting-flow';
-import { meetingFigure, roadGesture } from './meeting-gestures';
+import { Actors, meetingFigure, roadGesture, warmMeeting } from './meeting-gestures';
 import { desktopClock } from './yard-desktop';
 import './location-hud.css';
 import './met.css';
@@ -97,6 +97,7 @@ export class EncounterPanel {
   private payment: Record<ResourceId, number> | null = null;
   private board: WashersBoard | null = null;
   private pocket: CamperPocket | null = null;
+  private readonly actors: Actors;
   private backgroundWasInert = false;
   private previousFocus: HTMLElement | null = null;
   private choiceSize?: ResizeObserver;
@@ -108,7 +109,10 @@ export class EncounterPanel {
     private readonly parent: HTMLElement,
     private readonly background: HTMLElement,
     private readonly host: PanelHost,
-  ) {}
+  ) {
+    this.actors = new Actors(() => app.pixelRatio);
+    warmMeeting(this.state);
+  }
 
   private get state(): GameState {
     if (!this.app.state) throw new Error('EncounterPanel needs a running game');
@@ -147,6 +151,7 @@ export class EncounterPanel {
   update(dt: number): void {
     this.board?.update(dt);
     this.pocket?.update(dt);
+    this.actors.update(dt);
   }
 
   /** Returns true when the key was for the panel. */
@@ -285,6 +290,7 @@ export class EncounterPanel {
     const encounter = this.state.encounter;
     const guarded = who === 'camper' && (encounter?.stage === 'refused' || acquaintance(this.state, 'camper').standing === 'grudge');
     const portrait = meetingFigure(who, this.state, this.arrival, guarded);
+    this.actors.enter(portrait, who, this.state, this.arrival, guarded, this.resolution);
     let illustration: HTMLElement = portrait;
     if (who === 'camper' && encounter?.kind === 'dispute' && (encounter.stage === 'open' || encounter.stage === 'refused')) {
       const standing = guarded ? 'grudge' : acquaintance(this.state, 'camper').standing;
@@ -378,8 +384,10 @@ export class EncounterPanel {
     const clock = card.querySelector<HTMLElement>('.meeting-time b');
     if (clock) {
       const original = clock.textContent;
-      const preview = (button: HTMLElement | null) => {
+      const preview = (button: HTMLElement | null, slid = false) => {
         card.dataset.reply = button && !button.classList.contains('blocked') ? button.dataset.choice ?? '' : '';
+        // The answer just given has put the next card under a pointer at rest: nobody is choosing yet, and they play what it says.
+        this.actors.holdStill(!!card.dataset.reply && !slid);
         tip.textContent = button?.querySelector('.what > small')?.textContent ?? '';
         const forecast = button?.querySelector('.choice-return');
         clock.textContent = forecast?.textContent ?? original;
@@ -387,7 +395,7 @@ export class EncounterPanel {
         clock.classList.toggle('preview', !!forecast);
       };
       for (const row of card.querySelectorAll<HTMLElement>('[data-choice]')) {
-        row.addEventListener('pointerenter', () => preview(row));
+        row.addEventListener('pointerenter', event => preview(row, this.app.restsAt(event)));
         row.addEventListener('pointerleave', () => preview(card.querySelector('[data-choice]:focus-visible')));
         row.addEventListener('focus', () => preview(row));
         row.addEventListener('blur', () => preview(card.querySelector('[data-choice]:hover')));
