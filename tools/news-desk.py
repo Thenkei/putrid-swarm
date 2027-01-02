@@ -26,24 +26,14 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cutouts import MANIFEST, SPRITES, Sheet, grey, put, run_in, smooth  # noqa: E402
 from retouch import RAW, ROOT, area, curve, ink, over, read, save, sewn  # noqa: E402
 
-SPRITES = ROOT / "public/assets/sprites"
-MANIFEST = ROOT / "public/assets/manifest.json"
 LAYOUT = ROOT / "src/render/newscast.json"
 
 # The ink of this painting, BGR.
 INK = np.array((17, 16, 19), np.float32)
 H, W = 1024, 1536
-
-
-def smooth(t):
-    t = np.clip(t, 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def grey(picture):
-    return picture.mean(2, keepdims=True)
 
 
 # ---------------------------------------------------------------- the painting without the screen's lines
@@ -153,22 +143,9 @@ def jaw_cut(beyond=JAW_INK):
 def healed(picture, hole, box, grain_from):
     """Skin over a `hole`: the tone runs in from all round it, and the grain is that of a cheek."""
     x0, y0, x1, y1 = box
-    tone = cv2.GaussianBlur(picture, (0, 0), 3)
-    gap = hole[y0:y1, x0:x1, 0] > .05
     # Only plain skin is asked: not the hair beside it, nor a stroke of ink.
-    plain = cv2.erode(((picture[..., 2] > 196) & (picture[..., 2] - picture[..., 0] > 105)).astype(np.uint8), np.ones((7, 7), np.uint8))[y0:y1, x0:x1] > 0
-    known = plain & ~(cv2.dilate(gap.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
-    sheet, weight = tone[y0:y1, x0:x1] * known[..., None], known.astype(np.float32)
-    # Coarse to fine: each pass only fills what the finer ones could not reach.
-    filled, done = np.zeros_like(sheet), np.zeros_like(weight)
-    for reach in (3, 6, 12, 24, 48, 96):
-        share = cv2.GaussianBlur(weight, (0, 0), reach)
-        here = np.clip(share / .08, 0, 1) * (1 - done)
-        filled += cv2.GaussianBlur(sheet, (0, 0), reach) / (share[..., None] + 1e-6) * here[..., None]
-        done += here
-    filled /= done[..., None] + 1e-6
-    for _ in range(60):
-        filled = np.where(known[..., None], tone[y0:y1, x0:x1], cv2.GaussianBlur(filled, (0, 0), 3))
+    plain = cv2.erode(((picture[..., 2] > 196) & (picture[..., 2] - picture[..., 0] > 105)).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    tone, filled = run_in(picture, hole, box, plain)
     left, top, right, bottom = grain_from
     grain = (picture - tone)[top:bottom, left:right]
     grain = np.hstack([grain, grain[:, ::-1]])
@@ -456,48 +433,6 @@ def eye(picture, blank, side, look, lid):
     soft = smooth((ry - y0 + .5) / 5) * smooth((y1 - .5 - ry) / 6) * smooth((rx - x0 + .5) / 5) * smooth((x1 - .5 - rx) / 5)
     hair = cv2.GaussianBlur(cv2.dilate(area((H, W), e["hair"], 0), np.ones((3, 3), np.uint8)), (0, 0), 1)[y0:y1, x0:x1]
     return out, (soft * (1 - hair))[..., None].astype(np.float32)
-
-
-# ---------------------------------------------------------------- the pieces
-
-class Sheet:
-    """Pieces packed on shelves, each with where it was in the painting. A piece drawn here may be `fine` times as sharp as the painting."""
-
-    def __init__(self, width):
-        self.width, self.pieces, self.fine = width, [], {}
-
-    def add(self, name, paint, cover, left, top, fine=1):
-        solid = np.argwhere(cover[..., 0] > 1 / 255)
-        (t, l), (b, r) = solid.min(0), solid.max(0) + 1
-        if fine > 1:
-            self.fine[name] = fine
-            l, t = l // fine * fine, t // fine * fine
-        self.pieces.append((name, paint[t:b, l:r], cover[t:b, l:r], left + int(l) // fine, top + int(t) // fine))
-
-    def packed(self):
-        x = y = tall = 0
-        places = {}
-        for piece in sorted(self.pieces, key=lambda p: -p[1].shape[0]):
-            h, w = piece[1].shape[:2]
-            if x + w + 2 > self.width:
-                x, y, tall = 0, y + tall + 2, 0
-            places[piece[0]] = (x, y)
-            x, tall = x + w + 2, max(tall, h)
-        sheet, alpha = np.zeros((y + tall, self.width, 3), np.float32), np.zeros((y + tall, self.width, 1), np.float32)
-        layout = {}
-        for name, paint, cover, left, top in self.pieces:
-            x, y = places[name]
-            h, w = paint.shape[:2]
-            sheet[y:y + h, x:x + w], alpha[y:y + h, x:x + w] = paint, cover
-            layout[name] = [x, y, w, h, left, top] + ([self.fine[name]] if name in self.fine else [])
-        return sheet, alpha, layout
-
-
-def put(canvas, piece, dx=0, dy=0):
-    _, paint, cover, left, top = piece
-    h, w = paint.shape[:2]
-    y, x = top + dy, left + dx
-    canvas[y:y + h, x:x + w] = over(canvas[y:y + h, x:x + w], paint, cover)
 
 
 # ---------------------------------------------------------------- the report over her shoulder

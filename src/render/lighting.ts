@@ -36,7 +36,7 @@ export interface Light {
 export { calmMotion };
 
 /** 0..1, wandering smoothly: how bright a flame is at a given moment. Each `seed` wanders on its own. */
-const waver = (time: number, seed: number): number => valueNoise(time * 5.5, seed * 7.31, 5) * 0.65 + valueNoise(time * 13, seed * 3.17, 6) * 0.35;
+export const waver = (time: number, seed: number): number => valueNoise(time * 5.5, seed * 7.31, 5) * 0.65 + valueNoise(time * 13, seed * 3.17, 6) * 0.35;
 
 function lightPoint(view: View, light: Light): { x: number; y: number } {
   const p = project(view, light.gx, light.gy);

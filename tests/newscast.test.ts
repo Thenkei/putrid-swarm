@@ -3,13 +3,15 @@ import manifest from '../public/assets/manifest.json';
 import recordings from '../public/assets/audio/manifest.json';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
-import { ON_AIR, STANDING_BY, eyesAt, mouthAt, type Piece } from '../src/render/news-anchor';
+import type { Pieces } from '../src/render/cutout';
+import { ON_AIR, STANDING_BY, eyesAt, mouthAt } from '../src/render/news-anchor';
 import { lobbyAt } from '../src/render/news-report';
 import {
   NEWS_ART, SENTENCES, TITLE_SECONDS, TV, VOICE_SECONDS, drawNewscast, drawStandingBy, newsLight, sentenceAt, sentencesOf, signalLost,
 } from '../src/render/newscast';
 import LAYOUT from '../src/render/newscast.json';
 import VOICE from '../src/render/newscast-voice.json';
+import { outside, recorder } from './canvas';
 
 const env = vi.hoisted(() => ({ hidden: new Set<string>(), calm: false }));
 type Key = keyof typeof manifest;
@@ -23,41 +25,21 @@ beforeEach(() => {
   env.calm = false;
 });
 
-const anchor = LAYOUT.anchor as unknown as Record<string, Piece>;
+const anchor = LAYOUT.anchor as unknown as Pieces;
 const END = VOICE_SECONDS + 1.4;
 /** Every `step` seconds of the bulletin, title and lost signal included. */
 const seconds = (step: number): number[] => Array.from({ length: Math.floor((END + TITLE_SECONDS) / step) + 1 }, (_, i) => i * step - TITLE_SECONDS);
 
-/** A canvas that keeps what it is asked to draw, and how wide each of its words came out. A letter is `letter` wide at 34 pixels. */
+/** The tube, and how wide each of the words on it came out. A letter is `letter` wide at 34 pixels. */
 function canvas(letter = 17) {
-  const log: [string, ...unknown[]][] = [];
-  let depth = 0;
-  const widthOf = (text: string): number => text.length * letter * Number(/(\d+)px/.exec(String(target.font))?.[1]) / 34;
-  const target: Record<string, unknown> = {
+  const drawn = recorder({
     canvas: { key: 'tube', width: TV.w, height: TV.h },
-    globalAlpha: 1,
     font: '10px sans-serif',
     measureText: (text: string) => ({ width: widthOf(text) }),
-    fillText: (text: string, x: number, y: number) => { log.push(['fillText', text, x, y, widthOf(text)]); },
-    save() { depth++; },
-    restore() { depth--; },
-  };
-  const ctx = new Proxy(target, {
-    get(held, name: string) {
-      if (name in held) return held[name];
-      return (...args: unknown[]) => {
-        for (const arg of args) if (typeof arg === 'number' && !Number.isFinite(arg)) throw new Error(`${name}(${args.join(', ')})`);
-        log.push([name, ...args]);
-        return name.startsWith('create') ? { addColorStop(at: number, color: string) { log.push(['stop', at, color]); } } : undefined;
-      };
-    },
-    set(held, name: string, value: unknown) {
-      held[name] = value;
-      log.push(['=' + name, value]);
-      return true;
-    },
+    fillText: (text: string, x: number, y: number) => { drawn.log.push(['fillText', text, x, y, widthOf(text)]); },
   });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, log, depth: () => depth };
+  const widthOf = (text: string): number => text.length * letter * Number(/(\d+)px/.exec(String(drawn.target.font))?.[1]) / 34;
+  return drawn;
 }
 
 function pictureAt(t: number, words = fr.intro, letter = 17): [string, ...unknown[]][] {
@@ -73,12 +55,7 @@ const artIn = (log: [string, ...unknown[]][]): string[] => log.filter(([name]) =
 describe('what was baked for the newscast', () => {
   it('lies inside its pictures', () => {
     for (const [part, key] of [['anchor', 'news_anchor'], ['report', 'news_report']] as const) {
-      for (const [name, [x, y, w, h]] of Object.entries(LAYOUT[part] as unknown as Record<string, Piece>)) {
-        expect(Math.min(x, y), name).toBeGreaterThanOrEqual(0);
-        expect(Math.min(w, h), name).toBeGreaterThan(0);
-        expect(x + w, name).toBeLessThanOrEqual(manifest[key].w);
-        expect(y + h, name).toBeLessThanOrEqual(manifest[key].h);
-      }
+      expect(outside(LAYOUT[part] as unknown as Pieces, manifest[key]), part).toEqual([]);
     }
   });
 

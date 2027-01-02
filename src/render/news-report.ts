@@ -5,7 +5,7 @@
 
 import type { Sprite } from '../engine/assets';
 import { calmMotion } from '../engine/motion';
-import { place, type Piece } from './news-anchor';
+import { place, type Piece } from './cutout';
 import LAYOUT from './newscast.json';
 import VOICE from './newscast-voice.json';
 import { hash2, smoothstep } from './noise';
