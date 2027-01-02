@@ -1,4 +1,5 @@
 import plate from '../assets/garage-shutter.webp';
+import aliveUrl from '../assets/shutter-alive.webp';
 import { clockLabel } from '../core/game';
 import { mechanicAtBench } from '../core/mechanic-hours';
 import { honkTwice, shutterMeeting, walkRound } from '../core/roadside';
@@ -9,10 +10,16 @@ import { el, putAway } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { rememberEnding } from '../engine/progress';
 import { hush, say, type VoiceId } from '../engine/voice';
+import { Beat, drawBoots, drawHands, STARTLED } from '../render/close-ups';
+import type { Sheet } from '../render/cutout';
 import { calmMotion } from '../render/lighting';
 import { drawWindscreen } from '../render/windscreen';
 import { goEnd, goLocation } from './flow';
 import './garage-shutter.css';
+
+/** The part of the painting (1254 px wide) where something moves, its boots or its hands, and how finely it is drawn. */
+const LIFE = { in: { x: 494, y: 480, w: 76, h: 56 }, out: { x: 404, y: 1106, w: 256, h: 80 } };
+const PAINTING = 1254, FINE = 2;
 
 /** The visit, its gift and any looting are already saved. Looking under the
  * shutter costs no time. The only irreversible action here is the signal. */
@@ -23,6 +30,13 @@ export class GarageShutter implements Scene {
   private readonly note = el('p', { class: 'shutter-detail' });
   private readonly desk = el('div', { class: 'shutter-desk' });
   private readonly present: boolean;
+  /** A canvas that goes wherever the painting goes, just over what moves in it (tools/close-ups.py), once that is decoded. */
+  private readonly life = el('canvas');
+  private alive: Sheet | null = null;
+  private readonly beat = new Beat();
+  /** Seconds it has lived, and since you last bent down to look. */
+  private waited = 0;
+  private looked = Infinity;
   private close = false;
   private signal = -1;
   private first = false;
@@ -40,6 +54,7 @@ export class GarageShutter implements Scene {
     art.alt = '';
     art.draggable = false;
     this.view.append(art, this.caption);
+    if (!calmMotion() && !this.arrival.flags['road:battery']) this.wake(art);
     this.root.dataset.side = this.present ? 'in' : 'out';
     this.root.append(this.view, this.desk);
     this.note.setAttribute('aria-live', 'polite');
@@ -60,6 +75,32 @@ export class GarageShutter implements Scene {
     audio.play(this.present ? 'tin' : 'groan', .46);
   }
 
+  private wake(art: HTMLImageElement) {
+    const { x, y, w, h } = LIFE[this.present ? 'in' : 'out'];
+    this.life.width = w * FINE;
+    this.life.height = h * FINE;
+    // Moved there by a transform, which is not rounded to whole pixels: a left and a top would be.
+    Object.assign(this.life.style, { width: `${w / PAINTING * 100}%`, translate: `${x / w * 100}% ${y / h * 100}%` });
+    art.after(el('span', { class: 'shutter-life' }, [this.life]));
+    const sheet = new Image();
+    sheet.src = aliveUrl;
+    void sheet.decode().then(() => { this.alive = { img: sheet }; }, () => undefined);
+  }
+
+  private live(dt: number) {
+    const ctx = this.life.getContext('2d');
+    if (!ctx || !this.alive) return;
+    this.waited += dt;
+    this.looked += dt;
+    if (!this.beat.due(dt)) return;
+    const { x, y } = LIFE[this.present ? 'in' : 'out'];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.life.width, this.life.height);
+    ctx.setTransform(FINE, 0, 0, FINE, -x * FINE, -y * FINE);
+    if (this.present) drawBoots(ctx, this.alive, this.waited);
+    else drawHands(ctx, this.alive, this.waited, this.looked);
+  }
+
   private speech(voice: VoiceId) {
     const quote = el('blockquote', { text: S().voice[voice] });
     this.desk.append(quote);
@@ -70,6 +111,8 @@ export class GarageShutter implements Scene {
 
   private inspect(close: boolean) {
     this.close = close;
+    // The hand that shrinks back is out again before it can be startled again.
+    if (close && this.alive && this.looked > STARTLED) this.looked = 0;
     this.view.setAttribute('aria-pressed', String(close));
     this.caption.textContent = close ? L('Reculer', 'Step back') : L('Regarder sous le rideau', 'Look under the shutter');
     this.note.textContent = this.present
@@ -106,6 +149,7 @@ export class GarageShutter implements Scene {
 
   private receipt() {
     this.signal = -1;
+    this.alive = null;
     const slip = el('div', { class: 'shutter-slip' }, [
       el('small', { text: L('Gérard · Dépannage', 'Gérard · Repairs') }),
       el('h2', { text: L('Double client', 'Customer copy') }),
@@ -126,6 +170,7 @@ export class GarageShutter implements Scene {
   }
 
   update(dt: number): void {
+    if (this.signal < 1) this.live(dt);
     if (this.signal < 0) return;
     const was = this.signal;
     this.signal += dt;

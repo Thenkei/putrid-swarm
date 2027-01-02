@@ -1,3 +1,5 @@
+import aliveUrl from '../assets/mechanic-alive.webp';
+import billUrl from '../assets/mechanic-bill-alive.webp';
 import movesUrl from '../assets/mechanic-workshop-moves.webp';
 import paintingUrl from '../assets/mechanic-workshop.webp';
 import { BOSS } from '../core/data/enemies';
@@ -7,8 +9,11 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { readingSeconds } from '../engine/voice';
+import { Beat, drawBill, drawPalm, empty, kept } from '../render/close-ups';
+import type { Sheet } from '../render/cutout';
 import { calmMotion } from '../render/lighting';
 import MOVES from '../render/mechanic-visit-cels.json';
+import { Speech } from '../render/talking';
 import { costLine } from './common';
 import { ambient, leaveScene } from './lived-scene';
 import './mechanic-visit.css';
@@ -68,10 +73,15 @@ export interface MechanicQuestion {
 }
 interface Asking { readonly question: MechanicQuestion; readonly button: HTMLButtonElement; given: number }
 const VOICE_CHANNEL = 'mechanic-bill';
+const BILL_LINE = 'vo_mechanic_bill';
 
-/** Gérard bills on a voice channel of his own. */
-function sayMechanicBill(): void {
-  audio.sayOn(VOICE_CHANNEL, 'vo_mechanic_bill', 1);
+/** Gérard bills on a voice channel of his own. Returns how long he speaks, 0 when nobody recorded him. */
+const sayMechanicBill = (): number => audio.sayOn(VOICE_CHANNEL, BILL_LINE, 1);
+
+/** How much of it has been heard, or null when nothing is. */
+function billHeard(): number | null {
+  const at = audio.positionOn(VOICE_CHANNEL);
+  return at === null ? null : Math.max(0, at - audio.lag);
 }
 
 /** Leaving the scene cuts him short. */
@@ -79,11 +89,22 @@ function hushMechanicBill(): void {
   audio.hushOn(VOICE_CHANNEL, .03);
 }
 
+const ready = (picture: HTMLImageElement): boolean => picture.complete && picture.naturalWidth > 0;
+
 /** A visit is already booked at arrival. These gestures only show what the mechanic did. */
 export class MechanicVisit {
   private readonly painting = new Image();
   /** The moves painted between the paintings, one row of cels per move. */
   private readonly moves = new Image();
+  /** What lives in the first painting, then in the last: his palm and his hoist, his jaw and his pencil. */
+  private readonly alive = new Image();
+  private readonly billing = new Image();
+  /** The same two paintings without what lives in them. */
+  private readonly emptied: { palm?: HTMLCanvasElement; bill?: HTMLCanvasElement } = {};
+  private readonly beat = new Beat();
+  private readonly speech = new Speech();
+  /** How long his palm had been up when the pieces came that move it. */
+  private late: number | null = null;
   private readonly canvas = el('canvas', { class: 'mechanic-cels' });
   private readonly frame = el('div', { class: 'mechanic-frame' }, [this.canvas]);
   /** The workshop's colours, out of focus, on either side of the painting. */
@@ -167,6 +188,10 @@ export class MechanicVisit {
     this.painting.addEventListener('load', () => this.draw(), { once: true });
     this.painting.src = paintingUrl;
     this.moves.src = movesUrl;
+    if (!this.still) {
+      this.alive.src = aliveUrl;
+      if (meeting.first) this.billing.src = billUrl;
+    }
     if (meeting.first) this.cargo.append(costLine(meeting.gift, undefined, '+'));
     this.note.textContent = note;
     // The keys of the place behind are not for this scene. Escape goes on to the search, which costs nothing; the
@@ -182,7 +207,7 @@ export class MechanicVisit {
     this.tell('stop');
     this.title.focus({ preventScroll: true });
     void audio.prepareSample('mechanic_chain').then(() => { this.prepared = true; });
-    if (meeting.first) void audio.prepareSample('vo_mechanic_bill');
+    if (meeting.first) void audio.prepareSample(BILL_LINE);
   }
 
   private show(pose: Pose): void {
@@ -201,7 +226,7 @@ export class MechanicVisit {
     this.note.hidden = this.heard === 0 && (!settled || !this.note.textContent);
     // The question waits for the scene to come to rest, so that it never cuts his gestures short.
     for (const { button } of this.asking) button.hidden = !settled;
-    if (said === 'invoice') sayMechanicBill();
+    if (said === 'invoice') this.speech.begin(BILL_LINE, sayMechanicBill());
   }
 
   /** His next answer, on screen only: these have no voice, and his billing line is not said again. */
@@ -226,7 +251,16 @@ export class MechanicVisit {
   update(dt: number): void {
     if (document.hidden || !document.hasFocus()) return;
     const { chainStart, chainStill, silence, handover, invoice } = this.pace;
-    if (this.said === 'invoice' && (this.still || this.age >= invoice + PENCIL_SECONDS)) return;
+    if (this.said === 'invoice') {
+      if (this.still) return;
+      this.speech.step(dt, billHeard());
+      if (this.age >= invoice + PENCIL_SECONDS) {
+        // The blurred copy on either side is not painted again for what moves from here on, nor for his palm.
+        this.age += dt;
+        if (this.beat.due(dt)) this.paint();
+        return;
+      }
+    }
     if (!this.meeting.first && this.said === 'taut' && (this.still || this.age >= chainStill + CHAIN_SETTLE)) return;
     if (!this.painting.complete) return;
     const before = this.age;
@@ -247,6 +281,7 @@ export class MechanicVisit {
     if (pose !== this.pose) this.show(pose);
     else if (!this.still && (pose === 'drag' || (pose === 'taut' && before < chainStill + CHAIN_SETTLE)
       || (pose === 'gift' && before < handover + GIFT_MOVE_SECONDS) || pose === 'invoice')) this.draw();
+    else if (!this.still && pose === 'stop' && this.beat.due(dt)) this.paint();
     const said = pose === 'taut' && this.age < silence ? 'drag' : pose;
     if (said !== this.said) this.tell(said);
   }
@@ -269,12 +304,42 @@ export class MechanicVisit {
 
   private paint(): void {
     const ctx = this.canvas.getContext('2d');
-    if (!ctx || !this.painting.complete || !this.painting.naturalWidth) return;
+    if (!ctx || !ready(this.painting)) return;
+    if (!this.still && this.pose === 'stop' && ready(this.alive)) this.paintPalm(ctx);
+    else if (!this.still && this.pose === 'invoice' && ready(this.billing)) this.paintBill(ctx);
+    else this.paintPicture(ctx);
+  }
+
+  private paintPalm(ctx: CanvasRenderingContext2D): void {
+    const art = { img: this.alive };
+    // So soon, the scene is still coming up from the dark: it is as if they had been there.
+    this.late ??= this.age < .12 ? 0 : this.age;
+    ctx.drawImage(this.without('palm', art), 0, 0);
+    drawPalm(ctx, art, this.age, this.pace.chainStart, this.late);
+  }
+
+  private paintBill(ctx: CanvasRenderingContext2D): void {
+    const art = { img: this.billing }, t = this.age - this.pace.invoice;
+    const comes = ready(this.moves) && mechanicMoveCel(MECHANIC_MOVES.moves.invoice, t) !== null;
+    if (comes) this.paintPicture(ctx);
+    else ctx.drawImage(this.without('bill', art), 0, 0);
+    drawBill(ctx, art, t, this.speech.mouth, this.speech.lean, comes);
+  }
+
+  private without(picture: 'palm' | 'bill', art: Sheet): HTMLCanvasElement {
+    return this.emptied[picture] ??= kept(this.canvas, ctx => {
+      this.paintPicture(ctx);
+      empty(ctx, art, picture);
+    });
+  }
+
+  /** The painting that stands, or the cel of the move between two of them. */
+  private paintPicture(ctx: CanvasRenderingContext2D): void {
     const w = this.canvas.width, h = this.canvas.height;
     const under = this.still ? null : this.move();
     const move = under ? MECHANIC_MOVES.moves[under.name] : null;
     const cel = under && move ? mechanicMoveCel(move, under.t) : null;
-    if (move && cel !== null && this.moves.complete && this.moves.naturalWidth) {
+    if (move && cel !== null && ready(this.moves)) {
       const { cellW, cellH } = MECHANIC_MOVES;
       ctx.drawImage(this.moves, cel * cellW, move.row * cellH, cellW, cellH, 0, 0, w, h);
       return;
@@ -289,7 +354,9 @@ export class MechanicVisit {
   pause(): void {
     if (this.playing) audio.fadeOut('mechanic_chain', .015);
     this.playing = false;
-    if (this.pose === 'invoice') hushMechanicBill();
+    if (this.pose !== 'invoice') return;
+    hushMechanicBill();
+    this.speech.end();
   }
 
   close(then?: () => void): void {
