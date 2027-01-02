@@ -401,16 +401,19 @@ export function drawNearGrass(ctx: CanvasRenderingContext2D, key: keyof typeof N
   const still = calmMotion(), bands = still ? 1 : BANDS;
   const width = art.w / art.h * height;
   const aside = (up: number): number => (still ? 0 : reach * up ** 1.7 * (windOn(root, time, .15 + up * .4) + .12 * sway(time, .16, root[0])));
+  ctx.save();
+  ctx.translate(x, y);
   for (let band = 0; band < bands; band++) {
     const low = band / bands, high = (band + 1) / bands;
-    const foot = y - low * height, slope = (aside(low) - aside(high)) / (height / bands);
+    const slope = (aside(low) - aside(high)) / (height / bands);
     ctx.save();
-    ctx.transform(1, 0, slope, 1, aside(low) - slope * foot, 0);
+    ctx.transform(1, 0, slope, 1, aside(low) + slope * low * height, 0);
     // A pixel more than the band: two bands that only touch would let a hair of the yard through.
     const top = (1 - high) * art.h, rows = Math.min(art.h - top, art.h / bands + 1);
-    ctx.drawImage(art.img, 0, top, art.w, rows, x - width / 2, y - high * height, width, rows / art.h * height);
+    ctx.drawImage(art.img, 0, top, art.w, rows, -width / 2, -high * height, width, rows / art.h * height);
     ctx.restore();
   }
+  ctx.restore();
 }
 
 const BOUGH: Pivot = [1043, 140];
@@ -442,11 +445,12 @@ function cutBough(art: Sprite, hung: boolean): HTMLCanvasElement {
 export function drawNearBough(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, time: number): void {
   const art = sprite('orchard_fg_branch');
   if (!art) return;
+  const scale = height / art.h, width = art.w / art.h * height;
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(height / art.h, height / art.h);
-  if (calmMotion()) ctx.drawImage(art.img, -art.w / 2, 0, art.w, art.h);
+  if (calmMotion()) ctx.drawImage(art.img, -width / 2, 0, width, height);
   else {
+    ctx.scale(scale, scale);
     ctx.rotate(-2.2 * DEGREE * swinging(BOUGH, time, .42, .9));
     ctx.translate(-art.w / 2, 0);
     bough ??= { wood: cutBough(art, false), hung: cutBough(art, true) };
