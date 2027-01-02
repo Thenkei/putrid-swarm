@@ -3064,5 +3064,20 @@
     "file": "sprites/orchard_stops.webp",
     "w": 1024,
     "h": 792
+  },
+  "orchard_fight": {
+    "file": "sprites/orchard_fight.webp",
+    "w": 482,
+    "h": 439
+  },
+  "orchard_canopy": {
+    "file": "sprites/orchard_canopy.webp",
+    "w": 620,
+    "h": 466
+  },
+  "orchard_hand": {
+    "file": "sprites/orchard_hand.webp",
+    "w": 330,
+    "h": 376
   }
 }

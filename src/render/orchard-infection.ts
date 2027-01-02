@@ -1,5 +1,7 @@
 // The bite starts under the torn sleeve. Its branches climb past the cuff and spread across the hand.
 
+import type { Bend } from './orchard-bend';
+
 type VeinPoint = readonly [x: number, y: number];
 
 interface Vein {
@@ -59,8 +61,8 @@ function bruise(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number,
   ctx.restore();
 }
 
-/** Paint infection over the arm already drawn on its own transparent layer. */
-export function drawArmInfection(ctx: CanvasRenderingContext2D, progress: number, pulse: number, tied: boolean): void {
+/** Paint infection over the arm already drawn on its own transparent layer. `bend` is where the fingers have taken what is painted on them. */
+export function drawArmInfection(ctx: CanvasRenderingContext2D, progress: number, pulse: number, tied: boolean, bend: Bend = (x, y) => [x, y]): void {
   if (progress <= 0) return;
   const { width, height } = ctx.canvas;
   const armWidth = height * 210 / 640;
@@ -81,19 +83,17 @@ export function drawArmInfection(ctx: CanvasRenderingContext2D, progress: number
   for (const vein of VEINS) {
     const reveal = saturate((progress - vein.start) / (vein.end - vein.start));
     if (reveal === 0) continue;
-    const segments = (vein.points.length - 1) * reveal;
+    const points = vein.points.map(([across, down]) => bend(offset + across * armWidth, down * height));
+    const segments = (points.length - 1) * reveal;
     const length = Math.ceil(segments);
     ctx.beginPath();
-    ctx.moveTo(offset + vein.points[0]![0] * armWidth, vein.points[0]![1] * height);
+    ctx.moveTo(...points[0]!);
     for (let i = 1; i <= length; i++) {
-      const [fromX, fromY] = vein.points[i - 1]!;
-      const [toX, toY] = vein.points[i]!;
+      const [fromX, fromY] = points[i - 1]!;
+      const [toX, toY] = points[i]!;
       // Curve through each bend, ending precisely at the growing tip of the branch.
       const t = i === length ? Math.min(1, segments - i + 1) : .5;
-      ctx.quadraticCurveTo(
-        offset + fromX * armWidth, fromY * height,
-        offset + (fromX + (toX - fromX) * t) * armWidth, (fromY + (toY - fromY) * t) * height,
-      );
+      ctx.quadraticCurveTo(fromX, fromY, fromX + (toX - fromX) * t, fromY + (toY - fromY) * t);
     }
     const opacity = Math.min(1, .46 + reveal * .62);
     ctx.strokeStyle = `rgba(79, 42, 72, ${opacity * (.35 + pulse * .17)})`;

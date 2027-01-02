@@ -8,6 +8,7 @@ import { launch } from './browser.mjs';
 import { newCampaign, settleOrchard, clockLabel } from '../src/core/game.ts';
 import { ORCHARD } from '../src/core/orchard.ts';
 import cels from '../src/render/orchard-cels.json' with { type: 'json' };
+import fight from '../src/render/orchard-fight.json' with { type: 'json' };
 
 const [path, dir, branches='spared,maimed,throat,turned,bled,replay'] = process.argv.slice(2);
 const demo = process.argv.includes('--demo');
@@ -21,6 +22,11 @@ const browser = await launch();
 const errors = [];
 const morning = {...newCampaign(83),day:2,phase:'morning',orchard:'cut'};
 const layouts = [[1280,720],[1366,768],[1920,1080]];
+// Its jaws on the guard cel, and the square of its bent body that they are painted on: where that one starts in its sheet and on the cel.
+const jaws=[251,296], square=(()=>{
+  const [sx,sy,,,left,top]=fight.pieces.trunk,[x,y]=[[jaws[0],left],[jaws[1],top]].map(([at,from])=>Math.floor((at-from)/fight.cell)*fight.cell);
+  return {sx:sx+x,sy:sy+y,x:jaws[0]-left-x,y:jaws[1]-top-y};
+})();
 async function play(branch) {
   const replay=branch==='replay', safe=branch==='spared'||replay;
   const lang=branch==='bled'||branch==='throat'||replay?'en':'fr';
@@ -30,7 +36,7 @@ async function play(branch) {
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(String(e)));
   const initial=replay?newCampaign(122):morning;
-  await page.addInitScript(({initial,morning,lang,replay,bound})=>{
+  await page.addInitScript(({initial,morning,lang,replay,bound,square})=>{
     // The branch at the door should never reappear over the pole, tree or fence.
     const draw=CanvasRenderingContext2D.prototype.drawImage;
     window.branchDraws=0;
@@ -53,6 +59,8 @@ async function play(branch) {
       }else if(name==='orchard_cels_leap'||name==='orchard_cels_guard'&&args[0]>0){
         const [,,,,x,y,w,h]=args,hung=name==='orchard_cels_guard';
         window.seen.jaws.push({...stage(this,x+w*(hung?251/527:.564),y+h*(hung?296/640:.474)),hung,at:performance.now()});
+      }else if(name==='orchard_fight'&&args[0]===square.sx&&args[1]===square.sy){
+        window.seen.jaws.push({...stage(this,square.x,square.y),hung:true,at:performance.now()});
       }else if(window.seen[name]){
         const [x,y,w,h]=args;
         window.seen[name].push(Math.min(...[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(p=>stage(this,...p).y)));
@@ -78,7 +86,7 @@ async function play(branch) {
     const data={warned:'1',coach:'1',sound:'off',lang,'save.v1':JSON.stringify(initial)};
     if(replay) Object.assign(data,{'replay.v1.orchard':JSON.stringify(morning),endings:JSON.stringify(['orchard.spared'])});
     for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
-  },{initial,morning,lang,replay,bound:cels.bound});
+  },{initial,morning,lang,replay,bound:cels.bound,square});
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
   const click=q=>page.locator(q).click();
   const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+branch+'-'+label+'.png'})};
