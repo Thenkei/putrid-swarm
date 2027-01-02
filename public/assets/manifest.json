@@ -3104,5 +3104,30 @@
     "file": "sprites/watch_room_life.webp",
     "w": 1024,
     "h": 587
+  },
+  "finale_desk_shapes": {
+    "file": "sprites/finale_desk_shapes.webp",
+    "w": 1280,
+    "h": 977
+  },
+  "finale_desk_paint": {
+    "file": "sprites/finale_desk_paint.webp",
+    "w": 1024,
+    "h": 776
+  },
+  "finale_dawn_mist": {
+    "file": "sprites/finale_dawn_mist.webp",
+    "w": 520,
+    "h": 369
+  },
+  "finale_dawn_before": {
+    "file": "sprites/finale_dawn_before.webp",
+    "w": 740,
+    "h": 320
+  },
+  "finale_dawn_wind": {
+    "file": "sprites/finale_dawn_wind.webp",
+    "w": 200,
+    "h": 162
   }
 }
