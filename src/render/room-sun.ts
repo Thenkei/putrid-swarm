@@ -111,6 +111,9 @@ function hourAt(at: number): Hour {
   };
 }
 
+/** How much of the sun has left the place it was painted in, 0 to 1. */
+const moved = (hour: Hour): number => smoothstep(PAINTED, PAINTED + 2, hour.at);
+
 // ───────────────────────────── Air ─────────────────────────────
 
 /** Seconds from one cloud to the next, and how long one takes to go by. */
@@ -322,7 +325,7 @@ class Surface {
       lay(c, sun);
       c.globalAlpha = 1;
     });
-    const left = smoothstep(PAINTED, PAINTED + 2, hour.at);
+    const left = moved(hour);
     return {
       now: hour.at > PAINTED ? new Print(mixed(under(this.sunAt(hour, left), 1), 'destination-in', c => place(c, this.sheet, this.cut.shade))) : undefined,
       blown: hour.sun.some(Boolean) ? BLOWN.map((to, i) => new Print(within(under(this.sunAt(hour, 1, to), UNDER_LEAVES), this.halves[i]!))) : [],
@@ -532,6 +535,8 @@ class RoomSun {
   private seen = 0;
   /** The hour it was last drawn at. */
   private shown: Hour;
+  /** How much of its sun it was last drawn in lies where it was painted, and as bright. */
+  asPainted = 1;
 
   constructor(private readonly painting: string, readonly plateKey: string, plate: Sprite, private readonly sheet: Sprite, private hours: number) {
     const pieces = PIECES[painting]!;
@@ -567,6 +572,7 @@ class RoomSun {
     const turned = still ? 1 : smoothstep(0, TURNING, t - this.since);
     this.shown = hourAt(mix(this.from, hours, turned));
     const cloud = still ? 0 : cloudAt(t) * (1 - smoothstep(16.5, 17.5, this.shown.at));
+    this.asPainted = (1 - moved(this.shown)) * (1 - CLOUDED * cloud);
     for (const surface of this.surfaces) surface.draw(ctx, t, cloud, turned);
     for (const pane of this.panes) pane.draw(ctx, this.shown, t, cloud, turned, still);
   }
@@ -595,7 +601,10 @@ let held: RoomSun | undefined;
 export function drawRoomSun(ctx: Brush, painting: string, plateKey: string, hours: number, t: number): void {
   const sheet = sprite(`${painting}_sun`);
   const plate = sprite(plateKey);
-  if (!sheet || !plate || !PIECES[painting]) return;
+  if (!sheet || !plate || !PIECES[painting]) {
+    held = undefined;
+    return;
+  }
   // Art that is there only once somebody has looked at the painting for a while turns its light before his eyes.
   if (held?.plateKey !== plateKey) held = new RoomSun(painting, plateKey, plate, sheet, t < 1 ? hours : Math.min(hours, PAINTED));
   held.draw(ctx, hours, t);
@@ -605,3 +614,6 @@ export function drawRoomSun(ctx: Brush, painting: string, plateKey: string, hour
 export function drawBehindBoards(ctx: Brush): void {
   held?.behindBoards(ctx);
 }
+
+/** How much of the sun of the morning the room was last drawn in, 0 to 1: what stands in it with that sun painted round it goes by this. */
+export const paintedSun = (): number => held?.asPainted ?? 1;

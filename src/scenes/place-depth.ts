@@ -10,6 +10,7 @@ import { pointedAt } from '../engine/pointing';
 import { closeSoftly } from '../engine/shade';
 import { sunshine } from '../render/room-sun';
 import { drawForeground, pinnedPaper } from './place-foreground';
+import { propsInSun } from './props-in-sun';
 import { warmSearched } from './searched';
 import ribbonUrl from '../assets/stash-ribbon.webp';
 import tornRibbonUrl from '../assets/stash-ribbon-torn.webp';
@@ -131,6 +132,7 @@ export class PlaceDepth {
   private slipPaper?: ReturnType<typeof pinnedPaper>;
   private slip: { button: HTMLButtonElement; x: number; y: number } | null = null;
   private dialog: HTMLDialogElement | undefined;
+  private hud: HTMLElement | undefined;
 
   constructor(private readonly id: LocationId) {
     this.room = ROOMS[id];
@@ -158,6 +160,7 @@ export class PlaceDepth {
     this.dialog?.close();
   }
   attach(hud: HTMLElement) {
+    this.hud = hud;
     hud.append(this.note);
     this.slip = null;
     for (const button of hud.querySelectorAll<HTMLButtonElement>('.spot.covered, .has-receipt, .vice-leftovers')) {
@@ -287,5 +290,6 @@ export class PlaceDepth {
     }
     ctx.restore();
     drawForeground(ctx, this.id, t, dusk);
+    if (this.hud) propsInSun(this.hud, dusk);
   }
 }
