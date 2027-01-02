@@ -311,6 +311,7 @@ describe('the parents at the door', () => {
   }
   const wolves = (log: Log): Laid[] => seen(log).laid.filter(({ key }) => key !== 'house' && key !== REUNION_SHEET);
   const breaths = (t: number): Laid[] => seen(door(t)).laid.filter(({ key }) => key === REUNION_SHEET);
+  const snarling = (log: Log): number => wolves(log).filter(({ key, from }) => key === 'epic_pack_art' && from[0] === 2 * 384).length;
 
   it('have their eye in their face and their breath at their nose, in each drawing they take', async () => {
     const sheets = new Map<string, { readonly data: ArrayLike<number>; readonly width: number }>();
@@ -358,14 +359,36 @@ describe('the parents at the door', () => {
   });
 
   it('show their teeth once the growl is heard, and the first has left the ground when the door is struck', () => {
-    const snarling = (log: Log): number => wolves(log).filter(({ key, from }) => key === 'epic_pack_art' && from[0] === 2 * 384).length;
     expect(snarling(door(3.05))).toBe(0);
     expect(snarling(door(3.4))).toBe(2);
     const inTheAir = (t: number): number => wolves(door(t)).filter(({ key }) => key === WOLF_LEAP.sheet).length;
     expect(inTheAir(3.7)).toBe(0);
     expect(inTheAir(3.9)).toBe(1);
-    const foot = (t: number): number => wolves(door(t))[0]!.under[5];
-    expect(foot(3.7) - foot(3.92)).toBeGreaterThan(8);
+    const foot = (t: number): readonly [x: number, y: number] => [wolves(door(t))[0]!.under[4], wolves(door(t))[0]!.under[5]];
+    const [stood, ground] = foot(3.7);
+    expect(ground - foot(3.92)[1]).toBeGreaterThan(8);
+    // It draws back for it, and lands no nearer the other than it stood: two that leap at each other would be fighting.
+    expect(foot(3.81)[0]).toBeLessThan(stood - 5);
+    for (const t of every(3.7, LEAVES, .05)) expect(foot(t)[0], `${t}`).toBeLessThan(stood + .1);
+  });
+
+  it('are left standing, one with its teeth still bare, the other with its head sunk, and a breath of its own before each', () => {
+    const last = door(LEAVES);
+    expect([snarling(door(4)), snarling(last)]).toEqual([1, 1]);
+    const eyes = (t: number): number[] => seen(door(t), EYE).lit.map(({ at }) => at[1]);
+    expect(eyes(LEAVES)[1]! - eyes(4)[1]!).toBeGreaterThan(8);
+    expect(wolves(last).filter(({ key }) => key === WOLF_LEAP.sheet)).toEqual([]);
+    const feet = (log: Log): number[] => wolves(log).map(({ under }) => under[5]);
+    feet(last).forEach((y, i) => expect(y).toBeCloseTo(feet(door(3.6))[i]!, 0));
+    // The breath of each keeps to its own side of the door: two clouds in one would be nobody's.
+    const [left = 0, right = 0] = wolves(last).map(({ under }) => under[4]);
+    /** The clouds in the air: which way the one that let it go faces (one drawing of the two is turned round), and how far ahead of the middle of the door it has got. */
+    const clouds = (t: number) => breaths(t).map(({ from, to: [x = 0, y = 0, w = 0, h = 0], under }) => {
+      const face = Math.sign(under[0]) * (String(from) === String(LAYOUT.pieces.cubBreath.slice(0, 4)) ? 1 : -1);
+      return { face, past: (through(under, [x + w / 2, y + h / 2])[0] - (left + right) / 2) * face };
+    });
+    for (const t of every(3.5, LEAVES, .05)) for (const { past } of clouds(t)) expect(past, `${t}`).toBeLessThan(0);
+    expect(new Set(clouds(LEAVES).map(({ face }) => face)).size).toBe(2);
   });
 
   it('dim the lantern and the ground it lights, and nothing else', () => {

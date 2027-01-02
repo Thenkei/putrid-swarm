@@ -531,20 +531,21 @@ const STANCES = {
 } as const satisfies Readonly<Record<string, Stance>>;
 
 /** A parent at the door: the way it comes, in 2.5 seconds from `start`, what it does there and from what second on, when it
- * lets a breath go and when it is at the wood. The growl is heard at 3.1, the door takes the blow of the first at 3.9, and
- * the other is in the air when the picture is left, at 4.7. */
+ * lets a breath go and, for the one that throws itself at the wood, when it is there. The growl is heard at 3.1 and the door
+ * takes the blow at 3.9. They stand face to face: if both struck they would seem to fight, so the other lets its head sink.
+ * The picture is left at 4.7 and goes dark as it is, a breath before each. */
 interface Mourner {
   readonly from: Spot; readonly to: Spot; readonly start: number; readonly face: 1 | -1; readonly scale: number; readonly behindCar?: boolean;
   readonly does: readonly (readonly [at: number, stance: keyof typeof STANCES])[];
   readonly breathes: readonly number[];
-  readonly strikes: number;
+  readonly strikes?: number;
 }
 const MOURNERS: readonly Mourner[] = [
   // The first comes along the far side of the car, on the gravel between it and the house, to the foot of the steps.
-  { from: { x: -70, y: 292 }, to: { x: 150, y: 300 }, start: .2, face: 1, scale: 1.02, behindCar: true, breathes: [2.84, 3.96], strikes: 3.9,
+  { from: { x: -70, y: 292 }, to: { x: 150, y: 300 }, start: .2, face: 1, scale: 1.02, behindCar: true, breathes: [2.84, 4.2], strikes: 3.9,
     does: [[2.7, 'hangs'], [3.06, 'lifts'], [3.14, 'juts'], [3.22, 'snarls'], [3.74, 'gathers'], [3.84, 'springs'], [3.9, 'strikes'], [4.05, 'lands'], [4.2, 'snarls']] },
-  { from: { x: 640, y: 344 }, to: { x: 318, y: 302 }, start: .7, face: -1, scale: .96, breathes: [3.42, 4.32], strikes: 4.68,
-    does: [[3.2, 'snarls'], [4.42, 'gathers'], [4.58, 'springs'], [4.65, 'strikes']] },
+  { from: { x: 640, y: 344 }, to: { x: 318, y: 302 }, start: .7, face: -1, scale: .96, breathes: [3.42, 4.52],
+    does: [[3.2, 'snarls'], [4.1, 'juts'], [4.2, 'lifts'], [4.3, 'hangs']] },
 ];
 /** The second a picture of it held still shows: both are there, and neither has moved yet. */
 const AT_REST = 3.4;
@@ -558,10 +559,14 @@ function stanceOf({ does }: Mourner, t: number, still: boolean): Stance {
   return own ? stance : stance.pose === 1 ? STANCES.hangs : STANCES.snarls;
 }
 
-/** Where a parent's feet are at a second, and how far off the ground: it goes up to the door and falls back. */
-function feetOf({ from, to, start, face, strikes }: Mourner, t: number): Spot & { readonly lift: number } {
-  const at = between(from, to, smoothstep(start, start + 2.5, t)), thrown = smoothstep(strikes - .07, strikes, t) * (1 - smoothstep(strikes + .1, strikes + .3, t));
-  return { x: at.x + face * 9 * thrown, y: at.y, lift: 12 * thrown };
+/** Where a parent's feet are at a second, and how far off the ground: it draws back, goes up against the door and comes
+ * down. It reaches no further than the door, for the other stands right behind it. */
+function feetOf({ from, to, start, face, strikes = Infinity }: Mourner, t: number): Spot & { readonly lift: number } {
+  const at = between(from, to, smoothstep(start, start + 2.5, t));
+  if (t < strikes - .2) return { ...at, lift: 0 };
+  const back = smoothstep(strikes - .2, strikes - .1, t) * (1 - smoothstep(strikes - .08, strikes, t));
+  const thrown = smoothstep(strikes - .07, strikes, t) * (1 - smoothstep(strikes + .1, strikes + .3, t));
+  return { x: at.x - face * 9 * back, y: at.y, lift: 12 * thrown };
 }
 
 /** How much taller a full chest makes it: a landing squash (see `parent`), the other way. */
@@ -593,6 +598,9 @@ function drawGutter(ctx: CanvasRenderingContext2D, low: number) {
 const gutter = (t: number): number =>
   clamp01(smoothstep(2.4, 3.3, t) * (.5 + .34 * sway(t, 2.3, 4)) + .6 * smoothstep(3.9, 3.95, t) * (1 - smoothstep(4.05, 4.6, t)));
 
+/** They have run here: their breaths come and go faster than those of the two held close. */
+const PANTS = 1.5;
+
 /** Before dawn at the house: two parents come to the door their cub will not come back through. */
 export function drawAtTheDoor(ctx: CanvasRenderingContext2D, image: HTMLImageElement, seconds: number, clock: number, still: boolean) {
   const t = still ? AT_REST : seconds;
@@ -602,9 +610,10 @@ export function drawAtTheDoor(ctx: CanvasRenderingContext2D, image: HTMLImageEle
   const air = sprite(REUNION_SHEET);
   if (!air) return;
   for (const who of MOURNERS) for (const at of still ? [t - .5] : who.breathes) {
-    const { face } = who, nose = faceOf(who, at, still, 'nose');
-    drawBreath(ctx, air, 'cubBreath', nose, t - at, { size: .42, face });
-    drawBreath(ctx, air, 'herBreath', nose, t - at, { size: .32, face: -face, lean: -35 * face });
+    const { face } = who, nose = faceOf(who, at, still, 'nose'), age = (t - at) * PANTS;
+    // Both were painted rising from a raised nose: here they leave a muzzle held level, and go ahead of it.
+    drawBreath(ctx, air, 'cubBreath', nose, age, { size: .4, face, lean: 32 * face });
+    drawBreath(ctx, air, 'herBreath', nose, age, { size: .32, face: -face, lean: -22 * face });
   }
 }
 
