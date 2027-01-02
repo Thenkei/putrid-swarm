@@ -41,7 +41,18 @@ export const en: Strings = {
   intro: {
     channel: 'TÉLÉ VALLÉE · NEWS',
     live: 'LIVE',
+    special: 'SPECIAL BULLETIN',
+    towns: 'ASSAULTS ACROSS THE VALLEY',
     headline: 'A FIRST CASE REPORTED',
+    home: 'STAY AT HOME',
+    ticker: [
+      'Sunday: post office and grocery closed',
+      'Registered letters presented twice',
+      'Local elections to go ahead',
+      'Bread: morning round as usual',
+      'No lawn-mowing on Sundays',
+      'Siren test on Wednesday at noon',
+    ],
     broadcast:
       'Good evening. We interrupt our programmes. Unusually violent assaults are being reported tonight in several villages of the valley. Authorities refer to an initial case, a “patient zero”, without confirming the source of the contamination. Everyone is asked to stay at home, doors and shutters closed. And to open to no one. Not even a neighbour.',
     later: 'Later',

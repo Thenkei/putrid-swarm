@@ -3034,5 +3034,20 @@
     "file": "sprites/map_fronts.webp",
     "w": 512,
     "h": 261
+  },
+  "news_anchor": {
+    "file": "sprites/news_anchor.webp",
+    "w": 1280,
+    "h": 1036
+  },
+  "news_report": {
+    "file": "sprites/news_report.webp",
+    "w": 785,
+    "h": 1353
+  },
+  "news_studio": {
+    "file": "sprites/news_studio.webp",
+    "w": 1216,
+    "h": 880
   }
 }

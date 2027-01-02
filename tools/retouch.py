@@ -5,8 +5,8 @@ Imported by tools/siren-box.py, tools/kitchen-rod.py, tools/dance-letterbox.py, 
 tools/find-trolley.py, tools/police-rack-gaps.py, tools/shed-daisies.py, tools/yard-parcel.py, tools/tape-winder.py,
 tools/garage-key-brass.py, tools/garage-lock.py, tools/band-desk.py, tools/band-album.py, tools/grocery-doorstep.py,
 tools/till-boxes.py, tools/shed-chain.py, tools/desk-plank.py, tools/village-signs.py, tools/stash-ribbon.py,
-tools/meeting-marks.py and the six tools/searched-*.py. Pictures are float32 BGR arrays, masks float32 with one channel,
-points pixels of the picture they are on.
+tools/meeting-marks.py, tools/news-desk.py and the six tools/searched-*.py. Pictures are float32 BGR arrays, masks
+float32 with one channel, points pixels of the picture they are on.
 """
 from pathlib import Path
 

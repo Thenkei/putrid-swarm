@@ -158,7 +158,7 @@ const VOLUME_KEY = 'putrid-swarm.volume';
 const BASE = `${import.meta.env.BASE_URL}assets/audio/`;
 const MASTER_GAIN = 0.7;
 const AUDIO_LOAD_LIMIT = 6;
-const OPENING_SAMPLES = new Set(['amb_room', 'news', 'vo_broadcast', 'vo_later', 'crt_on', 'crt_off', 'knob', 'exhale']);
+const OPENING_SAMPLES = new Set(['amb_room', 'news', 'vo_broadcast', 'vo_later', 'crt_on', 'crt_off', 'knob', 'exhale', 'radio_static']);
 
 interface SampleEntry {
   readonly file: string;
@@ -341,6 +341,8 @@ class AudioEngine {
   private synthMix: { readonly name: Sfx; readonly volume: number; readonly field: SoundField | undefined } | null = null;
   private readonly decks = new Decks<string>();
   private voiceEndsAt = 0;
+  private voiceBeganAt = 0;
+  private voiceId = '';
   private musicKind: Music = 'none';
   private musicTake: string | undefined;
   private musicPaused = false;
@@ -834,7 +836,9 @@ class AudioEngine {
       this.stopVoice();
     }
     this.voice = this.playBuffer(sample.buffer, this.voiceBus, sample.entry.gain);
-    this.voiceEndsAt = this.ctx.currentTime + seconds;
+    this.voiceId = id;
+    this.voiceBeganAt = this.ctx.currentTime;
+    this.voiceEndsAt = this.voiceBeganAt + seconds;
     this.duck(seconds);
     return seconds;
   }
@@ -842,6 +846,39 @@ class AudioEngine {
   /** True while a line is being spoken. */
   get speaking(): boolean {
     return this.ctx !== null && this.ctx.currentTime < this.voiceEndsAt;
+  }
+
+  /** Seconds from the clock of the sound to the ear: a few hundredths, or several tenths in wireless headphones. Safari does not say. */
+  get lag(): number {
+    return this.ctx?.outputLatency || 0;
+  }
+
+  /**
+   * Seconds of that line that have been heard, all of them once it is over. Null when there is no sound to go by: another
+   * line since, this one cut short or not recorded, the sound off, or not let through by the browser yet.
+   */
+  voiceTime(id: string): number | null {
+    const buffer = this.voiceId === id ? this.voice?.source.buffer : undefined;
+    if (!this.ctx || !this.enabled || !buffer || this.ctx.state !== 'running') return null;
+    return Math.min(buffer.duration, Math.max(0, this.ctx.currentTime - this.voiceBeganAt - this.lag));
+  }
+
+  /** The line being spoken comes from across a room that fills up: duller and duller, and gone in `seconds`. */
+  muffleVoice(seconds: number): void {
+    if (!this.ctx || !this.voiceBus || !this.voice || !this.speaking) return;
+    const { source, amp } = this.voice;
+    const now = this.ctx.currentTime;
+    const room = this.ctx.createBiquadFilter();
+    room.type = 'lowpass';
+    room.Q.value = .5;
+    room.frequency.setValueAtTime(2600, now);
+    room.frequency.exponentialRampToValueAtTime(330, now + seconds * .7);
+    amp.disconnect();
+    amp.connect(room).connect(this.voiceBus);
+    amp.gain.cancelScheduledValues(now);
+    amp.gain.setValueAtTime(amp.gain.value, now);
+    amp.gain.linearRampToValueAtTime(0, now + seconds);
+    source.addEventListener('ended', () => room.disconnect(), { once: true });
   }
 
   stopVoice(): void {
