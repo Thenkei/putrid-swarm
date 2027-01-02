@@ -52,6 +52,8 @@
   #ui .orchard-scene:not(.shed,.radio) :is(.qte-told,.orchard-note) { height:29px; }
   #ui .orchard-scene:not(.shed,.radio) .orchard-note { font-size:23px; line-height:29px; }
   #ui .orchard-scene:not(.shed,.radio) .qte-told { gap:0 40px; }
+  /* Four of them in French do not hold on one row otherwise: the last one fell out of the picture, and the others rose onto what he says. */
+  #ui .orchard-scene:not(.shed,.radio) .qte-told:has(.qte-tell:nth-child(4)) { gap:0 20px; }
   /* No taller than its row: whatever sticks out of the stage scrolls it when a key takes the focus. */
   #ui .orchard-scene:not(.shed,.radio) .qte-tell { min-height:29px; gap:8px; font-size:18px; letter-spacing:.04em; }
   #ui .orchard-scene:not(.shed,.radio) .qte-tell kbd { min-width:23px; height:23px; padding:1px 6px 0; font-size:14px; }

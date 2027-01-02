@@ -135,6 +135,9 @@ async function play(branch) {
             if(!el.contains(document.elementFromPoint(x,b.top+b.height/2)))bad.push(name+' marker unreachable');
           } else if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)bad.push(name+' overflows');
         }
+        // Four things to do at once hold on one row, inside the picture's foot.
+        const foot=box(document.querySelector('#stage')).bottom;
+        for(const key of document.querySelectorAll('.qte-tell'))if(key.offsetWidth&&box(key).bottom>foot+1)bad.push(key.textContent+' falls out of the foot');
         const look=document.querySelector('.chapter-look-dialog[open] canvas');
         if(look&&Math.abs(look.clientWidth/look.clientHeight-look.width/look.height)>.01)bad.push('empty bands beside the detail');
         const meter=document.querySelector('.orchard-meter.on');
