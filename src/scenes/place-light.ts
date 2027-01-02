@@ -7,8 +7,9 @@ import { locationPlate } from '../core/pictures';
 import { STAGE_H, STAGE_W } from '../engine/app';
 import { seeded, smoothstep } from '../render/noise';
 import { contactShadow } from '../render/prop-paint';
+import { drawBehindBoards, drawRoomSun } from '../render/room-sun';
 import { PLACE_SHAPES } from './place-shapes';
-import { platePoint } from './common';
+import { heroArt, oneArmed, platePoint } from './common';
 import { emptyShelves } from './empty-shelves';
 import { drawOpened, drawPaper, drawPile } from './searched';
 
@@ -52,46 +53,42 @@ const rooms: Record<LocationId, Room> = {
   },
 };
 
-// Sills on the uncropped paintings. Light, birds and gusts stay within
-// the same panes when the camera or cursor moves over the search spots.
+// Sills on the uncropped paintings, where the birds of the morning perch.
 const windows: Record<LocationId, readonly [x: number, y: number, w: number, slope: number]> = {
   shed: [60, 377, 168, -.29], garage: [84, 214, 144, -.47],
   hardware: [756, 223, 132, .2], grocery: [878, 137, 124, .22],
   post: [672, 164, 180, .2], police: [198, 256, 116, -.33], townhall: [192, 336, 138, -.35],
 };
 
+/** What is seen of the day in the room: its sun, the street behind the glass, and in the morning a bird at the sill. */
 export function streetWindow(c: Brush, id: LocationId, state: GameState, t: number) {
-  const [x, y, w, slope] = windows[id];
   const hours = DAY_START_HOUR + DAY_HOURS - state.hoursLeft;
-  const top = platePoint(locationPlate(id, state.day), 0, 0).y;
+  const plate = locationPlate(id, state.day);
+  const top = platePoint(plate, 0, 0).y;
   c.save();
-  c.translate(x, y + top);
-  c.transform(1, slope, 0, 1, 0, 0);
-  if (hours < 12 && state.day !== MIGRATION_NIGHT) {
-    // At the sill until the first lot has disturbed the room.
-    if (!state.flags[visitKeyFor(state, id)] && (LOCATION_IDS.indexOf(id) + state.day + state.locations[id].visits) % 3 !== 0) {
-      const perch = (id === 'shed' ? .58 : id === 'townhall' ? .79 : .43) * w;
-      const pigeon = id === 'townhall' || id === 'post' || id === 'police';
-      contactShadow(c, perch, 10, 20, 4, 0, .56);
-      c.transform(1, -slope, 0, 1, perch, 10);
-      drawAnimal(c, pigeon ? 4 : 0, t % 3.8 > 3.39 ? 1 : 0, 0, 1, 55, slope < 0);
-    }
-  } else if (hours >= 12) {
-    const height = Math.min(115, y - 67 - Math.abs(slope * w));
-    c.beginPath(); c.rect(0, -height, w, height); c.clip();
-    const dark = smoothstep(13, 18, hours);
-    c.fillStyle = 'rgba(58,38,33,' + .58 * dark + ')';
-    c.fillRect(0, -123, w, 130);
-    for (let i = 0; i < 6; i++) {
-      const f = (t * .33 + i * .381) % 1;
-      const gust = Math.sin(t * 3 + i * 7);
-      c.save();
-      c.translate(i * w / 6 + 25 * gust, -133 + f * 148);
-      c.rotate(5 * f + gust); c.fillStyle = i % 2 ? '#913c18a8' : '#db8316d9';
-      c.beginPath(); c.ellipse(0, 0, 6, 1 + 2 * Math.abs(gust), 0, 0, Math.PI * 2); c.fill();
-      c.restore();
-    }
+  c.translate(0, top);
+  drawRoomSun(c, plate.replace('plate_loc_', ''), heroArt(plate, oneArmed(state)), hours, t);
+  // At the sill until the first lot has disturbed the room.
+  if (hours < 12 && state.day !== MIGRATION_NIGHT && !state.flags[visitKeyFor(state, id)]
+    && (LOCATION_IDS.indexOf(id) + state.day + state.locations[id].visits) % 3 !== 0) {
+    const [x, y, w, slope] = windows[id];
+    const perch = (id === 'shed' ? .58 : id === 'townhall' ? .79 : .43) * w;
+    const pigeon = id === 'townhall' || id === 'post' || id === 'police';
+    c.translate(x, y);
+    c.transform(1, slope, 0, 1, 0, 0);
+    contactShadow(c, perch, 10, 20, 4, 0, .56);
+    c.transform(1, -slope, 0, 1, perch, 10);
+    drawAnimal(c, pigeon ? 4 : 0, t % 3.8 > 3.39 ? 1 : 0, 0, 1, 55, slope < 0);
   }
+  c.restore();
+}
+
+/** The hour on the one trace that shows a window: the town hall's, behind its emptied boards. */
+export function hourOnTraces(c: Brush, id: LocationId, day: number, progress: LocationProgress) {
+  if (!progress.searched.some(index => LOCATIONS[id].spots[index]?.key === 'boards')) return;
+  c.save();
+  c.translate(0, platePoint(locationPlate(id, day), 0, 0).y);
+  drawBehindBoards(c);
   c.restore();
 }
 

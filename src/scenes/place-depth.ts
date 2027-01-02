@@ -1,4 +1,4 @@
-import { drawSearch, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
+import { drawSearch, hourOnTraces, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
 import { isGarageVice } from '../core/garage-vice';
 import type { LocationId, LocationProgress } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
@@ -8,6 +8,7 @@ import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { pointedAt } from '../engine/pointing';
 import { closeSoftly } from '../engine/shade';
+import { sunshine } from '../render/room-sun';
 import { drawForeground, pinnedPaper } from './place-foreground';
 import { warmSearched } from './searched';
 import ribbonUrl from '../assets/stash-ribbon.webp';
@@ -211,6 +212,7 @@ export class PlaceDepth {
     }
     ctx.drawImage(this.details, 0, 0);
     if (this.motion) drawSearch(ctx, this.id, day, this.motion);
+    else hourOnTraces(ctx, this.id, day, progress);
   }
 
   fixtures(ctx: CanvasRenderingContext2D) {
@@ -243,7 +245,8 @@ export class PlaceDepth {
     sun.addColorStop(0, '#ffe4a34a');
     sun.addColorStop(1, '#ffaa4400');
     ctx.fillStyle = sun;
-    ctx.globalAlpha = 1 - dusk * 0.85;
+    const through = sunshine(t);
+    ctx.globalAlpha = (1 - dusk * 0.85) * through;
     for (const [a, b] of [
       [-90, -74],
       [-66, 0],
@@ -261,7 +264,7 @@ export class PlaceDepth {
       for (let i = 0; i < 54; i++) {
         const y = 62 + ((i * 197) % 512) + Math.cos(i + t * .38) * 21;
         const x = source + y * .48 + [-81, -32, 27][i % 3]! * (1 + y / 850);
-        ctx.globalAlpha = (.54 + .34 * Math.sin(i + t * .9)) * (1 - dusk * .91);
+        ctx.globalAlpha = (.54 + .34 * Math.sin(i + t * .9)) * (1 - dusk * .91) * through;
         ctx.fillStyle = '#fff2bf';
         ctx.beginPath();
         ctx.arc(x + Math.sin(i * 5 + t * .47) * 13, y, .64 + i % 4 * .42, 0, Math.PI * 2);

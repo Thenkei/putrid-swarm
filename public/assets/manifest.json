@@ -3129,5 +3129,45 @@
     "file": "sprites/finale_dawn_wind.webp",
     "w": 200,
     "h": 162
+  },
+  "townhall_sun": {
+    "file": "sprites/townhall_sun.webp",
+    "w": 512,
+    "h": 484
+  },
+  "garage_sun": {
+    "file": "sprites/garage_sun.webp",
+    "w": 512,
+    "h": 1052
+  },
+  "shed_sun": {
+    "file": "sprites/shed_sun.webp",
+    "w": 512,
+    "h": 1163
+  },
+  "shed_mower_sun": {
+    "file": "sprites/shed_mower_sun.webp",
+    "w": 512,
+    "h": 1159
+  },
+  "hardware_sun": {
+    "file": "sprites/hardware_sun.webp",
+    "w": 512,
+    "h": 373
+  },
+  "grocery_sun": {
+    "file": "sprites/grocery_sun.webp",
+    "w": 512,
+    "h": 541
+  },
+  "post_sun": {
+    "file": "sprites/post_sun.webp",
+    "w": 512,
+    "h": 914
+  },
+  "police_sun": {
+    "file": "sprites/police_sun.webp",
+    "w": 512,
+    "h": 789
   }
 }
