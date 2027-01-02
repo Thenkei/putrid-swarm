@@ -80,7 +80,7 @@ async function play(branch) {
       const text=said.textContent,picture=shot.bottom-shot.height*54/720;
       window.foot.lines[text]=true;
       if(line.top<picture-1||line.bottom>shot.bottom+1||line.left<shot.left||line.right>shot.right)window.foot.bad.push(text+' is out of the foot at '+[innerWidth,innerHeight]+': '+[line.left,line.top,line.right,line.bottom].map(Math.round)+' in '+[shot.left,picture,shot.right,shot.bottom].map(Math.round));
-      for(const key of keys)for(const el of key.children)if(el.getBoundingClientRect().top<line.bottom-2)window.foot.bad.push(text+' is on the keys');
+      for(const key of keys)for(const el of key.children)if(el.getBoundingClientRect().top<line.bottom-2)window.foot.bad.push(text+' is on the keys, '+keys.length+' of them on '+new Set(keys.map(one=>Math.round(one.getBoundingClientRect().top))).size+' rows');
     };
     requestAnimationFrame(watch);
     const data={warned:'1',coach:'1',sound:'off',lang,'save.v1':JSON.stringify(initial)};
@@ -270,16 +270,23 @@ async function play(branch) {
       for(let i=0;i<d.length;i+=40)sum+=d[i]+d[i+1]+d[i+2];
       return sum;
     });
-    const under=await light();
+    // A busy machine lays the shade late, and lifts it late: what counts is what it comes to, not where it is at a given instant.
+    const comesTo=async wanted=>{
+      for(const late=Date.now()+8000;;await page.waitForTimeout(200)){
+        const now=await light();
+        if(wanted(now)||Date.now()>late)return now;
+      }
+    };
+    let last=0;
+    const under=await comesTo(now=>{const laid=Math.abs(now/last-1)<.01;last=now;return laid;});
     await click('.chapter-revisit summary');
     await see('.chapter-revisit[open]');
     assert.equal(await page.locator('.orchard-card .btn:visible').count(),0);
-    await page.waitForTimeout(600);
-    assert.ok(await light()>under*1.3,'the picture asked for stays in the dark of the report');
+    const lifted=now=>now>under*1.3, back=now=>Math.abs(now/under-1)<.08;
+    assert.ok(lifted(await comesTo(lifted)),'the picture asked for stays in the dark of the report');
     await shot('revisit');
     await click('.chapter-revisit summary');
-    await page.waitForTimeout(600);
-    assert.ok(Math.abs(await light()/under-1)<.08,'the report comes back without its shade');
+    assert.ok(back(await comesTo(back)),'the report comes back without its shade');
     await click('.orchard-card .btn');
     await see(replay?'[data-menu-item=continue]':demo?'.demo-end':'.yard-frame');
   }else{
