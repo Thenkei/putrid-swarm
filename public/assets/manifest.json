@@ -3094,5 +3094,10 @@
     "file": "sprites/epic_pack_reunion.webp",
     "w": 560,
     "h": 587
+  },
+  "intro_smoke": {
+    "file": "sprites/intro_smoke.webp",
+    "w": 1024,
+    "h": 916
   }
 }

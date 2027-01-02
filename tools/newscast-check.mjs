@@ -25,7 +25,7 @@ async function menu(name, { lang = 'fr', sound = 'on', calm = false, bare = fals
   // The campaign's pictures have no part in this, and take ten times as long as all the rest.
   await page.route('**/assets/manifest.json', async route => {
     const all = await (await route.fetch()).json();
-    await route.fulfill({ json: Object.fromEntries(Object.entries(all).filter(([key]) => /^(news_|plate_news|plate_title_desk|plate_smoke|logo|desk_|fx_smoke)/.test(key))) });
+    await route.fulfill({ json: Object.fromEntries(Object.entries(all).filter(([key]) => /^(news_|plate_news|plate_title_desk|plate_smoke|intro_|logo|desk_|fx_smoke)/.test(key))) });
   });
   if (bare) await page.route(/news_\w+\.webp/, route => route.abort());
   await page.goto(url);
