@@ -3054,5 +3054,15 @@
     "file": "sprites/shed_baker_face.webp",
     "w": 512,
     "h": 1078
+  },
+  "orchard_yard": {
+    "file": "sprites/orchard_yard.webp",
+    "w": 1024,
+    "h": 523
+  },
+  "orchard_stops": {
+    "file": "sprites/orchard_stops.webp",
+    "w": 1024,
+    "h": 792
   }
 }

@@ -44,7 +44,8 @@ async function play(branch) {
       return {x:p.x*1280/ctx.canvas.width,y:p.y*720/ctx.canvas.height};
     };
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-      const name=image.src?.split('/').pop().replace('.webp','');
+      // The bough over the lens is taken apart before it moves: what is cut out of it goes by its name.
+      const name=image.src?.split('/').pop().replace('.webp','')??image.dataset?.art;
       if(name==='orchard_fg_branch') window.branchDraws++;
       if(name==='orchard_cels_bound'){
         const [,,,,x,y,w,h]=args;
