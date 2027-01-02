@@ -45,6 +45,10 @@
 /* From one thing straight to another the middle of the enlargement goes along, or the painting would jump there. */
 @media(prefers-reduced-motion:no-preference) { .room-painting { transition:transform .22s ease-out, transform-origin .22s ease-out, translate .22s ease-out; } }
 
+/* The man at the wicket and his garden, cut out of their painting and laid back on it: under the light of the window, in the dusk it is seen in. */
+.wicket-life { position:absolute; pointer-events:none; filter:brightness(.83) saturate(.74); }
+/* Where their painting stands enlarged they lie over it, enlarged alike and as high. */
+.wicket-over { position:absolute; inset:0; pointer-events:none; translate:0 calc(-1 * var(--raised,0px)); }
 /* Something drawn over the whole painting in its own coordinates: the film stuck in the recorder of the television corner. */
 .room-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .room-material { position:absolute; pointer-events:none; }

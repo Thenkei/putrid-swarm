@@ -33,6 +33,7 @@ import { BARRICADE } from '../core/data/devices';
 import { escortFeed } from './garden-escort';
 import { warmGardenFeed } from '../render/garden-feed';
 import { gardenAftermath, gardenShutter } from '../render/garden-scenery';
+import { manAtWicket } from '../render/wicket-man';
 import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
 import { sleeveButton } from './vhs-sleeve';
@@ -1352,7 +1353,7 @@ export class EpicNight {
   }
 
   /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
-  private windows(briefed = false) {
+  private windows(briefed = false, neighbour = manAtWicket()) {
     this.scene!.dialog.classList.add('garden-window');
     void warmGardenFeed();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
@@ -1368,7 +1369,7 @@ export class EpicNight {
       this.app.state = withBeatSeen(this.app.state!, 'garden');
       const turn = (index: number) => {
         const step = steps[index];
-        if (!step) { this.windows(true); return; }
+        if (!step) { this.windows(true, neighbour); return; }
         const signal = index === 0 && this.flag('band.pane')
           ? L('Tes doigts se lèvent pour le quatrième coup. Tu les replies. Qui lui a répondu ce matin ?',
             'You lift your fingers for the fourth knock. Curl them back in. Who answered him this morning?') : '';
@@ -1378,6 +1379,7 @@ export class EpicNight {
         const view = this.paint(neighbourPlate, KITCHEN_RATIO, [], { at: WICKET, choices: [choice(S().beat.next, () => turn(index + 1))] },
           index === 0 ? { ...WICKET, scale: 1.7 } : undefined);
         lightRoomWindow(view.image, lamp);
+        neighbour.stand(view.image, index ? 'hears them' : lamp ? 'sees the lamp' : 'sees the curtain');
       };
       turn(0);
       return;
@@ -1411,10 +1413,11 @@ export class EpicNight {
       this.stage(title, L('Sa main reste sur le loquet. Si tu fermes, il n’aura plus personne pour le guider ce soir.', 'His hand is still on the latch. Close up and he will have no one to guide him tonight.'), false);
       // The shutter is his own, at the edge of the window he looks through.
       const view = this.paint(neighbourPlate, KITCHEN_RATIO, [], { at: SHUTTER, choices: [
-        choice(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows(true)),
+        choice(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows(true, neighbour)),
         choice(L('Fermer pour la nuit', 'Shut it for the night'), refuse),
       ] });
       lightRoomWindow(view.image, lamp);
+      neighbour.stand(view.image, 'holds the latch');
     };
     const refuse = () => {
         // The refusal is kept with its night so the next dawn can show what he left behind.
@@ -1430,6 +1433,7 @@ export class EpicNight {
         // The window he looked through all along stays on screen, and the leaves come in behind its frame.
         const view = this.paint(neighbourPlate, KITCHEN_RATIO, []);
         lightRoomWindow(view.image, lamp);
+        neighbour.stand(view.image, 'is left');
         this.scene!.lookAt(view.board, WICKET.x);
         const leaves = el('canvas', { class: 'room-overlay' });
         leaves.setAttribute('aria-hidden', 'true');
@@ -1448,5 +1452,6 @@ export class EpicNight {
         : L('Le rideau fait une ombre jusque sur le sentier. Il lui faut un instant pour lever les yeux.', 'The curtain casts a shadow all the way to the path. It takes him a moment to look up.') }
     ], { at: coat, point: 0, choices: [choice(L('Lui faire signe', 'Signal him'), play), choice(L('Fermer le volet', 'Close the shutter'), shutter)] });
     lightRoomWindow(view.image, lamp);
+    neighbour.stand(view.image, 'waits');
   }
 }
