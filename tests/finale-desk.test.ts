@@ -62,15 +62,20 @@ const sizes = (name: string, seconds: readonly number[]): number[] =>
   seconds.map((t) => { const { from, to } = rushAt(1, t).drawn.find((piece) => piece.name === name)!; return (2 * to[2] / from[2] + to[3] / from[3]) / 3; });
 
 describe('the people of a lost night', () => {
-  it('lie inside their pictures, and hide the room only where they are', () => {
+  it('lie inside their pictures, and hide the room only where they are solid', async () => {
     for (const [part, key] of [['shapes', 'finale_desk_shapes'], ['paint', 'finale_desk_paint']] as const) {
       const pieces: Pieces = Object.fromEntries(cuts(part).flatMap(([name, list]) => list.map((piece, i) => [`${name} ${i}`, piece])));
       expect(outside(pieces, manifest[key]), part).toEqual([]);
     }
+    const { data, info } = await sharp(`public/assets/${manifest.finale_desk_shapes.file}`).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
     for (const [name, boxes] of Object.entries(LAYOUT.solid)) {
-      const body = cuts('shapes').find(([shape]) => shape === name)?.[1] ?? [];
-      const [left, top, right, bottom] = [Math.min(...body.map((p) => p[4])), Math.min(...body.map((p) => p[5])), Math.max(...body.map((p) => p[4] + p[2])), Math.max(...body.map((p) => p[5] + p[3]))];
-      for (const [x = 0, y = 0, w = 0, h = 0] of boxes) expect(x >= left && y >= top && x + w <= right && y + h <= bottom, `${name} ${x} ${y}`).toBe(true);
+      const pieces = cuts('shapes').find(([shape]) => shape === name)?.[1] ?? [];
+      const inked = (x: number, y: number): boolean =>
+        pieces.some(([sx, sy, w, h, left, top]) => x >= left && y >= top && x < left + w && y < top + h && data[(sy + y - top) * info.width + sx + x - left]! > 250);
+      for (const [x = 0, y = 0, w = 0, h = 0] of boxes) {
+        const bare = every(2, h - 1).flatMap((down) => every(2, w - 1).filter((along) => !inked(x + along, y + down)));
+        expect(bare.length, `${name} ${x} ${y}`).toBe(0);
+      }
     }
   });
 
