@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAKER, LOOPS, TWEENS, cycleIndex, frameAt, pathBetween, sequence, type BakerFrame, type Pose } from '../src/render/shed-baker';
+import { BAKER, Beast, LOOPS, SEATED, TWEENS, cycleIndex, frameAt, headUp, pathBetween, sequence, sipping, type BakerFrame, type Pose } from '../src/render/shed-baker';
 import SPRITES from '../public/assets/manifest.json';
 
 const manifest = SPRITES as unknown as Record<string, { w: number; h: number }>;
@@ -90,5 +90,116 @@ describe('the baker of the shed, painted moving', () => {
     const tallest = (name: string): number => Math.max(...sequence(name)!.frames.filter((f) => f.cel !== undefined).map((f) => -BAKER.cels[f.cel!]![5]));
     expect(tallest('rise')).toBeGreaterThan(400 * (BAKER.standing - 0.12));
     expect(tallest('walk')).toBeGreaterThan(400 * (BAKER.standing - 0.12));
+  });
+});
+
+describe('the baker, given the bowl', () => {
+  it('sips on the cels where his face is over it, and not while his head is thrown back', () => {
+    const { sequence: name, frameSeconds } = LOOPS.drink!, loop = sequence(name)!, over = [40, 41, 42, 43];
+    const shown = (t: number): number | undefined => loop.frames[cycleIndex(loop, t, frameSeconds)]!.cel;
+    for (let t = 0; t < 4; t += 1 / 60) {
+      const sips = sipping(t);
+      expect(sips, `${t}`).toBe(Math.min(1, Math.max(0, sips)));
+      expect(Math.abs(sips - sipping(t + 1 / 60)), `${t}`).toBeLessThan(.2);
+      if (sips > .1) expect(over, `${t}`).toContain(shown(t));
+    }
+    for (const i of [1, 2, 3]) expect(sipping((i + .9) * frameSeconds)).toBeGreaterThan(.9);
+  });
+});
+
+describe('the beast on his chain', () => {
+  /** A snarl that swells and dies away. */
+  const SNARL = [.1, .3, .6, 1, 1, 1, .8, .5, .2, 0, 0, 0];
+  const LUNGE = sequence('lunge')!.frames.map(({ cel }) => cel).filter(cel => cel !== undefined);
+
+  type Seen = Pick<Beast, 'frame' | 'jaw' | 'lean' | 'knock' | 'chain'>;
+  const seen = ({ frame, jaw, lean, knock, chain }: Beast): Seen => ({ frame, jaw, lean, knock, chain });
+  function play(beast: Beast, seconds: number, free = true): Seen[] {
+    return Array.from({ length: Math.round(seconds * 60) }, () => {
+      beast.step(1 / 60, free);
+      return seen(beast);
+    });
+  }
+  /** What moves of him, as numbers that are 0 when he only crouches there. */
+  const moved = ({ jaw, lean, knock, chain }: Seen): number[] => [jaw, lean, knock, chain.taut, chain.shiver];
+  const still = (one: Seen): void => {
+    expect(one.frame).toBeNull();
+    for (const much of moved(one)) expect(Math.abs(much)).toBeLessThan(.02);
+  };
+
+  it('only crouches there until his chain is heard', () => {
+    play(new Beast(SNARL), 3).forEach(still);
+  });
+
+  it('pulls with what the lunge does not show, and is in his crouch again before the soonest rattle that can follow', () => {
+    const beast = new Beast(SNARL), shown = new Set<number>();
+    for (let pull = 0; pull < 12; pull++) {
+      beast.pulls();
+      const pulled = play(beast, 1.8);
+      for (const one of pulled) {
+        if (one.frame) shown.add(one.frame.cel!);
+        for (const much of moved(one)) expect(Math.abs(much)).toBeLessThanOrEqual(1.3);
+      }
+      expect(pulled[10]!.frame).toBeNull();
+      expect(pulled.at(-1)!.frame).toBeNull();
+      expect(Math.abs(pulled.at(-1)!.lean) + pulled.at(-1)!.chain.taut).toBeLessThan(.01);
+    }
+    expect(shown.size).toBeGreaterThan(1);
+    expect([...shown].filter(cel => LUNGE.includes(cel))).toEqual([]);
+  });
+
+  it('puts his hand to the floor one time in three, and not every third time', () => {
+    const beast = new Beast(SNARL);
+    const hard = Array.from({ length: 30 }, () => {
+      beast.pulls();
+      return new Set(play(beast, 1.8).map(({ frame }) => frame)).size > 2;
+    });
+    expect(hard[0]).toBe(true);
+    for (let three = 0; three < 30; three += 3) expect(hard.slice(three, three + 3).filter(Boolean)).toHaveLength(1);
+    expect(new Set(hard.flatMap((is, i) => (is ? [i % 3] : []))).size).toBe(3);
+  });
+
+  it('lets go of it without a jerk, whenever he is disturbed', () => {
+    for (let at = .05; at < 1.4; at += .05) {
+      const beast = new Beast(SNARL);
+      beast.pulls();
+      beast.snarls();
+      let [was] = play(beast, at).slice(-1);
+      const after = play(beast, .4, false);
+      for (const now of after) {
+        for (const [i, much] of moved(now).slice(0, 2).entries()) expect(Math.abs(much - moved(was!)[i]!), `${at}`).toBeLessThan(.45);
+        was = now;
+      }
+      expect(after[11]!.frame, `${at}`).toBeNull();
+      expect(after.at(-1)!.lean).toBeCloseTo(0);
+      expect(after.at(-1)!.jaw).toBeLessThan(.01);
+      expect(after.at(-1)!.chain.taut).toBeCloseTo(0);
+    }
+  });
+
+  it('opens his jaw as loud as he is heard, and never while he may not', () => {
+    const beast = new Beast(SNARL);
+    beast.snarls();
+    const jaws = play(beast, .6).map(({ jaw }) => jaw);
+    expect(Math.max(...jaws)).toBeGreaterThan(.85);
+    expect(jaws.indexOf(Math.max(...jaws)) / 60).toBeCloseTo(.24, 1);
+    expect(jaws.at(-1)).toBeLessThan(.05);
+    beast.snarls();
+    for (const { jaw } of play(beast, .6, false)) expect(jaw).toBeLessThan(.05);
+  });
+
+  it('raises his head at the door without a stop, from the one picture to the next', () => {
+    const tall = (since: number): number => {
+      const { frame, tall: stretched } = headUp(since);
+      expect(Math.abs(stretched - 1), `${since}`).toBeLessThan(.06);
+      return stretched * (frame ? -BAKER.cels[frame.cel!]![5] : SEATED);
+    };
+    expect(headUp(-1)).toEqual({ frame: { ...sequence('lunge')!.frames[2] }, tall: 1 });
+    expect(headUp(5)).toEqual({ frame: null, tall: 1 });
+    for (let at = 0; at < 1; at += 1 / 60) {
+      const rises = tall(at) - tall(at - 1 / 60);
+      expect(rises).toBeGreaterThanOrEqual(0);
+      expect(rises).toBeLessThan(5);
+    }
   });
 });

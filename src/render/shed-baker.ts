@@ -6,6 +6,8 @@
 // cel of the atlas, laid in the "seat frame": stage units with the point under him at 0,0, at the scale where a
 // sitting pose is SEATED units tall. Each frame also says where the end of his chain is in that frame.
 
+import { swung } from './alive';
+import { hash2, smoothstep } from './noise';
 import LAYOUT from './shed-baker.json';
 
 export type Pose = 'feral' | 'drift' | 'lucid' | 'lunge' | 'drink' | 'knead' | 'slump' | 'stand';
@@ -105,12 +107,127 @@ export const LOOPS: Partial<Readonly<Record<Pose, { readonly sequence: string; r
   drink: { sequence: 'drink_loop', frameSeconds: 1.5 / 8 },
 };
 
+/** How far his lips are in the bowl, 0 to 1, `seconds` into the loop of his drinking: he sips, then his head goes up to swallow. */
+export function sipping(seconds: number): number {
+  const t = seconds % 1.5;
+  return smoothstep(.15, .35, t) * (1 - smoothstep(.8, .98, t));
+}
+
 /** The frame index of a cycle `seconds` into it. */
 export function cycleIndex(seq: BakerSequence, seconds: number, frameSeconds: number): number {
   const start = seq.cycle ?? 0;
   const length = seq.frames.length - start;
   const n = Math.floor(Math.max(0, seconds) / frameSeconds);
   return start + (((n % length) + length) % length);
+}
+
+// ───────────────────────────── The beast on his chain ─────────────────────────────
+
+/** Chained, he puts his hand down as he does at the end of a recoil. The cels of his lunge are kept for a lunge. */
+const [PLANTED, REACHING] = sequence('recoil')!.frames.slice(-3) as [BakerFrame, BakerFrame];
+
+/** In seconds of the sound of his chain: its three recordings clank at about these two moments, and he heaves then. */
+const HEAVES = [.54, .88] as const;
+/** What shows of him from when, in a hard pull: his hand goes to the floor and holds it. In any other it never gets there. */
+const HARD: readonly (readonly [from: number, frame: BakerFrame | null])[] = [[.42, REACHING], [.52, PLANTED], [1.14, REACHING], [1.26, null]];
+const SOFT: typeof HARD = [[.48, REACHING], [1.02, null]];
+/** In seconds: nothing of it is left. A number like another, for what is reckoned from it. */
+const LONG_AGO = 1000;
+/** Disturbed, he is back in his crouch in this long. */
+const LETS_GO = .18;
+/** One pull in three is a hard one, at no fixed place among them: the first is. */
+const isHard = (nth: number): boolean => Math.floor(hash2(Math.floor(nth / 3), 3, 41) * 3) === nth % 3;
+
+/** The beast: he is the one who pulls on the chain that is heard, and his jaw opens as loud as he is heard to snarl. */
+export class Beast {
+  private since = LONG_AGO;
+  /** When he let go of the chain, if he was disturbed. */
+  private until = Infinity;
+  private hard = false;
+  private pulled = 0;
+  private snarled = LONG_AGO;
+  private gape = 0;
+
+  /** `loud`: how loud his snarl is, 25 times a second. */
+  constructor(private readonly loud: readonly number[]) {}
+
+  /** His chain is heard. */
+  pulls(): void {
+    this.hard = isHard(this.pulled++);
+    this.since = 0;
+    this.until = Infinity;
+  }
+
+  /** He is heard. */
+  snarls(): void { this.snarled = 0; }
+
+  /** `free`: he crouches there, in no other movement, and Hugo is out of his reach. */
+  step(dt: number, free: boolean): void {
+    this.since += dt;
+    this.snarled += dt;
+    if (!free) this.until = Math.min(this.until, this.since);
+    const loud = free ? this.loud[Math.floor(this.snarled * 25)] ?? 0 : 0;
+    this.gape += (loud - this.gape) * (1 - Math.exp(-dt * 26));
+  }
+
+  /** What shows of him while he pulls. Null: he only crouches. */
+  get frame(): BakerFrame | null {
+    const at = Math.min(this.since, this.until);
+    let now: BakerFrame | null = null;
+    for (const [from, frame] of this.hard ? HARD : SOFT) if (at >= from) now = frame;
+    if (this.since <= this.until) return now;
+    return now && this.since - this.until < LETS_GO / 2 ? REACHING : null;
+  }
+
+  /** 0 to 1: how far his jaw has dropped. */
+  get jaw(): number { return this.gape; }
+
+  /** How hard he pulls now, 0 to 1: he throws himself on the chain twice, and holds it between. */
+  private get effort(): number {
+    const t = this.since, held = smoothstep(.44, .56, t) * (1 - smoothstep(1.06, 1.36, t));
+    return held * (.55 + .45 * this.heaves(since => smoothstep(-.06, .02, since) * (1 - smoothstep(.06, .28, since)))) * (this.hard ? 1 : .45) * this.grip;
+  }
+
+  /** Something that both heaves set off, each from its own moment. Those he did not get to are left out. */
+  private heaves(what: (since: number) => number): number {
+    return HEAVES.reduce((sum, at) => sum + (at < this.until ? what(this.since - at) : 0), 0);
+  }
+
+  private get grip(): number { return 1 - smoothstep(0, LETS_GO, this.since - this.until); }
+
+  /** How far he leans away from where he is chained: less than 0 as he gathers himself. */
+  get lean(): number {
+    return this.effort - .28 * smoothstep(.12, .34, this.since) * (1 - smoothstep(.4, .52, this.since)) * this.grip;
+  }
+
+  /** The chain from his ankle: how much of its slack he has taken, 0 to 1, and how much it shivers, -1 to 1. */
+  get chain(): { readonly taut: number; readonly shiver: number } {
+    const t = this.since;
+    const stirs = smoothstep(.02, .42, t) * (1 - smoothstep(1, 1.3, t)) * this.grip;
+    const rattles = Math.sin(t * 34) * smoothstep(0, .12, t) * (1 - smoothstep(.36, .52, t)) * this.grip * .18;
+    return { taut: Math.max(stirs * .3, Math.min(1, this.effort * 1.1)), shiver: rattles + this.heaves(since => swung(since, 6.2, 6.5)) * (this.hard ? 1 : .55) };
+  }
+
+  /** The padlock on the post, -1 to 1: both heaves knock it, and it settles by itself. */
+  get knock(): number {
+    return this.since > 2.4 ? 0 : this.heaves(since => swung(since - .03, 2.7, 4.6)) * (this.hard ? 1 : .5);
+  }
+}
+
+const [RISING, BOWED] = sequence('lunge')!.frames.slice(1) as [BakerFrame, BakerFrame];
+/** In what order he shows as his head comes up, from his bowed back to his crouch (null). */
+const HEAD_UP = [BOWED, RISING, REACHING, null] as const;
+const HEAD_UP_SECONDS = .62;
+const tallness = (frame: BakerFrame | null): number => (frame?.cel === undefined ? SEATED : -BAKER.cels[frame.cel]![5]);
+
+/**
+ * At the door he is bowed over his chain until Hugo speaks, and then his head comes up, `since` seconds ago. `tall`: how
+ * much each picture is stretched, so that he rises without a stop from one to the next.
+ */
+export function headUp(since: number): { readonly frame: BakerFrame | null; readonly tall: number } {
+  const now = tallness(BOWED) + (SEATED - tallness(BOWED)) * smoothstep(0, HEAD_UP_SECONDS, since);
+  const frame = HEAD_UP.reduce((near, next) => (Math.abs(tallness(next) - now) < Math.abs(tallness(near) - now) ? next : near));
+  return { frame, tall: now / tallness(frame) };
 }
 
 /** Exit choreography, in seconds of the ending: he gets up, stands, then walks past toward the door. */

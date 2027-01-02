@@ -126,6 +126,8 @@ async function water(tag, save) {
   await page.keyboard.press('Space');
   await wait(400);
   await holdUntil('ArrowLeft', 'approach');
+  // Gone to the shelf and back, he is nearly lost again: Hugo sits a moment more, or whether he bites depends on the machine.
+  await holdTo('Space', 0.4);
   await holdUntil('ArrowUp', 'give_water');
   await wait(300);
   if (tag) await shot(`${tag}-07-close`);

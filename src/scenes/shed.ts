@@ -16,7 +16,9 @@ import bakerHands from '../assets/baker-hands.webp';
 import { calmMotion } from '../render/lighting';
 import { contactShadow } from '../render/shadows';
 import HANDS from '../render/fp-hands.json';
-import { BAKER, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, pathBetween, sequence, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
+import { BAKER, Beast, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, headUp, pathBetween, sequence, sipping, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
+import { BakerFace, FACE_SPRITE, SNARL, drawJawOver, drawKnockedLock, drawWater, type Jaw } from '../render/baker-face';
+import { lipsOf } from '../render/talking';
 import { bindPromptButton, promptLayer, replaceAnswers, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { markEpic } from '../core/epics';
@@ -153,6 +155,7 @@ const TAKE_CLOSE = 0.2;
 const TAKE_LIFT = 0.3;
 /** How far the arm is drawn back along its length when not reaching, as `drawArm` does. */
 const ARM_TRAVEL = 760;
+const ARM_HEIGHT = 620;
 const FEATHER = 16;
 
 /** A rectangle of a picture whose edges fade out, so it can be laid over its twin without a seam. */
@@ -320,6 +323,9 @@ const FIRST: readonly VoiceId[] = ['vo_baker_first_1', 'vo_baker_first_2', 'vo_b
 // ───────────────────────────── Timings of what the reducer does not time ─────────────────────────────
 
 const INTRO_SECONDS = 2.8;
+/** Hugo speaks at the door, and the beast raises his head on « toujours ». */
+const ARRIVE_LINE = 1;
+const HEAD_UP = ARRIVE_LINE + .7;
 const TAKE_SECONDS = 0.5;
 const FLOUR_INSERT = 2.65;
 /** When each of the four pictures of his hands takes over from the one before, and how long that takes. */
@@ -359,6 +365,12 @@ const SHACKLE: Readonly<Record<Pose, Point>> = {
 /** Where his mouth and his hands are, as fractions of his height from his feet. */
 const MOUTH = 0.8;
 const LAP = 0.36;
+
+/** How he waits at the end of his chain. */
+const CROUCHED: BakerFrame = { pose: 'feral', shackle: [] };
+/** How far he leans as he pulls on it, and how far his padlock is knocked aside. */
+const PULL_LEAN = .018;
+const LOCK_KNOCK = .055;
 
 const lungeExtension = (seconds: number): number => Math.pow(clamp01(seconds / SHED.lungeSeconds), 1.6);
 
@@ -431,6 +443,9 @@ export class ShedScene implements Scene {
   private flourInsert: number | null = null;
   private readonly bakerHands = new Image();
   private recoil: { time: number; extension: number } | null = null;
+  /** His face while he is himself: what he looks at, and the lips of what he says. */
+  private readonly face = new BakerFace();
+  private readonly beast = new Beast(SNARL);
   private lastDoing: ReturnType<typeof doing> = null;
   /** A hand out to the shelf or the bench and back; `back`: putting the thing down where it lay. */
   private take: { what: Item; t: number; back?: boolean } | null = null;
@@ -456,6 +471,8 @@ export class ShedScene implements Scene {
   private takeCel: { index: number; at: Point; zoom: number } | null = null;
   private handReach = 0;
   private support = 0;
+  /** How much water is seen in the bowl, 0 to 1. */
+  private waterSeen = 1;
 
   private readonly queue: { at: number; run: () => void }[] = [];
   private readonly shadowCanvas = document.createElement('canvas');
@@ -541,7 +558,7 @@ export class ShedScene implements Scene {
     this.opening.layer.hidden = true;
     this.root.append(this.opening.layer);
     this.app.ui.append(this.root);
-    this.after(1, () => this.line('vo_shed_arrive'));
+    this.after(ARRIVE_LINE, () => this.line('vo_shed_arrive'));
   }
 
   exit(): void {
@@ -557,8 +574,25 @@ export class ShedScene implements Scene {
     this.queue.push({ at: this.time + seconds, run });
   }
 
-  private line(id: VoiceId, interrupt = false): number {
-    return say(id, { interrupt });
+  private line(id: VoiceId, interrupt = false, subtitle = true): number {
+    const seconds = say(id, { interrupt, subtitle });
+    if (seconds === 0) return 0;
+    // Only his own lines have lips here. Any other is said over his.
+    if (lipsOf(id)) this.face.says(id, seconds);
+    else this.face.cut();
+    return seconds;
+  }
+
+  /** Whoever speaks is cut off: the voice, the words under the picture, and the baker's lips. */
+  private quiet(): void {
+    hush();
+    this.face.cut();
+  }
+
+  /** The beast is heard, and his jaw goes with it. */
+  private snarl(volume = 1): void {
+    audio.play('snarl', volume);
+    this.beast.snarls();
   }
 
   /** A line said once in the scene, the first time it applies. Returns how long it lasts, 0 when it was not said. */
@@ -584,7 +618,7 @@ export class ShedScene implements Scene {
     if (this.phase !== 'play' || this.paused || this.flourInsert !== null) return false;
     const turn = press(this.shed, key);
     const changed = turn.shed !== this.shed;
-    if (changed && key === 'knock') hush();
+    if (changed && key === 'knock') this.quiet();
     this.apply(turn);
     return changed;
   }
@@ -652,7 +686,7 @@ export class ShedScene implements Scene {
         audio.play('gulp', 0.6);
         break;
       case 'floured':
-        hush();
+        this.quiet();
         audio.play('flour');
         this.flourInsert = 0;
         this.gestureStatus.textContent = line('Du pouce, il essuie la farine sur son annulaire. Ses mains replient une pâte invisible.', 'His thumb wipes flour off his ring finger. His hands fold an invisible piece of dough.');
@@ -668,7 +702,7 @@ export class ShedScene implements Scene {
         // Her message nearly out of Hugo's mouth: the baker answers it instead of talking over it.
         const left = this.errandEndsAt - this.time;
         const answers = left > 0 && left <= ERRAND_TAIL ? left : 0;
-        if (answers === 0) hush();
+        if (answers === 0) this.quiet();
         this.white = 0.25;
         this.after(answers + 0.25, () => this.line(cue.hurt ? 'vo_baker_flash_hurt' : 'vo_baker_flash', true));
         // Unhurt, he asks whether she closed the bakery: the notebook may set it beside the night of the stove.
@@ -677,7 +711,7 @@ export class ShedScene implements Scene {
         break;
       }
       case 'asked': {
-        hush();
+        this.quiet();
         const id = cue.question === 'first' ? FIRST[this.shed.fragments] ?? 'vo_baker_first_3' : ANSWER[cue.question];
         this.after(0.15, () => {
           const current = this.shed;
@@ -688,7 +722,7 @@ export class ShedScene implements Scene {
           // A full subtitle on the first frame would reveal words he never gets to say.
           const words = S().voice[id].split(' ');
           const heard = words.slice(0, Math.floor(words.length * voice / left)).join(' ');
-          say(id, { interrupt: true, subtitle: false });
+          this.line(id, true, false);
           showSubtitle(heard.replace(/[.,…]+$/, '') + '…', voice + .1);
         });
         this.nextIdle = this.time + 10;
@@ -699,23 +733,23 @@ export class ShedScene implements Scene {
         break;
       case 'cut':
         // Mid-word: the man is gone and something else answers.
-        hush();
-        audio.play('snarl');
+        this.quiet();
+        this.snarl();
         this.shake = Math.max(this.shake, 10);
         this.red = Math.max(this.red, 0.35);
         if (cue.fragment === null) this.after(0.7, () => sayAny('shedCut', { interrupt: true }));
         break;
       case 'surge':
-        audio.play('snarl', 0.9);
+        this.snarl(0.9);
         audio.play('chain', 0.8);
         this.shake = Math.max(this.shake, 8);
         break;
       case 'lunge':
-        hush();
+        this.quiet();
         this.recoil = null;
         this.startLunge();
         audio.play('chain', 0.65);
-        audio.play('snarl');
+        this.snarl();
         this.shake = 14;
         this.red = 0.5;
         break;
@@ -752,7 +786,7 @@ export class ShedScene implements Scene {
         this.after(4.3, () => audio.play('step_shed'));
         break;
       case 'finished':
-        hush();
+        this.quiet();
         this.after(0.3, () => this.line('vo_shed_finish', true));
         this.after(1.9, () => {
           audio.setMusic('none');
@@ -774,7 +808,7 @@ export class ShedScene implements Scene {
         });
         break;
       case 'bitten':
-        hush();
+        this.quiet();
         audio.setMusic('none');
         audio.play('bite');
         this.after(0.1, () => audio.play('scream'));
@@ -969,7 +1003,10 @@ export class ShedScene implements Scene {
     }
 
     this.updatePose();
+    this.beast.step(dt, this.chained());
     this.animate(dt);
+    this.drain(dt);
+    this.liveFace(dt);
     this.follow(dt);
     this.reach(dt);
     this.syncHud();
@@ -1042,19 +1079,20 @@ export class ShedScene implements Scene {
     if (zone === 'feral' && o.beat !== 'knocking' && this.time >= this.nextRattle) {
       this.nextRattle = this.time + 1.8 + Math.random() * 2.2;
       audio.play('chain', o.place === 'post' ? 0.8 : 0.45);
+      if (this.chained()) this.beast.pulls();
     }
     if (zone === 'feral' && this.time >= this.nextSnarl && o.beat === 'play') {
       this.nextSnarl = this.time + 3.5 + Math.random() * 3;
-      audio.play('snarl', o.place === 'post' ? 0.75 : 0.4);
+      this.snarl(o.place === 'post' ? 0.75 : 0.4);
     }
     if (zone === 'drift' && o.beat === 'play' && doingNow === null && this.time >= this.nextMumble && !audio.speaking) {
       this.nextMumble = this.time + 7 + Math.random() * 4;
-      sayAny('bakerDrift');
+      this.line(pickLine('bakerDrift'));
     }
     if (zone !== 'feral' && zone !== 'drift' && o.beat === 'play' && o.named && doingNow === null && this.time >= this.nextIdle && !audio.speaking) {
       this.nextIdle = this.time + 10;
       if (o.hurt && !this.said.has('vo_baker_hurt')) this.once('vo_baker_hurt');
-      else sayAny('bakerLucid');
+      else this.line(pickLine('bakerLucid'));
     }
   }
 
@@ -1087,6 +1125,35 @@ export class ShedScene implements Scene {
   /** Whether he moves on painted cels: not with reduced motion, nor without the atlas (then the older paintings cross-fade). */
   private animated(): boolean {
     return !calmMotion() && sprite(BAKER.sprite) !== undefined;
+  }
+
+  /** Whether he is going from one pose to another. */
+  private moving(): boolean {
+    return this.steps.length > 0 || this.lungeMove !== null || this.recoilMove !== null || this.time - this.fadeAt < POSE_FADE;
+  }
+
+  /** Whether he sits there as himself, in the middle of no painted movement: his face is his own then. */
+  private himself(): boolean {
+    if (!this.animated() || !sprite(FACE_SPRITE) || this.shown !== 'lucid') return false;
+    return !this.moving() && (this.ending !== 'freed' || this.phaseTime < EXIT.rise);
+  }
+
+  /** Whether the beast crouches there with only his chain to fight, and Hugo out of his reach: nothing he does then may pass for a lunge. */
+  private chained(): boolean {
+    const { beat, place, heading, near, close } = this.shed;
+    return this.phase === 'play' && beat === 'play' && place === 'post' && heading === null && near === 0 && !close && this.shown === 'feral' && !this.moving();
+  }
+
+  /** What his face knows of the scene: what is heard, who speaks, what is held out to him. */
+  private liveFace(dt: number): void {
+    const { saying } = this.face;
+    const held = this.shed.place === 'post' ? this.shed.holding : null;
+    this.face.step(dt, {
+      himself: this.himself(),
+      heard: saying === null ? null : audio.voiceTime(saying),
+      spokenTo: saying === null && audio.speaking,
+      held: this.lastDoing === 'unlock' ? 'key' : held,
+    });
   }
 
   /** The pose he is going to: the painted changes that take him there from where he is, played one after the other. */
@@ -1185,6 +1252,8 @@ export class ShedScene implements Scene {
     }
     if (this.lungeMove) return;
     const step = this.steps[0];
+    // He lets go of his chain first: the change starts from his crouch.
+    if (step && this.stepTime === 0 && this.beast.frame) return;
     const loop = LOOPS[this.shown];
     const looped = loop ? sequence(loop.sequence) : undefined;
     if (step && this.stepTime === 0 && loop && looped && cycleIndex(looped, this.loopTime, loop.frameSeconds) !== (looped.cycle ?? 0)) {
@@ -1218,6 +1287,8 @@ export class ShedScene implements Scene {
       return this.lungeMove.frames[index] ?? null;
     }
     if (this.recoilMove) return frameAt(this.recoilMove.frames, this.recoilMove.t / this.recoilMove.seconds);
+    if (this.shown === 'feral' && this.stepTime === 0 && this.beast.frame) return this.beast.frame;
+    if (o.beat === 'arrive') return headUp(this.time - HEAD_UP).frame ?? CROUCHED;
     const step = this.steps[0];
     if (step) {
       const seq = sequence(step.sequence);
@@ -1227,7 +1298,7 @@ export class ShedScene implements Scene {
     const loop = LOOPS[this.shown];
     const looped = loop ? sequence(loop.sequence) : undefined;
     if (loop && looped) return looped.frames[cycleIndex(looped, this.loopTime, loop.frameSeconds)] ?? null;
-    return { pose: this.shown, shackle: [] };
+    return this.shown === 'feral' ? CROUCHED : { pose: this.shown, shackle: [] };
   }
 
   /** Where a point of the current shot lands on screen, through the camera. */
@@ -1243,6 +1314,19 @@ export class ShedScene implements Scene {
   }
   private lap(): Point {
     return { x: SPOT.seat.x, y: SPOT.seat.y - SEATED * LAP };
+  }
+
+  /** How far his lips are in the bowl, 0 to 1. */
+  private sip(): number {
+    return this.shown === 'drink' && this.steps.length === 0 ? sipping(this.loopTime) : 0;
+  }
+
+  /** The water goes down while his lips are in it, and only then: what is seen catches up with what is left when he stops, or at the tap. */
+  private drain(dt: number): void {
+    // Put back or dropped, the bowl leaves as it was.
+    if (this.shed.holding !== 'bowl') return;
+    const pace = this.lastDoing === 'drinking' ? this.sip() : 1;
+    this.waterSeen += (this.shed.water - this.waterSeen) * (1 - Math.exp(-dt * 8 * pace));
   }
 
   /** The right hand comes into view whenever it holds or does something, and goes back out the way it came. */
@@ -1268,8 +1352,9 @@ export class ShedScene implements Scene {
     }
     if (o.beat === 'play' && o.close && atPost) {
       if (this.lastDoing === 'drinking') {
-        const m = this.onScreen(this.mouth());
-        wanted = { tip: { x: m.x + 40, y: m.y + 70 }, lean: -0.55, art: art('bowl'), reach: 1 };
+        // The bowl comes down a little each time his head goes up to swallow.
+        const m = this.onScreen(this.mouth()), down = this.animated() ? 1 - this.sip() : 0;
+        wanted = { tip: { x: m.x + 40, y: m.y + 70 + 8 * down }, lean: -0.55 + 0.04 * down, art: art('bowl'), reach: 1 };
         // Two hands under a bowl, when there are two.
         support = this.oneArm ? 0 : 1;
       } else if (this.lastDoing === 'unlock') {
@@ -1682,11 +1767,15 @@ export class ShedScene implements Scene {
     const still = calmMotion();
     const frame = this.frameNow();
     const zone = zoneOf(o.presence);
-    const breathe = still ? 0 : Math.sin(this.time * (zone === 'feral' ? 3.4 : 1.6)) * 0.008;
+    const beast = this.animated() ? this.beast : null;
+    // Drawn whole, he can only be stretched a little: as himself his chest does it.
+    const breathe = still ? 0 : Math.sin(this.time * (zone === 'feral' ? 3.4 : 1.6)) * 0.008 * (1 - this.face.himself);
     const jitter = !still && zone === 'feral' ? Math.sin(this.time * 31) * 1.6 : 0;
     let x = base.x + jitter;
     let y = base.y;
     let h = height * (1 + breathe);
+    // He goes down with the effort, his shoulders up with a snarl.
+    if (beast) h *= (1 - .012 * beast.lean + .01 * beast.jaw) * (o.beat === 'arrive' ? headUp(this.time - HEAD_UP).tall : 1);
     const recoil = this.recoil ? clamp01(this.recoil.time / RECOIL_SECONDS) : 1;
     let extension = 0;
     if (o.beat === 'lunge') extension = still ? .16 : lungeExtension(o.clock);
@@ -1699,6 +1788,7 @@ export class ShedScene implements Scene {
       y = base.y + height * .9 * near;
       if (!still) x += Math.sin(this.time * 23) * 5 * Math.min(1, near);
     }
+    const lean = (beast?.lean ?? 0) * PULL_LEAN;
     // Without painted frames, the older paintings cross-fade.
     const fadeFrom = this.animated() ? this.fadeFrom : this.prevPose;
     const fadeTo = this.animated() ? this.shown : this.pose;
@@ -1710,11 +1800,16 @@ export class ShedScene implements Scene {
         return { x: lerp(a.x, b.x, fade), y: lerp(a.y, b.y, fade) };
       })();
       const ring = still ? 0 : Math.sin(recoil * Math.PI * 6) * (1 - recoil) ** 2 * 24;
-      this.drawChain(ctx, chainFrom, end, lerp(26, 0, clamp01(near * 1.6)), ring);
+      const pulled = beast?.chain ?? { taut: 0, shiver: 0 };
+      this.drawChain(ctx, chainFrom, { x: end.x + lean * (y - end.y), y: end.y }, lerp(26, 0, Math.max(clamp01(near * 1.6), pulled.taut * .8)), ring + pulled.shiver * 11);
     }
     contactShadow(ctx, base.x, base.y - 6, height * 0.52, height * 0.1, 0.8);
     if (frame) {
+      // He leans from where he stands: his feet stay there.
+      ctx.save();
+      ctx.transform(1, 0, -lean, 1, lean * y, 0);
       this.drawFrame(ctx, frame, x, y, h, 1);
+      ctx.restore();
       return;
     }
     if (fade < 1) this.drawSprite(ctx, POSE_SPRITE[fadeFrom], x, y, h, { alpha: 1 - fade });
@@ -1724,8 +1819,16 @@ export class ShedScene implements Scene {
   /** One frame of him: an older painting, or a cel of the atlas laid in the seat frame. */
   private drawFrame(ctx: CanvasRenderingContext2D, frame: BakerFrame, x: number, y: number, h: number, alpha: number): void {
     if (alpha <= 0) return;
+    const face = this.animated() ? sprite(FACE_SPRITE) : undefined;
+    const jaw: Jaw = { mouth: this.face.mouth, mumble: this.face.mumble, snarl: this.beast.jaw };
     if (frame.pose) {
+      const painting = sprite(POSE_SPRITE[frame.pose as Pose]);
+      if (face && painting && frame.pose === 'lucid') {
+        this.face.draw(ctx, painting, face, x, y, h);
+        return;
+      }
       this.drawSprite(ctx, POSE_SPRITE[frame.pose as Pose], x, y, h, { alpha });
+      if (face && painting) drawJawOver(ctx, face, frame.pose, jaw, x - painting.w * h / painting.h / 2, y - h, h / painting.h);
       return;
     }
     const atlas = sprite(BAKER.sprite);
@@ -1736,6 +1839,7 @@ export class ShedScene implements Scene {
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.drawImage(atlas.img, sx, sy, sw, sh, x + ox * k, y + oy * k, (sw / p) * k, (sh / p) * k);
+    if (face && frame.cel !== undefined) drawJawOver(ctx, face, frame.cel, jaw, x + ox * k, y + oy * k, k / p);
     ctx.restore();
   }
 
@@ -1818,6 +1922,7 @@ export class ShedScene implements Scene {
       const o = this.shed;
       if (place === 'post') {
         if (this.ending === 'freed') this.drawOpenLock(ctx);
+        else this.drawKnockedLock(ctx);
         if (o.wired) this.drawLeads(ctx, 'post', this.lastDoing === 'current');
         this.drawBaker(ctx, SPOT.seat, SEATED, SPOT.tether);
       }
@@ -1851,6 +1956,16 @@ export class ShedScene implements Scene {
     ctx.shadowOffsetX = 5;
     ctx.shadowOffsetY = 6;
     ctx.drawImage(art, 0, place.h, body.sw, body.sh, body.x - heel.x, body.y - heel.y, body.sw * body.scale, body.sh * body.scale);
+    ctx.restore();
+  }
+
+  /** The padlock is the plate's own, but for the moment after a pull on the chain. */
+  private drawKnockedLock(ctx: CanvasRenderingContext2D): void {
+    const art = this.animated() ? sprite(FACE_SPRITE) : undefined, turn = this.beast.knock * LOCK_KNOCK;
+    if (!art || Math.abs(turn) < .0008) return;
+    ctx.save();
+    ctx.translate(0, -OVER * SHOT.post.focusY);
+    drawKnockedLock(ctx, art, turn);
     ctx.restore();
   }
 
@@ -2016,11 +2131,12 @@ export class ShedScene implements Scene {
       const art = sprite(this.hand.art) ?? sprite('desk_hand_open');
       if (this.support > 0.02 && this.hand.art === 'shed_hands_bowl') {
         // The left fingers tuck behind the near edge of the bowl as it comes up.
-        drawArm(ctx, sprite('desk_hand_open'), { x: this.hand.tip.x - 48, y: this.hand.tip.y + 66 }, { height: 620, lean: 0.55, reach: this.support * this.handReach, mirror: true, alpha: 1 - this.away });
+        drawArm(ctx, sprite('desk_hand_open'), { x: this.hand.tip.x - 48, y: this.hand.tip.y + 66 }, { height: ARM_HEIGHT, lean: 0.55, reach: this.support * this.handReach, mirror: true, alpha: 1 - this.away });
       }
-      const { tip, lean } = this.hand, arm = { height: 620, lean, reach: this.handReach, alpha: 1 - this.away };
+      const { tip, lean } = this.hand, arm = { height: ARM_HEIGHT, lean, reach: this.handReach, alpha: 1 - this.away };
       if (this.hand.art !== 'shed_hands_key') {
         drawArm(ctx, art, tip, arm);
+        if (this.hand.art === 'shed_hands_bowl') this.drawWater(ctx);
         return;
       }
       // What of the key is past the hole is in the padlock.
@@ -2035,6 +2151,21 @@ export class ShedScene implements Scene {
       drawArm(ctx, art, tip, { ...arm, contact: KEY_IN });
       ctx.restore();
     }
+  }
+
+  /** The water he has drunk is gone from the bowl, which `drawArm` has just drawn full. */
+  private drawWater(ctx: CanvasRenderingContext2D): void {
+    const art = this.animated() ? sprite(FACE_SPRITE) : undefined, bowl = sprite('shed_hands_bowl');
+    if (!art || !bowl || this.waterSeen > .995) return;
+    ctx.save();
+    ctx.globalAlpha *= 1 - this.away;
+    ctx.translate(this.hand.tip.x, this.hand.tip.y);
+    ctx.rotate(this.hand.lean);
+    ctx.translate(0, (1 - this.handReach) * ARM_TRAVEL);
+    ctx.scale(ARM_HEIGHT / bowl.h, ARM_HEIGHT / bowl.h);
+    ctx.translate(-bowl.w * .5, -bowl.h * .04);
+    drawWater(ctx, art, this.waterSeen);
+    ctx.restore();
   }
 
   private drawVeil(ctx: CanvasRenderingContext2D): void {

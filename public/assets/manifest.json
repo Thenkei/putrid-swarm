@@ -3049,5 +3049,10 @@
     "file": "sprites/news_studio.webp",
     "w": 1216,
     "h": 880
+  },
+  "shed_baker_face": {
+    "file": "sprites/shed_baker_face.webp",
+    "w": 512,
+    "h": 1078
   }
 }
