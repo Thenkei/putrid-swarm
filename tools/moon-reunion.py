@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The mother and her cub of the full moon, cut into what moves, for src/render/moon-reunion.ts.
 
-- The close shot (src/render/epic-moon-reunion.webp): the two heads, their ears, their lids and the two breaths, and
-  what was behind them. The heads are stiff; the fur they are rooted in is not cut, because no cut through fur stays
+- The close shot (src/render/epic-moon-reunion.webp): the two heads, their ears, their lids, her thumb and the two breaths,
+  and what was behind them. The heads are stiff; the fur they are rooted in is not cut, because no cut through fur stays
   hidden once it opens. The game draws it again from the painting, in cells that give, and what is written for it here
   is where to cut those cells and how far each of their corners follows a head or a breath.
 - The cub of the hollow (epic_cub_moves.webp): in the two drawings where its ears are up, the near one and the cub
@@ -64,6 +64,11 @@ CUB_FACE = [(638, 393), (637.5, 385), (634.5, 375), (630.5, 365), (624.5, 356), 
 CUB_EAR = [(738, 343), (752, 342), (764, 346), (778, 349.5), (790, 351.5), (795.5, 353.5), (797.5, 357), (794, 363), (790, 370), (785, 376.5), (779, 383), (770, 388), (758, 391), (744, 392), (732, 386),
            (728, 372), (730, 354)]
 CUB_NECK = [(790, 400), (800, 440), (620, 440), (622, 400)]
+# Her thumb on his flank, from the back of her hand to the tip of its claw and back along its inner side.
+THUMB = [(846, 372), (833, 375.6), (826, 377), (821, 378.6), (818.6, 382), (816, 386), (813, 390.5), (809.6, 395.4), (804.6, 399), (800, 400.2), (796.2, 401.3), (794, 403.4), (791.6, 406.5), (790.2, 411), (789, 415),
+         (787.6, 420), (785.4, 425), (782, 428.8), (780, 431), (779.5, 434.5), (779.4, 440), (779, 446), (778.2, 451), (777.2, 457), (777.2, 462), (778.2, 467), (779.8, 472), (782.4, 476.2), (784.6, 476.2), (785.4, 471),
+         (786.4, 466), (787.8, 460.5), (789.8, 456.4), (792, 456.9), (797, 457.6), (801.4, 454.8), (805.4, 449.8), (808, 443), (809, 437.5), (810, 431), (812, 425.5), (814, 420.4), (815.6, 418), (817.4, 421.8), (821, 422),
+         (825, 420), (829, 418.4), (834, 411), (838, 402), (850, 396)]
 
 # Where single hairs leave those outlines: round her crown, off her brow, her whiskers, and all round the cub.
 CROWN_HAIRS = [(640, 0), (652, 0), (663, 7), (674, 20), (682, 34), (687, 52), (707, 52), (709, 58), (700, 68), (711, 71), (706, 83), (700, 90), (700, 136), (712, 140), (731, 136), (735, 146), (742, 148), (742, 152),
@@ -135,6 +140,8 @@ CUB_SKULL = [(590, 388), (634, 386), (660, 393), (690, 397), (720, 395), (735, 3
 NEAR_ROOT = [(560, 98), (584, 108), (602, 116), (630, 121), (652, 122), (690, 118), (690, 0), (560, 0)]
 FAR_ROOT = [(697, 60), (699, 90), (701, 112), (704, 130), (708, 150), (770, 150), (770, 50), (700, 50)]
 CUB_ROOT = [(757, 326), (755, 338), (741, 345), (735, 354), (731, 372), (735, 398), (830, 400), (830, 326)]
+# And her thumb of the back of her hand.
+THUMB_ROOT = [(770, 360), (834, 360), (834, 384), (832, 398), (829, 408), (825, 420), (820, 430), (812, 470), (770, 490)]
 
 
 def lifted(painting, under, matte, reach=.02):
@@ -513,6 +520,22 @@ OPEN_GROUND = [(470, 300), (476, 274), (496, 258), (530, 250), (546, 236), (556,
                (806, 340), (808, 374), (794, 392), (776, 394), (766, 384), (758, 360), (744, 352), (700, 372), (652, 380), (640, 396), (600, 384), (560, 384), (490, 372), (468, 330)]
 
 
+# The dark between her thumb and her next finger.
+BETWEEN = [(811, 424, 821, 446), (789, 458, 800, 468)]
+
+
+def thumb(painting):
+    """Her thumb, and the dark that it is lifted off. On the side it leaves it takes a pixel more with it: the light along its edge would stay behind."""
+    own = np.maximum(inside(THUMB), inside([(x + 1.4, y + 1) for x, y in THUMB]))
+    hole = soft(np.minimum(own, inside(THUMB_ROOT, 0)), .6)
+    tone = soft(painting, 1.2)
+    dark = (hole[..., 0] < .02) & (grey(tone)[..., 0] < 46) & (tone[..., 0] - tone[..., 2] > 6)
+    ground = regrown(painting, hole, BETWEEN, box=(764, 370, 840, 484), known=dark, tone=3, strength=.8, block=8, seed=7)
+    # What light there is comes in from the sides: it is a little darker right beside the thumb.
+    patch = ground * .76, hole * inside(THUMB_ROOT, 2)
+    return patch, lifted(painting, over(painting, *patch), own * inside(THUMB_ROOT, 3.2))
+
+
 def taken_apart(painting):
     """Every piece with its paint, such that all of them at rest give the painting back, but for the fur that the two
     breaths hid."""
@@ -535,7 +558,10 @@ def taken_apart(painting):
         lying = over(lying, *pieces[name])
     lying = over(lying, *pieces["nape"])
     pieces["nearEar"] = lifted(painting, lying, matte["nearEar"])
-    return pieces, over(lying, *pieces["nearEar"])
+    pieces["underThumb"], pieces["thumb"] = thumb(painting)
+    for name in ("nearEar", "underThumb", "thumb"):
+        lying = over(lying, *pieces[name])
+    return pieces, lying
 
 
 def nets(pieces, ground):

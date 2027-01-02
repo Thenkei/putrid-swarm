@@ -158,6 +158,22 @@ describe('the mother and her cub, held close', () => {
     }
   });
 
+  it('has her thumb where it was painted as the picture comes, then closing on him, and never by a jump', () => {
+    const tip: At = [784, 476];
+    /** How far the tip of its claw has gone, in pixels of the painting: the dark under it stays where it is. */
+    const gone = (t: number): At => {
+      const { laid } = seen(closeShot(t));
+      const under = (piece: readonly number[]): Matrix => laid.find(({ from }) => String(from) === String(piece.slice(0, 4)))!.under;
+      const hand = under(LAYOUT.pieces.underThumb), [x, y] = through(under(LAYOUT.pieces.thumb), tip), [wasX, wasY] = through(hand, tip);
+      return [(x - wasX) / hand[0], (y - wasY) / hand[3]];
+    };
+    const path = shot.map(gone), across = path.map(([x]) => x);
+    expect(Math.hypot(...path[0]!)).toBeLessThan(.01);
+    expect(Math.min(...across)).toBeLessThan(-5);
+    expect(Math.max(...across)).toBeLessThan(.01);
+    for (let i = 1; i < path.length; i++) expect(Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1]), `${shot[i]}`).toBeLessThan(.6);
+  });
+
   it('has fur that gives as one: no hair is broken where two cells of it meet', () => {
     const { shoulder, mane, ruff } = LAYOUT.nets;
     for (const t of every(0, LASTS, 1 / 20)) {

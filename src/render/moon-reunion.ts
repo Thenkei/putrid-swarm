@@ -24,6 +24,8 @@ const NOSES: Pivot = [636, 320];
 const NEAR_EAR: Pivot = [624, 116];
 const FAR_EAR: Pivot = [700, 136];
 const CUB_EAR: Pivot = [741, 349];
+/** And her thumb, on his flank. */
+const THUMB: Pivot = [838, 396];
 
 /** How far something has gone, in pixels of the painting, and turned, in degrees. */
 interface Move { readonly x: number; readonly y: number; readonly turn: number }
@@ -84,6 +86,7 @@ export function embraceAt(t: number) {
     cubEar: through(t, [[.66, 0], [.98, 1], [1.4, .8], [1.72, .25], [2.12, 1], [2.9, .8]]),
     herLid: smoothstep(.48, .8, t),
     cubLid: through(t, [[.68, 0], [.9, 1], [1.5, 1], [1.72, .3], [1.96, .3], [2.14, 1]]),
+    thumb: through(t, [[.7, 0], [1.22, 5], [1.9, 1.5], [2.46, 5.5], [3.2, 3.5]]),
   };
 }
 
@@ -152,6 +155,8 @@ export function drawEmbrace(ctx: CanvasRenderingContext2D, painting: HTMLImageEl
   place(ctx, art, PIECES.leaves);
   place(ctx, art, PIECES.chest);
   drawGiving(ctx, whole, PAINTING, NETS.ruff, now.cub, NOSES, [0, -1.3 * now.cubChest]);
+  place(ctx, art, PIECES.underThumb);
+  hinged(ctx, art, PIECES.thumb, THUMB, now.thumb * DEGREE);
   // The fur of the cub brings with it the strip of night above its back, which would cut a breath drawn before it.
   for (const { of, at, ...drawn } of BREATHS) drawBreath(ctx, art, of, NOSTRILS[of].from, t - at, drawn);
   carried(ctx, now.cub, NOSES, () => {
