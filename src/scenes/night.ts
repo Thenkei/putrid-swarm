@@ -4,6 +4,7 @@ import { hedgeView, watchPoint } from '../render/watch';
 import { HOUSE_CENTER } from '../core/map';
 import { moonPhase, paintMoon } from '../render/sky';
 import { warmWatchRoom } from '../render/refuge';
+import { WATCH_ROOM_ART } from '../render/watch-room-life';
 import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
@@ -152,7 +153,7 @@ export class NightfallScene implements Scene {
   constructor(private readonly app: App, private readonly dusk?: DuskView) {}
 
   async prepare(): Promise<void> {
-    await Promise.all([warmWatchRoom(), this.dusk && !calmMotion() && prepareYard(yardArt(), [this.view()])]);
+    await Promise.all([warmWatchRoom(), !calmMotion() && warmArt([WATCH_ROOM_ART]), this.dusk && !calmMotion() && prepareYard(yardArt(), [this.view()])]);
   }
 
   private view(): View {

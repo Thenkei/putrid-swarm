@@ -25,15 +25,14 @@ async function openSave(state, mobile = false) {
   }, state);
   await page.goto(url);
   if (mobile) await page.locator('.gate button').tap();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /^(▶ )?Continue$/ }).click();
   return page;
 }
 
 try {
   const page = await openSave({ ...newGame(54), day: 3, phase: 'night' }, true);
   const tap = name => page.getByRole('button', { name, exact: true }).tap();
-  await tap('Wait for night'); // Restored nights restart at the refuge at dusk.
-  await tap('Take the desk');
+  await tap('Take the desk'); // A night that was left starts again just before its first wave.
   await tap('Develop the print');
   const emulsion = page.locator('.garage-print-emulsion');
   const paper = page.locator('.garage-print-paper');
@@ -71,7 +70,7 @@ try {
   await page.close();
 
   const spoiled = await openSave({ ...newGame(54), day: 3, phase: 'night' }, true);
-  for (const name of ['Wait for night', 'Take the desk', 'Develop the print', 'Dip the paper']) {
+  for (const name of ['Take the desk', 'Develop the print', 'Dip the paper']) {
     await spoiled.getByRole('button', { name, exact: true }).tap();
   }
   await spoiled.getByText(/The print went dark.*saw the ring/).waitFor();

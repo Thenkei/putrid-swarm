@@ -41,9 +41,11 @@ import './room-work.css';
 import { roomDaylight, setWindowPrint } from './study-window';
 import { setKitchenTable } from './kitchen-table';
 import { prepareStoveOut, stoveGoesOut } from './stove-out';
+import { tryLance } from './lance-try';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
 import type { HouseOpening } from '../render/world';
+import type { LanceFire } from '../render/lance-flame';
 
 type Keepsake = 'stove' | 'lamp' | 'tape' | 'siren';
 /** Something Hugo may do at a point of a room. */
@@ -58,6 +60,8 @@ interface Act {
   sound?: Sfx;
   /** What Hugo says aloud once the gesture is made; it is written under the picture too. */
   says?: 'vo_stove_rig';
+  /** What burns at the end of the lance once it is done. */
+  fire?: LanceFire;
   /** The arrows that make it, one move after another (scenes/lived-scene.ts): the way the thing goes, the turns of a screw. One arrow of its own when it has none. */
   keys?: readonly Arrow[];
   /** What it takes besides daylight, written on its button after the time. */
@@ -272,15 +276,15 @@ function kitchenRoom(state: GameState): Room {
   if (!rigDone(state, 'dial')) {
     // The setting: the enamel says one thing, the cook's drawing another. Each try is a match and a quarter of an hour.
     const tries: Act[] = [];
-    const miss = (turn: WrongTurn, label: string, done: string): void => {
-      if (!strayed(state, turn)) tries.push({ label, hours: wrongTurnHours(turn), keys: TURN_KEYS[turn], apply: s => stray(s, turn), done, sound: 'deny' });
+    const miss = (turn: WrongTurn, fire: LanceFire, label: string, done: string): void => {
+      if (!strayed(state, turn)) tries.push({ label, hours: wrongTurnHours(turn), keys: TURN_KEYS[turn], apply: s => stray(s, turn), done, sound: 'deny', fire });
     };
-    miss('full', L('Ouvrir à fond, sur 6', 'Open it right up, to 6'),
+    miss('full', 'crown', L('Ouvrir à fond, sur 6', 'Open it right up, to 6'),
       L('À fond. L’allumette au bout de la lance : une couronne bleue, bien sage. De quoi saisir une entrecôte, pas de quoi tenir une porte. Tu coupes, tu aères.', 'Right up. A match at the end of the lance: a blue crown, very well behaved. Enough to sear a steak, not to hold a door. You shut it off and air the room.'));
-    miss('low', L('Ouvrir sur 1', 'Open it to 1'),
+    miss('low', 'pilot', L('Ouvrir sur 1', 'Open it to 1'),
       L('Sur 1 : une veilleuse. De quoi garder un café chaud jusqu’à l’aube. Tu coupes.', 'On 1: a pilot light. Enough to keep a coffee warm until dawn. You shut it off.'));
-    tries.push(gesture('dial', L('Ouvrir entre 0 et 1', 'Open it between 0 and 1'),
-      L('Entre 0 et 1, là où il n’y a pas de cran. Elle tousse, puis elle crache : une flamme jaune, sale, longue comme l’avant-bras. Le cuistot avait raison de s’inquiéter. Tu coupes vite : c’est un fond de bouteille. Il n’y a plus qu’à la sortir.', 'Between 0 and 1, where there is no notch. It coughs, then it spits: a dirty yellow flame as long as your forearm. The cook was right to worry. You shut it off fast: these are the dregs of a bottle. All that is left is to get it outside.'), 'click'));
+    tries.push({ ...gesture('dial', L('Ouvrir entre 0 et 1', 'Open it between 0 and 1'),
+      L('Entre 0 et 1, là où il n’y a pas de cran. Elle tousse, puis elle crache : une flamme jaune, sale, longue comme l’avant-bras. Le cuistot avait raison de s’inquiéter. Tu coupes vite : c’est un fond de bouteille. Il n’y a plus qu’à la sortir.', 'Between 0 and 1, where there is no notch. It coughs, then it spits: a dirty yellow flame as long as your forearm. The cook was right to worry. You shut it off fast: these are the dregs of a bottle. All that is left is to get it outside.'), 'click'), fire: 'spit' });
     return room(L('La lance est posée en travers de la gazinière. Reste le bouton du four.', 'The lance lies across the stove. That leaves the oven dial.'), [
       {
         ...RIG, label: L('Examiner le bouton', 'Inspect the dial'),
@@ -737,6 +741,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       // The new state of the room comes in over the old one: the work is seen being done.
       showRoom(frame, painted, left);
       if (done?.apply === reserveStove) stoveGoesOut(painted, left);
+      if (done?.fire) tryLance(painted, done.fire);
       if (key !== 'siren') roomDaylight(painted.layer, app.state!.hoursLeft, key);
       if (key === 'tape') tv = television(scene, painted, app.state!);
       if (stove) setKitchenTable(dialog, painted.layer, app.state!);

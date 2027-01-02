@@ -165,21 +165,25 @@
     display:block; position:relative;
     grid-area:1 / 1; align-self:end; justify-self:start;
     height:min(360px,calc(100% - 17px)); margin:0 0 -53px 77px;
-    transform-origin:50% 90%;
-    filter:drop-shadow(3px 5px 10px #130a03cd);
+    transform-origin:50% 90%; isolation:isolate;
+    --shadow:3px 5px 10px #130a03cd; filter:drop-shadow(var(--shadow));
+    --fades:84%; --gone:99%;
   }
+  /* Those who move cast it themselves, and go out at the foot by themselves (render/portraits.ts). What they fight over keeps its own. */
+  .meeting-figure:has(> .meeting-face + canvas:not([hidden])) { filter:none; --under-lot:drop-shadow(var(--shadow)); }
   .meeting .camper-study .meeting-figure { margin:0; width:auto; height:100%; align-self:end; flex:none; }
   .meeting-figure .meeting-face, .meeting-figure svg, .meeting-road svg {
     position:absolute; inset:0; width:100%; height:100%;
   }
   .meeting-figure svg { overflow:visible; }
-  .meeting-figure :is(.meeting-face,.meeting-witness,svg) { mask-image:linear-gradient(#000 84%,transparent 99%); }
+  .meeting-figure :is(.meeting-face,.meeting-witness,svg) { mask-image:linear-gradient(#000 var(--fades),transparent var(--gone)); }
   .meeting-witness {
     position:absolute; bottom:4%; left:82%; width:auto; height:83%;
-    filter:brightness(.80) sepia(.18);
     transform-origin:50% 87%;
   }
-  .meeting-figure[data-standing=grudge] .meeting-face { filter:contrast(1.05) brightness(.93); }
+  .meeting-witness, .meeting-witness + canvas { filter:brightness(.80) sepia(.18); }
+  .meeting-witness + canvas, .meeting-witness + canvas + canvas { transform-origin:50% 78%; }
+  .meeting-figure[data-standing=grudge] :is(.meeting-face,.meeting-face + canvas) { filter:contrast(1.05) brightness(.93); }
   /* Keep the orchard path free to the left until the crew steps aside
      to restart the van. At that point its headlamp has to be in view. */
   .meeting .card[data-speaker=van]:not([data-outcome=bargained]) .meeting-figure { justify-self:end; margin:0 68px -53px 0; }
@@ -192,7 +196,7 @@
   .meeting-lot {
     display:block; position:absolute; bottom:0; left:89%; width:clamp(69px,52%,112px); aspect-ratio:107 / 96;
     background:50% 100% / contain no-repeat;
-    filter:drop-shadow(2px 6px 6px #130a03dc);
+    filter:drop-shadow(2px 6px 6px #130a03dc) var(--under-lot,);
   }
   .meeting .camper-study .meeting-lot { left:-34px; bottom:4%; }
   .meeting-lot img { position:absolute; width:41%; height:42%; object-fit:contain; filter:drop-shadow(0 2px 1px #351708ba); }
@@ -203,7 +207,8 @@
   .meeting .card:is([data-reply=threaten],[data-reply=defend],[data-reply=fight],[data-reply=shove]) .meeting-figure {
     translate:0 -6px;
   }
-  .meeting .card[data-reply=favor] .meeting-witness { filter:none; rotate:-5deg; }
+  .meeting .card[data-reply=favor] :is(.meeting-witness,.meeting-witness + canvas) { filter:none; }
+  .meeting .card[data-reply=favor] :is(.meeting-witness,.meeting-witness + canvas,.meeting-witness + canvas + canvas) { rotate:-5deg; }
   .meeting .card[data-reply=bargain] .toll-mark, .meeting .toll-mark.missing { opacity:.25; }
   .meeting .card[data-reply=pay] .toll-mark, .meeting .card:has(.pay) .toll-mark:not(.missing) { fill:#a42d17; }
   .meeting-figure :is(.dealer-ticket,.spec-glint,.camper-ink,.lamp-glint,.toll-stamp,.tin-rattle,.copper-glint,.clack,.bar-glint),
@@ -219,7 +224,8 @@
   .meeting .card[data-outcome=bargained] .van-light { opacity:1; }
 }
 @media (min-width:1101px) and (min-height:621px) and (prefers-reduced-motion:no-preference) {
-  .meeting-figure, .meeting-witness { transition:translate .18s, filter .22s, rotate .24s; }
+  .meeting-figure { transition:translate .18s; }
+  .meeting-witness, .meeting-witness + canvas, .meeting-witness + canvas + canvas { transition:filter .22s, rotate .24s; }
   .meeting-lot, .meeting-lot img { transition:transform .24s cubic-bezier(.15,.82,.22,1); }
   .meeting .card[data-reply=play] .tin-washer { animation:tin-hop .43s ease-out; }
   .meeting .card[data-reply=play] g:nth-child(2) > .tin-washer { animation-delay:.06s; }
@@ -303,7 +309,7 @@
     justify-items:center;
   }
   #ui .meeting .encounter .meeting-figure { display:contents; }
-  #ui .meeting .encounter .meeting-figure :is(svg,.meeting-witness,.meeting-lot) { display:none; }
+  #ui .meeting .encounter .meeting-figure :is(svg,.meeting-witness,.meeting-witness + canvas,.meeting-lot) { display:none; }
   #ui .meeting .encounter .meeting-face {
     grid-area:portrait;
     width:100%;

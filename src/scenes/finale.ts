@@ -37,7 +37,8 @@ import { fallCel, mobFallAssetKey, mobFallLayout } from '../render/mob-falls';
 import { drawStrummingRider, riderFrame, strokeAt, STRUM, type Stroke } from '../render/finale-strum';
 import { calmMotion } from '../render/lighting';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
-import { clearLectern, drawDawnCrowd, drawLaneHouse, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
+import { CHAIR, drawRush, prepareRush } from '../render/finale-desk';
+import { clearLectern, drawDawnCrowd, drawLaneHouse, drawVillage, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
 import { TRAP_KEY_CODES, physicalRow as trapKeyLabels } from '../engine/keys';
 import { warmWatchRoom } from '../render/refuge';
@@ -310,6 +311,7 @@ export class FinaleScene implements Scene {
       this.go(this.options.encore ? 'shed' : 'dawn');
       return;
     }
+    if (!calmMotion()) prepareRush(this.deskPlate);
     audio.play('breach');
     this.shake = 20;
     this.red = 0.8;
@@ -376,6 +378,7 @@ export class FinaleScene implements Scene {
         this.red = 1;
         audio.play('devour');
         this.after(0.3, () => audio.play('groan'));
+        this.after(CHAIR, () => { this.shake = Math.max(this.shake, 15); });
         this.after(2.6, () => audio.play('lost'));
         this.skipNote();
         // The mention goes out with the picture, and is not left alone on the black.
@@ -1363,8 +1366,12 @@ export class FinaleScene implements Scene {
     const turn = (): void => drawWhip(ctx, STAGE_W, STAGE_H, whip, WHIP);
     switch (this.stage) {
       case 'dawn': {
-        // The same garden twice: empty, then — without a cut — full.
+        // The same garden twice: empty, then — without a cut — full. Mist goes over it, and behind the mist they stand.
         const zoom = still ? 1.02 : 1.02 + t * 0.008;
+        if (!still && drawVillage(ctx, { zoom, focusX: 0.5, focusY: 0.45 }, t, this.mayor, this.helped)) {
+          turn();
+          break;
+        }
         const full = clamp01((t - DAWN.reveal) / DAWN.dissolve);
         const there = full * full * (3 - 2 * full);
         const quiet = drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
@@ -1382,8 +1389,9 @@ export class FinaleScene implements Scene {
         turn();
         break;
       case 'devoured': {
-        // Turned round in the chair, and they are already at arm's length.
-        drawPlate(ctx, this.deskPlate, { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 });
+        // Turned round in the chair, and they are already at arm's length. Here they come.
+        const framing = { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 };
+        if (still || !drawRush(ctx, this.deskPlate, framing, t)) drawPlate(ctx, this.deskPlate, framing);
         this.atmo.drawFront(ctx);
         turn();
         for (const grab of this.grabs) {

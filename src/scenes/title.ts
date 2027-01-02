@@ -23,6 +23,7 @@ import { CreditsScene } from './credits';
 import { openPreferences, preferencesName } from './pc-settings';
 import { JOINT, MUG, POWER, SPEAKER, VOLUME_STEP_CLICK, VOLUME_STEP_WHEEL, desk, inside } from './desk';
 import { goDay, goTitle, resumeGame, replayChapter } from './flow';
+import { Exhale, SMOKE_ART } from '../render/intro-smoke';
 import { calmMotion } from '../render/lighting';
 import { NEWS_ART, SENTENCES, TITLE_SECONDS, TV, VOICE_SECONDS, drawNewscast, drawStandingBy, newsLight, sentenceAt, sentencesOf, signalLost } from '../render/newscast';
 import { smoothstep } from '../render/noise';
@@ -522,6 +523,10 @@ const LATER_VOICE_CUE = .9;
 /** A breath between Hugo's last word and the yard. */
 const LATER_VOICE_TAIL = .3;
 const SMOKE_CLEAR_SECONDS = .75;
+/** What the shot is made of: him, and the bulletin that goes on behind him. */
+const EXHALE_ART = [...NEWS_ART, ...SMOKE_ART];
+/** The bulletin on the set behind him: twice as fine as it is seen there, for the sharpest screens. */
+const TUBE_BEHIND = { width: 436, height: 314 } as const;
 
 function smokeVeil(elapsed: number): number {
   const t = Math.min(1, Math.max(0, (elapsed / SMOKE_SECONDS - .45) / .55));
@@ -546,6 +551,9 @@ export class IntroScene implements Scene {
   private advanceButton!: HTMLButtonElement;
   private reading = false;
   private sentences: readonly string[] = [];
+  private readonly exhale = new Exhale();
+  /** Whether everything he is made of had come by the first picture of him: he does not start to move halfway through. */
+  private alive?: boolean;
   private readonly puffs: Puff[] = [];
   private emitted = 0;
   private cutAt = 0;
@@ -566,7 +574,7 @@ export class IntroScene implements Scene {
     audio.play('news');
     void audio.prepareSample('vo_broadcast');
     void audio.prepareSample('vo_later');
-    void warmArt([...NEWS_ART, 'plate_smoke']);
+    void warmArt(EXHALE_ART);
     const s = S();
     this.sentences = sentencesOf(s.intro.broadcast);
     this.tube = el('canvas', { class: 'news' });
@@ -650,7 +658,13 @@ export class IntroScene implements Scene {
       this.showPhase('smoke');
       audio.hum('radio_static', 0);
       // The set behind him stays on, farther and farther away. Her bulletin over, it is given again from its first word.
-      if (!speaking) audio.say('vo_broadcast', true);
+      if (!speaking) {
+        audio.say('vo_broadcast', true);
+        this.clock = new HeardClock(TITLE_SECONDS - audio.lag);
+      }
+      Object.assign(this.tube, TUBE_BEHIND);
+      this.shown = null;
+      this.tubeDue = 0;
       audio.muffleVoice(SMOKE_SECONDS * .92);
       audio.play('exhale');
     } else if (this.phase === 'smoke') {
@@ -680,6 +694,8 @@ export class IntroScene implements Scene {
     this.phaseTime += dt;
 
     if (this.phase === 'smoke') {
+      const heard = audio.voiceTime('vo_broadcast');
+      this.clock.step(dt, heard === null ? null : TITLE_SECONDS + heard);
       // The drag: smoke rolls in from the right until nothing else is left.
       const t = Math.min(this.phaseTime, SMOKE_SECONDS);
       // Integrate the rate 10 + 14t. Each cloud has the same birth time on every display.
@@ -777,6 +793,23 @@ export class IntroScene implements Scene {
     drawNewscast(tube, t, S().intro, this.time);
   }
 
+  /** He breathes out, and she is still on behind him. False where the painting stays as it is: motion is reduced, or a piece is missing. */
+  private renderExhale(ctx: CanvasRenderingContext2D, elapsed: number): boolean {
+    this.alive ??= EXHALE_ART.every(key => sprite(key));
+    if (!this.alive || calmMotion()) return false;
+    // To the millisecond: the same second of her bulletin is the same picture, however many frames led to it.
+    const t = Math.round((this.clock.time - TITLE_SECONDS) * 1000) / 1000;
+    const tube = this.tube.getContext('2d');
+    if (!tube) return false;
+    if (t !== this.shown && this.time >= this.tubeDue) {
+      this.shown = t;
+      this.tubeDue = this.app.sideRate < 1 ? this.time + 1 / 32 : 0;
+      tube.setTransform(TUBE_BEHIND.width / TV.w, 0, 0, TUBE_BEHIND.height / TV.h, 0, 0);
+      drawNewscast(tube, t, S().intro, this.time);
+    }
+    return this.exhale.draw(ctx, elapsed, { picture: this.tube, ...newsLight(t) });
+  }
+
   render(ctx: CanvasRenderingContext2D): void {
     if (this.phase === 'news') return this.renderNews(ctx);
     const elapsed = this.phase === 'later' ? this.cutAt : this.phaseTime;
@@ -787,8 +820,13 @@ export class IntroScene implements Scene {
     const x = (STAGE_W - w) * .5;
     const y = (STAGE_H - h) * .35;
     if (this.phase === 'smoke') {
-      drawPlate(ctx, 'plate_smoke', { zoom, focusY: .35 });
-      if (!calmMotion()) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(w / (art?.w ?? STAGE_W), w / (art?.w ?? STAGE_W));
+      const alive = this.renderExhale(ctx, elapsed);
+      ctx.restore();
+      if (!alive) drawPlate(ctx, 'plate_smoke', { zoom, focusY: .35 });
+      if (!alive && !calmMotion()) {
         const emberX = x + w * .408;
         const emberY = y + h * .449;
         const glow = ctx.createRadialGradient(emberX, emberY, 1, emberX, emberY, 11 * zoom);

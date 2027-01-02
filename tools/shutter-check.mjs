@@ -62,6 +62,8 @@ async function run(lang, touch) {
             if(px<frame.left || px>frame.right || py>frame.bottom || py<frame.top || !img.parentNode.contains(document.elementFromPoint(px,py)))
               issues.push('clue clipped at '+x);
           }
+          const life=document.querySelector('.shutter-life')?.getBoundingClientRect();
+          if(life && Math.max(Math.abs(life.x-b.x),Math.abs(life.y-b.y),Math.abs(life.width-b.width))>.5) issues.push('what moves is beside the painting');
         }
         return issues;
       });
@@ -78,6 +80,7 @@ async function run(lang, touch) {
   const shutter = async side => {
     await page.locator('.shutter[data-side='+side+']').waitFor();
     await page.locator('.shutter-window img').evaluate(img=>img.decode());
+    assert.equal(await page.locator('.shutter-life canvas').count(),touch?0:1,'it lives, except for somebody who asked for less motion');
     await page.waitForTimeout(400);
   };
   const drive = async (id,plan=false)=>{
@@ -102,6 +105,8 @@ async function run(lang, touch) {
     assert.match(await page.locator('.road-late[data-destination=grocery]').innerText(),/11:45.*12:30.*12:15/s);
     await shot('mail');
     await act('[data-destination=grocery]');
+    // A couple and their little boy are coming out of it that day.
+    await act('.greeting .btn-primary');
     await page.locator('.loc-leave button').waitFor();
     const switched = await read();
     assert.equal(switched.where,'grocery');

@@ -9,6 +9,7 @@ import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { blend, closing, cubCrossing, DEN, drawAtTheDoor, drawGivenUp, drawStandoff, drawWatchers, fallingBack, framed, HAND, moonlitHand, nearGrass, onScreen, PAIL, stragglers, tremor, vignette, wash, WIDE, type Body, type Shot, type Spot } from '../render/moon-hollow';
 import { drawRescue, drawReunion, PACK_GONE_AT, RESCUE, rescueBlows, rescueMoment, rescueShot, REUNION_AT, type RescueStart } from '../render/pack-rescue';
+import { MOON_HOWL } from '../render/pack-howl';
 import { cubSpoor, easeLens, lotLens, lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
 import type { Enemy } from '../core/night';
 import { actCel, footfalls, footstepSound, heroApproachShot, leadAfter, sampleApproach, SETTLE, STEP_OFF, strideAt, stridePlan, TIN_KEYS, type ApproachingHero, type Stride, type StridePlan } from '../render/hero-approach';
@@ -121,7 +122,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   let hollow:Hollow=HOLLOW_START, shownClock=0, shownGain=0, wanting=false, woodClock=0, pawStep=0;
   let cam:Shot=WIDE, kick=0, kickAt=0, heardAt=-9, struckAt=-9, struckHeard=false, handReach=0;
   let cornerFrom:readonly Body[]=[], givenUp:readonly Body[]=[], rescue:RescueStart|null=null, rescueFrom:Shot=WIDE;
-  let whipIn=0;
+  let whipIn=0, rescueDrawnAt=0;
   const played=new Set<string>();
 
   const still=()=>calmMotion();
@@ -129,7 +130,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   /** A sound tied to a moment of the current shot plays once, however the frames fall. */
   function once(key:string, due:boolean, play:()=>void) { if(!due||played.has(key))return; played.add(key); play(); }
   const whine=(level:number)=>audio.play('cub_whine',level);
-  const howl=(level:number,rate:number)=>audio.play('wolf_howl',level,rate);
+  const howl=(level:number,rate:number,from=0)=>audio.play('wolf_howl',level,rate,from);
 
   function view(next: Phase, heading: string, text: string) {
     phase=next; time=0; flashUntil=0; nextPulse=0; gesture=undefined; wanting=false; pins=[]; played.clear();
@@ -752,14 +753,16 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         once('second',m>=RESCUE.second,()=>{audio.play('hit',.9,1.18);audio.play('snarl',.8,.8);audio.play('kill',.85);struckAt=woodClock;burst(blows.second,shot,.8);});
         once('flee',m>=RESCUE.second+.35,()=>audio.play('groan',.7));
         once('call',m>=RESCUE.gather,()=>audio.play('epic_pack',.8));
+        // A recording runs on while the night is paused or the notebook open: his voice comes back where his mouth is.
+        const now=performance.now(), sung=m-MOON_HOWL.voice;
+        if(now-rescueDrawnAt>600&&played.has('moon')&&sung<3&&!still()){audio.fadeOut('wolf_howl',.05);howl(.9,1,sung);}
+        rescueDrawnAt=now;
+        once('moon',m>=(still()?MOON_HOWL.held:MOON_HOWL.voice),()=>howl(.9,1));
         once('owl',m>=RESCUE.close+1.7,()=>audio.play('owl_call',.4));
         once('slip',m>=RESCUE.look+.8,()=>audio.play('hedge_leaves',.5));
-        once('far',m>=RESCUE.gone-.3,()=>howl(.3,1));
+        once('far',m>=RESCUE.gone-.3,()=>howl(.24,1.06));
         if(m>=RESCUE.close && m<RESCUE.wide){
-          const push=smoothstep(RESCUE.close,RESCUE.wide,m);
-          drawReunion(ctx,reunion,still()?.45:push);
-          once('breath',m>=RESCUE.close+.9,()=>air.puff(446/AIR,196/AIR,54,'rgba(226, 232, 236, 0.4)',10,-18));
-          once('breath2',m>=RESCUE.close+2.1,()=>air.puff(452/AIR,206/AIR,46,'rgba(226, 232, 236, 0.36)',-8,-16));
+          drawReunion(ctx,reunion,still()?undefined:m-RESCUE.close);
           vignette(ctx,.3);
           ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx); ctx.restore();
           whip(m<RESCUE.close+WHIP/2?900*(1-(m-RESCUE.close)/(WHIP/2))**2:m>RESCUE.wide-WHIP/2?-900*((m-RESCUE.wide+WHIP/2)/(WHIP/2))**2:0,WHIP/2);
@@ -802,8 +805,6 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       }
     } else {
       woodClock+=dt; air.update(dt);
-      once('breath',time>=2.9,()=>air.puff(206/AIR,196/AIR,40,'rgba(226, 232, 236, 0.4)',12,-14));
-      once('breath2',time>=3.3,()=>air.puff(262/AIR,200/AIR,40,'rgba(226, 232, 236, 0.4)',-12,-14));
       once('growl',time>=3.1,()=>audio.play('wolf_lunge',.5,.8));
       once('door',time>=3.9,()=>audio.play('door',.9));
       framed(ctx,still()?{x:300,y:250,zoom:1.3}:blend(WIDE,{x:236,y:262,zoom:1.44},smoothstep(0,4.4,time)),tremor(woodClock,still()?0:5*Math.exp(-Math.max(0,time-3.9)*8)*(time>=3.9?1:0)),

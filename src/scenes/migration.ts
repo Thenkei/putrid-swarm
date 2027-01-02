@@ -5,12 +5,16 @@ import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, magnified } from '../engine/dom';
 import { durationLabel, line as L, S } from '../engine/i18n';
+import { animate } from '../engine/moving-picture';
 import { hush, say, type VoiceId } from '../engine/voice';
 import { closeSoftly } from '../engine/shade';
+import { SAID } from './meeting-gestures';
 import type { PlaceThings } from './place-things';
+import { Portrait } from '../render/portraits';
 import { drawBottle, spareOutline } from '../render/spare-bottle';
+import { Speech } from '../render/talking';
 import './migration.css';
 
 export function migrationClue(day: number): string | null {
@@ -34,6 +38,12 @@ function conversation(app: App, done?: () => void) {
   }, { once: true });
   app.ui.append(dialog);
   const close = () => closeSoftly(dialog);
+  const speaker = new Portrait(() => Math.min(2, magnified(dialog) * (window.devicePixelRatio || 1))), speech = new Speech();
+  animate(dialog, (_, dt) => {
+    if (speech.saying) speech.step(dt, audio.voiceTime(speech.saying));
+    speaker.says(speech.saying ? speech.mouth : '', speech.lean);
+    speaker.update(dt);
+  });
   function show(person: 'camper' | 'dealer' | 'hero', id: VoiceId, detail: string, actions: HTMLElement[]) {
     const name = person === 'hero' ? 'Hugo' : person === 'camper' ? L('Le Campeur', 'The Camper') : L('La Brocanteuse', 'The Dealer');
     const url = person === 'hero' ? null : assetUrl('por_rival_' + person);
@@ -42,15 +52,21 @@ function conversation(app: App, done?: () => void) {
     portrait.alt = '';
     const words = el('blockquote', { text: S().voice[id] });
     dialog.setAttribute('aria-label', name);
-    dialog.replaceChildren(el('section', {}, [url ? portrait : null, el('div', {}, [
+    // Their canvas is wider than their picture: it must not give the window something to scroll to.
+    dialog.replaceChildren(el('section', { style: { position: 'relative', overflow: 'clip' } }, [url ? portrait : null, el('div', {}, [
       el('h2', { text: name }), words, detail ? el('p', { text: detail }) : null,
       el('div', { class: 'migration-choices' }, actions),
     ])]));
     if (!dialog.open) dialog.showModal();
     dialog.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
     hush();
+    speech.end();
+    if (person !== 'hero') speaker.over(portrait, person, {});
     void audio.prepareSample(id).then(() => {
-      if (dialog.open && words.isConnected) say(id, { subtitle: false, interrupt: true });
+      if (!dialog.open || !words.isConnected) return;
+      speech.begin(id, say(id, { subtitle: false, interrupt: true }));
+      const act = SAID[id];
+      if (act) speaker.does({ [person]: act });
     });
   }
   return { show, close };

@@ -51,9 +51,12 @@ async function open(save) {
   }, [save, LANG]);
   await page.reload();
   await wait(2500);
-  await page.getByText(LANG === 'fr' ? 'Continuer' : 'Continue', { exact: false }).first().click();
+  await resume();
   await wait(1200);
 }
+
+/** Goes on with the saved game from the title screen. Its button begins with an arrow, so the word is not its whole name. */
+const resume = () => page.getByText(T.ok, { exact: false }).first().click();
 
 const T = LANG === 'fr'
   ? { share: 'Partager', play: 'Jouer aux rondelles', threaten: 'Insister', fight: 'En venir aux mains', later: 'Voir d’abord', ok: 'Continuer', pay: 'Donner ce qu', defend: 'Défendre', detour: 'Faire le tour', favor: 'Rappeler', leave: 'Rentrer au refuge', car: 'Prendre le break', hardware: 'La quincaillerie', drive: 'Y aller' }
@@ -144,7 +147,7 @@ if (saves.camper) {
   const before = await state();
   assert.equal(before.flags['camper:pocketDay'], before.day);
   await page.reload();
-  await page.getByRole('button', { name: T.ok, exact: true }).click();
+  await resume();
   await pocket.waitFor({ state: 'attached' });
   assert.equal(await pocket.getAttribute('data-pose'), 'terminal', 'reloading the lot replayed the zipper');
   assert.deepEqual((await state()).outing, before.outing);

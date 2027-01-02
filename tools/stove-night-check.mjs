@@ -63,6 +63,12 @@ async function night(flags, phone, moving = false) {
   return { page, panel };
 }
 
+/** What is drawn of the pane over the painting of the kitchen, and whether the room shakes beside it. */
+const atDoor = page => page.evaluate(() => {
+  const [room, door] = document.querySelectorAll('.room-painting .kitchen-door-watch');
+  return { pane: door.getContext('2d').getImageData(50, 60, 120, 130).data.join(), shakes: !room.hidden };
+});
+
 try {
   for (const phone of [false, true]) {
     const tag = phone ? 'mobile' : 'bureau';
@@ -73,6 +79,12 @@ try {
     await plain.panel.getByRole('button', { name: 'Regarder la gazinière' }).press('Enter');
     assert.match(await plain.panel.locator('.lived-note').innerText(), /La vieille reste à sa place/);
     if (output) await plain.page.screenshot({ path: join(output, 'nuit-5-sans-' + tag + '.png') });
+    // Somebody who asked for less motion keeps the painted door.
+    for (let looks = 0; looks < 4; looks++) {
+      const { pane, shakes } = await atDoor(plain.page);
+      assert.deepEqual([/[1-9]/.test(pane), shakes], [false, false], 'the door stays as it was painted');
+      await plain.page.waitForTimeout(300);
+    }
     if (!phone) {
       // The two bolts instead. The words of the gesture change under the hand; its arrow stays, and they do not move.
       await plain.panel.getByText('Vue d’ensemble').click();
@@ -103,6 +115,16 @@ try {
       if (output) await plain.page.screenshot({ path: join(output, 'nuit-5-verrous.png') });
     }
     await plain.page.close();
+
+    // For the others they never stand still behind the glass, and the room shakes when they strike.
+    const alive = await night({}, phone, true);
+    await alive.page.waitForFunction(() => document.querySelector('.room-painting .kitchen-door-watch')?.hidden === false, null, { timeout: 15000 });
+    const struck = await atDoor(alive.page);
+    await alive.page.waitForTimeout(400);
+    assert.match(struck.pane, /[1-9]/);
+    assert.notEqual((await atDoor(alive.page)).pane, struck.pane, 'they move behind the glass');
+    if (output) await alive.page.screenshot({ path: join(output, 'nuit-5-vitre-' + tag + '.png') });
+    await alive.page.close();
 
     for (const [name, flags, picture, says] of UNFINISHED) {
       const left = await night(flags, phone);

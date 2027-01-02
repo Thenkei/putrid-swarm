@@ -1,5 +1,6 @@
 import { lightPool } from './epic-night-light';
 import { calmMotion } from './lighting';
+import { CUB_ALIVE, cubLives, drawCub, type CubLife } from './moon-reunion';
 import { hash2, smoothstep } from './noise';
 import { sprite } from '../engine/assets';
 
@@ -122,6 +123,9 @@ function cel(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number,
   ctx.restore();
 }
 
+/** How tall a standing wolf is drawn as it breathes, from its feet up. */
+export const wolfBreath = (time: number): number => 1 + Math.sin(time * 1.8) * .009;
+
 // Outlines stay in the cache between frames, including when the operator switches cameras.
 let body: Path2D, head: Path2D;
 /** A grown wolf, feet at (x, y). A `stride` (see wolfStride) puts a moving wolf on its prowl or its run; without
@@ -144,8 +148,7 @@ export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
   const sheet = sprite('epic_pack_art')?.img;
   if (sheet) {
     // The feet line up at y=491 in each painted cel. A small breath stays anchored there.
-    const breath = 1 + Math.sin(time * 1.8) * .009;
-    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale * breath);
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale * wolfBreath(time));
     ctx.drawImage(sheet, pose * 384, 0, 384, 505, -58, -147.3, 115.2, 151.5);
     ctx.restore();
     return;
@@ -216,8 +219,9 @@ function climbing(time: number, lift: number): boolean {
 }
 
 /** The pale tail tip and the bent rear hocks distinguish the pup from either adult. `pose` is a cel of CUB_MOVES
- * the caller has chosen (a crouch, getting up); without it a standing cub stands on the first. */
-export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, time: number, running: boolean, lift = 0, pose?: number) {
+ * the caller has chosen (a crouch, getting up); without it a standing cub stands on the first. `life` is what it does
+ * of itself over a drawing it holds; without it the drawing is still. */
+export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, time: number, running: boolean, lift = 0, pose?: number, life?: CubLife) {
   const stride = Math.sin(time * (running ? 13 : 5));
   const airborne=Math.min(1,lift/65);
   lightPool(ctx,x,339,32-16*airborne,6-2*airborne,'#11161cbb');
@@ -225,8 +229,14 @@ export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, ti
   const vault = moves && running ? cubVaultCel(lift, climbing(time, lift)) : undefined;
   const still = moves && !running ? pose ?? 0 : undefined;
   if (moves && (vault !== undefined || still !== undefined || pose !== undefined)) {
+    const drawn = vault ?? pose ?? still ?? 0, alive = life && cubLives(drawn) ? sprite(CUB_ALIVE) : undefined;
     // The vault's drawings carry the reach and the tuck: the lift is the whole of its rise.
-    return cel(ctx, x, 338 - (vault !== undefined ? lift : 0), 1, facing, CUB_MOVES, moves, vault ?? pose ?? still ?? 0);
+    if (!alive || !life) return cel(ctx, x, 338 - (vault !== undefined ? lift : 0), 1, facing, CUB_MOVES, moves, drawn);
+    ctx.save(); ctx.translate(x, 338); ctx.scale(facing * CUB_MOVES.scale, CUB_MOVES.scale);
+    ctx.translate(CUB_MOVES.centre - CUB_MOVES.width / 2, -CUB_MOVES.ground);
+    drawCub(ctx, { img: moves }, alive, drawn, life);
+    ctx.restore();
+    return;
   }
   const run = running && !calmMotion() && lift <= 32 ? sprite('epic_cub_run')?.img : undefined;
   if (run) {

@@ -1,3 +1,4 @@
+import aliveUrl from '../assets/chief-alive.webp';
 import glareUrl from '../assets/chief-station-glare.webp';
 import paintingUrl from '../assets/chief-station.webp';
 import { BOSS } from '../core/data/enemies';
@@ -6,6 +7,8 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
+import { Beat, drawDoor, drawWelcome, empty, kept } from '../render/close-ups';
+import type { Sheet } from '../render/cutout';
 import { calmMotion } from '../render/lighting';
 import { ambient, leaveScene } from './lived-scene';
 import './chief-station.css';
@@ -50,6 +53,15 @@ function lampSweep(ctx: CanvasRenderingContext2D, age: number) {
   ctx.restore();
 }
 
+/** The pieces of a painting are in its own pixels, and it is shown from 2 px inside its cel. */
+function inItsPixels(ctx: CanvasRenderingContext2D, draw: () => void) {
+  ctx.save();
+  ctx.scale(512 / 508, 512 / 508);
+  ctx.translate(-2, -2);
+  draw();
+  ctx.restore();
+}
+
 /** The watch belongs to the second paid search. Reading the scene spends no daylight. */
 export class ChiefStation {
   private readonly canvas = el('canvas', { class: 'chief-cel' });
@@ -59,6 +71,14 @@ export class ChiefStation {
   private readonly painting = new Image();
   /** The lamp swinging round, once decoded. */
   private turning: HTMLImageElement | null = null;
+  /** What moves on the two pictures where he waits for you, once decoded (tools/close-ups.py). */
+  private alive: Sheet | null = null;
+  /** The one of these two that is shown, without what moves on it. */
+  private emptied: HTMLCanvasElement | null = null;
+  private readonly beat = new Beat();
+  /** Seconds lived on the picture of now, when it is one of those two, and when his whistle was cut short. */
+  private waited = 0;
+  private hushed = Infinity;
   private readonly caption = el('p', { class: 'chief-caption' });
   private readonly root: HTMLDialogElement;
   private readonly still = calmMotion();
@@ -106,6 +126,9 @@ export class ChiefStation {
       const turning = new Image();
       turning.src = glareUrl;
       void turning.decode().then(() => { this.turning = turning; }, () => undefined);
+      const alive = new Image();
+      alive.src = aliveUrl;
+      void alive.decode().then(() => { this.alive = { img: alive }; }, () => undefined);
     }
     this.show(this.pose, greeting);
     // The keys of the place behind are not for this scene. Escape stays at the station, which costs nothing; the way
@@ -125,6 +148,7 @@ export class ChiefStation {
 
   private show(pose: Pose, greeting: string | null = null): void {
     this.pose = pose;
+    this.waited = 0;
     this.frame.dataset.pose = pose;
     switch (pose) {
       case 'welcome': this.caption.textContent = greeting; break;
@@ -141,7 +165,14 @@ export class ChiefStation {
   }
 
   update(dt: number): void {
-    if (this.pose === 'welcome' || this.pose === 'door' || this.paintingState === 'loading' || document.hidden || !document.hasFocus()) return;
+    if (this.paintingState === 'loading' || document.hidden || !document.hasFocus()) return;
+    if (this.pose === 'welcome' || this.pose === 'door') {
+      // His welcome begins once he can move. At the door the whistle waits for nobody, and he is as far as it is.
+      if (this.alive || this.pose === 'door') this.waited += dt;
+      // The colours around him stay as they are: nothing that moves here would change them.
+      if (this.alive && this.beat.due(dt)) this.paint();
+      return;
+    }
     const before = this.time;
     this.time += dt;
     const pose = this.time < GLARE ? 'reflection' : this.time < WATCH ? 'glare'
@@ -166,7 +197,7 @@ export class ChiefStation {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     const sw = this.painting.naturalWidth / 3, sh = this.painting.naturalHeight / 2;
-    const cel = (index: number) => ctx.drawImage(this.painting, index % 3 * sw + 2, Math.floor(index / 3) * sh + 2, sw - 4, sh - 4, 0, 0, 512, 512);
+    const cel = (index: number, on = ctx) => on.drawImage(this.painting, index % 3 * sw + 2, Math.floor(index / 3) * sh + 2, sw - 4, sh - 4, 0, 0, 512, 512);
     if (this.still) { cel(CEL[this.pose]); return; }
     if (this.pose === 'glare') {
       const age = this.time - GLARE;
@@ -181,7 +212,20 @@ export class ChiefStation {
       if (age < GLARE_SWEEP) lampSweep(ctx, age);
       return;
     }
-    cel(CEL[this.pose]);
+    const { alive, pose } = this;
+    if (alive && (pose === 'welcome' || pose === 'door')) {
+      this.emptied ??= kept(this.canvas, on => {
+        cel(CEL[pose], on);
+        inItsPixels(on, () => empty(on, alive, pose));
+      });
+      ctx.drawImage(this.emptied, 0, 0);
+      inItsPixels(ctx, () => {
+        if (pose === 'door') drawDoor(ctx, alive, this.waited, this.hushed);
+        else drawWelcome(ctx, alive, this.waited);
+      });
+      return;
+    }
+    cel(CEL[pose]);
     if (this.pose === 'watch' && this.time > LID_START) {
       const swing = smoothstep(LID_START, SNAP, this.time);
       // The window onto the open lid is replaced with the registered closed plate as the lid leaves it.
@@ -216,7 +260,9 @@ export class ChiefStation {
   pause(): void {
     audio.fadeOut('chief_watch', .025);
     this.watchAudible = false;
-    if (this.pose === 'door') audio.fadeOut('whistle', .04);
+    if (this.pose !== 'door') return;
+    audio.fadeOut('whistle', .04);
+    this.hushed = Math.min(this.hushed, this.waited);
   }
 
   close(then?: () => void): void {

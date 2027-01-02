@@ -59,6 +59,11 @@ async function run(lang, width, height, reducedMotion) {
     }
     await card.locator('.choices').waitFor();
     await card.locator('.meeting-face').evaluate(img=>img.decode());
+    // They are alive over their painting, or the painting itself for whoever asked for less motion: never both.
+    await page.waitForFunction(alive=>{
+      const face=document.querySelector('.meeting .meeting-face');
+      return face.nextElementSibling.hidden!==alive && (getComputedStyle(face).visibility==='hidden')===alive;
+    },reducedMotion!=='reduce');
     await page.waitForTimeout(280);
     const bad = await card.locator('.meeting-figure,.meeting-witness,.meeting-lot,.body,.choice,.meeting-return').evaluateAll(nodes =>
       nodes.filter(node => {
@@ -136,6 +141,15 @@ async function run(lang, width, height, reducedMotion) {
     await page.locator('.spot.claimed').click();
     await card.locator('.choices').waitFor();
     await gesture('play','.spec-glint');
+    await reply('play').hover();
+    // She is as she was painted while a reply is held: what is drawn on her falls in place.
+    await page.waitForFunction(()=>{
+      const marks=[...document.querySelectorAll('.meeting-figure [data-on]')];
+      return marks.length && marks.every(mark=>{
+        const [,,,,x,y]=(mark.getAttribute('transform')||'1 0 0 1 0 0').match(/-?[\d.]+/g).map(Number);
+        return Math.hypot(x,y)<3;
+      });
+    });
     await gesture('share');
     assert.equal(await card.locator('[data-side=hugo]').count(),2);
     await reply('trade').hover();

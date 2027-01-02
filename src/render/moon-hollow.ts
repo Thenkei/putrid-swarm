@@ -1,12 +1,14 @@
 import { CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowGaze, PAIL_STRIKES } from '../core/moon-pack';
 import { clamp01, smoothstep } from '../core/math';
+import { blink, breath, sway } from './alive';
 import { lightPool } from './epic-night-light';
 import { sprite } from '../engine/assets';
 import { CRAWL_DOWN, CRAWL_SLOTS, crawlMount } from './infected-moves';
 import { calmMotion } from './lighting';
 import { moonlit, type SheetCel } from './moonlight';
 import gait from './mob-gaits.json';
-import { cub, CUB_MOVES, cubCrouchCel, cubRisingCel, heldStride, wolf, WOLF_LEAP, wolfMoves, type WolfStride } from './moon-pack';
+import { cub, CUB_MOVES, cubCrouchCel, cubRisingCel, heldStride, wolf, WOLF_LEAP, WOLF_SETTLE, wolfMoves, type WolfStride } from './moon-pack';
+import { drawBreath, heave, REUNION_SHEET, type CubLife } from './moon-reunion';
 import { hash2 } from './noise';
 
 // The clearing of the hollow oak, in the 900 × 420 units of its painting. Everything here is a
@@ -151,14 +153,14 @@ function towardsSpot(body: Body, to: Spot & { readonly height: number }, share: 
   };
 }
 
-/** Two points of light where a face is turned to the camera. */
-export function glints(ctx: CanvasRenderingContext2D, x: number, y: number, gap: number, open: number, colour: string) {
+/** Two points of light where a face is turned to the camera, or those of the `sides` it shows. */
+export function glints(ctx: CanvasRenderingContext2D, x: number, y: number, gap: number, open: number, colour: string, sides: readonly number[] = [-1, 1]) {
   if (open <= 0) return;
   ctx.save();
   ctx.globalAlpha *= Math.min(1, open);
   lightPool(ctx, x, y, gap * 3.4, gap * 2.1, colour + '55');
   ctx.fillStyle = colour;
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     ctx.beginPath(); ctx.ellipse(x + side * gap, y, gap * .42, gap * .3 * Math.min(1, open * 1.6), 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
@@ -340,8 +342,18 @@ function crouchShown(time: number, target: number): number {
   return crouching.shown;
 }
 
-/** The cub, feet at the given point: flattened when it hides, shivering when they are close. */
-export function pup(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, time: number, moving: boolean, crouch = 0, shiver = 0) {
+/** What the cub does of itself: it breathes quick and small, blinks, and its ear comes up a little after the rest of it.
+ * It stopped before those it loves `greets` seconds ago: it lifts its head to them and its tail beats twice. */
+function cubLife(time: number, crouch: number, greets?: number): CubLife {
+  const chest = breath(time + .25 * sway(time, .17, 8), 1.8), lid = blink(time, 6, 3.4);
+  const ear = 14 * smoothstep(.4, .46, crouch) + 2.5 * sway(time, .37, 3);
+  if (greets === undefined) return { chest, lid, ear, head: 0, tail: 0 };
+  const beats = smoothstep(.04, .14, greets) * (1 - smoothstep(.64, .78, greets));
+  return { chest, lid, ear: ear + 8 * smoothstep(.3, .5, greets), head: 8 * smoothstep(.04, .26, greets), tail: beats * (5 + 13 * Math.sin((greets - .08) / .32 * Math.PI * 2)) };
+}
+
+/** The cub, feet at the given point: flattened when it hides, shivering when they are close, greeting when they are family. */
+export function pup(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, time: number, moving: boolean, crouch = 0, shiver = 0, greets?: number) {
   if (!calmMotion() && sprite(CUB_MOVES.sheet)) {
     // Painted: the crouch eases down and up through its drawings, the shiver is the bristling one, and a cub that
     // sets off from low gets up on its own drawings before its run takes over.
@@ -349,7 +361,7 @@ export function pup(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face
     const pose = moving ? (shown > .08 ? cubRisingCel(shown) : undefined) : cubCrouchCel(shown, shiver > .5, time);
     ctx.save();
     ctx.translate(at.x, at.y); ctx.scale(scale, scale); ctx.translate(0, -338);
-    cub(ctx, 0, face, time, moving, 0, pose);
+    cub(ctx, 0, face, time, moving, 0, pose, moving ? undefined : cubLife(time, shown, greets));
     ctx.restore();
     return;
   }
@@ -505,32 +517,130 @@ function outline(ctx: CanvasRenderingContext2D, points: readonly (readonly [numb
   ctx.closePath();
 }
 
+/** A drawing a parent takes at the door: how it is asked for, and where its eye and its nose are in it, from its feet and in its own size. */
+interface Stance { readonly pose: number; readonly settles?: number; readonly leap?: number; readonly eye: Spot; readonly nose: Spot }
+const STANCES = {
+  hangs: { pose: 1, eye: { x: 30, y: -91 }, nose: { x: 36, y: -80 } },
+  lifts: { pose: 1, settles: .8, eye: { x: 36.6, y: -86 }, nose: { x: 48, y: -79 } },
+  juts: { pose: 1, settles: .5, eye: { x: 41.6, y: -88.4 }, nose: { x: 54, y: -84 } },
+  snarls: { pose: 2, eye: { x: 37.6, y: -101.4 }, nose: { x: 51, y: -97 } },
+  gathers: { pose: 2, settles: .5, eye: { x: 51, y: -71.4 }, nose: { x: 66, y: -67.5 } },
+  springs: { pose: 2, leap: 1, eye: { x: 49, y: -89.5 }, nose: { x: 62.6, y: -86.4 } },
+  strikes: { pose: 2, leap: 2, eye: { x: 50, y: -85.3 }, nose: { x: 63, y: -82 } },
+  lands: { pose: 2, leap: 6, eye: { x: 48, y: -71.2 }, nose: { x: 62.6, y: -67.6 } },
+} as const satisfies Readonly<Record<string, Stance>>;
+
+/** A parent at the door: the way it comes, in 2.5 seconds from `start`, what it does there and from what second on, when it
+ * lets a breath go and, for the one that throws itself at the wood, when it is there. The growl is heard at 3.1 and the door
+ * takes the blow at 3.9. They stand face to face: if both struck they would seem to fight, so the other lets its head sink.
+ * The picture is left at 4.7 and goes dark as it is, a breath before each. */
+interface Mourner {
+  readonly from: Spot; readonly to: Spot; readonly start: number; readonly face: 1 | -1; readonly scale: number; readonly behindCar?: boolean;
+  readonly does: readonly (readonly [at: number, stance: keyof typeof STANCES])[];
+  readonly breathes: readonly number[];
+  readonly strikes?: number;
+}
+const MOURNERS: readonly Mourner[] = [
+  // The first comes along the far side of the car, on the gravel between it and the house, to the foot of the steps.
+  { from: { x: -70, y: 292 }, to: { x: 150, y: 300 }, start: .2, face: 1, scale: 1.02, behindCar: true, breathes: [2.84, 4.2], strikes: 3.9,
+    does: [[2.7, 'hangs'], [3.06, 'lifts'], [3.14, 'juts'], [3.22, 'snarls'], [3.74, 'gathers'], [3.84, 'springs'], [3.9, 'strikes'], [4.05, 'lands'], [4.2, 'snarls']] },
+  { from: { x: 640, y: 344 }, to: { x: 318, y: 302 }, start: .7, face: -1, scale: .96, breathes: [3.42, 4.52],
+    does: [[3.2, 'snarls'], [4.1, 'juts'], [4.2, 'lifts'], [4.3, 'hangs']] },
+];
+/** The second a picture of it held still shows: both are there, and neither has moved yet. */
+const AT_REST = 3.4;
+
+/** What a parent is drawn in at a second, once it is there. Without its own sheet a drawing is the older one it stands for, and that one has its eye elsewhere. */
+function stanceOf({ does }: Mourner, t: number, still: boolean): Stance {
+  let name: keyof typeof STANCES = still ? 'hangs' : does[0]![1];
+  if (!still) for (const [at, next] of does) if (t >= at) name = next;
+  const stance: Stance = STANCES[name];
+  const own = stance.leap !== undefined ? sprite(WOLF_LEAP.sheet) : stance.settles === undefined || sprite(WOLF_SETTLE.sheet);
+  return own ? stance : stance.pose === 1 ? STANCES.hangs : STANCES.snarls;
+}
+
+/** Where a parent's feet are at a second, and how far off the ground: it draws back, goes up against the door and comes
+ * down. It reaches no further than the door, for the other stands right behind it. */
+function feetOf({ from, to, start, face, strikes = Infinity }: Mourner, t: number): Spot & { readonly lift: number } {
+  const at = between(from, to, smoothstep(start, start + 2.5, t));
+  if (t < strikes - .2) return { ...at, lift: 0 };
+  const back = smoothstep(strikes - .2, strikes - .1, t) * (1 - smoothstep(strikes - .08, strikes, t));
+  const thrown = smoothstep(strikes - .07, strikes, t) * (1 - smoothstep(strikes + .1, strikes + .3, t));
+  return { x: at.x - face * 9 * back, y: at.y, lift: 12 * thrown };
+}
+
+/** How much taller a full chest makes it: a landing squash (see `parent`), the other way. */
+const SWELLS = .1;
+/** 0 breathed out to 1 breathed in, for a parent that stands there: thrown at the door, its drawing has all of it. */
+const chestOf = (who: Mourner, t: number, still: boolean): number =>
+  still || stanceOf(who, t, still).leap !== undefined ? 0 : heave(who.breathes, t);
+
+/** Where the eye or the nose of a parent is at a second: a full chest lifts its face a little. */
+function faceOf(who: Mourner, t: number, still: boolean, part: 'eye' | 'nose'): readonly [x: number, y: number] {
+  const { x, y, lift } = feetOf(who, t), at = stanceOf(who, t, still)[part];
+  return [x + who.face * at.x * who.scale, y - lift + at.y * who.scale * (1 + .24 * SWELLS * chestOf(who, t, still))];
+}
+
+const DARKENED = '#2a2f46', FLAME = '#f0b45a';
+/** The lantern by the door and the ground it lights, in the house painting: its flame gone down by `low`, and with it nothing but its own light. */
+function drawGutter(ctx: CanvasRenderingContext2D, low: number) {
+  if (low <= 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = low;
+  lightPool(ctx, 326, 214, 58, 66, DARKENED);
+  lightPool(ctx, 356, 303, 124, 22, DARKENED);
+  // However low it burns, the flame is the brightest thing there.
+  ctx.globalCompositeOperation = 'lighter';
+  lightPool(ctx, 323.5, 216.5, 7 - 3.5 * low, 9 - 4.5 * low, FLAME);
+  ctx.restore();
+}
+/** The flame shrinks as they come near it, and the blow all but puts it out. */
+const gutter = (t: number): number =>
+  clamp01(smoothstep(2.4, 3.3, t) * (.5 + .34 * sway(t, 2.3, 4)) + .6 * smoothstep(3.9, 3.95, t) * (1 - smoothstep(4.05, 4.6, t)));
+
+/** They have run here: their breaths come and go faster than those of the two held close. */
+const PANTS = 1.5;
+
 /** Before dawn at the house: two parents come to the door their cub will not come back through. */
 export function drawAtTheDoor(ctx: CanvasRenderingContext2D, image: HTMLImageElement, seconds: number, clock: number, still: boolean) {
+  const t = still ? AT_REST : seconds;
   plate(ctx, image);
-  const t = still ? 3.4 : seconds;
-  const arrive = (from: Spot, to: Spot, start: number, face: number, scale: number, behindCar = false) => {
-    const way = smoothstep(start, start + 2.5, t), bounds = way * 3;
-    const hop = way < 1 ? Math.abs(Math.sin(bounds * Math.PI)) : 0;
-    const at = between(from, to, way);
-    const running = way > 0 && way < 1 ? moveStride(Math.hypot(to.x - from.x, to.y - from.y), scale, scale, 2.5, t - start, { to: 1 }) : undefined;
-    parent(ctx, at, scale, face, way >= 1 ? 1 : hop > .45 ? 2 : 1, clock, 16 * hop * scale, way < 1 ? .5 * (1 - hop) : 0, 0, running);
-    if (behindCar && image.naturalWidth) {
-      ctx.save();
-      ctx.beginPath(); outline(ctx, CAR); outline(ctx, GLASS); ctx.clip('evenodd');
-      ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
-      ctx.restore();
-      ctx.save();
-      ctx.beginPath(); outline(ctx, GLASS); ctx.clip();
-      ctx.globalAlpha = .6; ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
-      ctx.restore();
-    }
-    if (way >= 1) glints(ctx, at.x + face * 33 * scale, at.y - 118 * scale, 3.4 * scale, 1, '#f0b04a');
-  };
-  // The first comes along the far side of the car, on the gravel between it and the house, to the foot of the steps.
-  arrive({ x: -70, y: 292 }, { x: 150, y: 300 }, .2, 1, 1.02, true);
-  arrive({ x: 640, y: 344 }, { x: 318, y: 302 }, .7, -1, .96);
-  // The lantern by the door gutters as they reach it.
-  const gutter = still ? .5 : smoothstep(2.9, 3.6, t) * (.55 + .45 * Math.sin(t * 31));
-  wash(ctx, '#05080c', .62 * gutter);
+  drawGutter(ctx, still ? .5 : gutter(t));
+  for (const who of MOURNERS) drawMourner(ctx, image, who, t, clock, still);
+  const air = sprite(REUNION_SHEET);
+  if (!air) return;
+  for (const who of MOURNERS) for (const at of still ? [t - .5] : who.breathes) {
+    const { face } = who, nose = faceOf(who, at, still, 'nose'), age = (t - at) * PANTS;
+    // Both were painted rising from a raised nose: here they leave a muzzle held level, and go ahead of it.
+    drawBreath(ctx, air, 'cubBreath', nose, age, { size: .4, face, lean: 32 * face });
+    drawBreath(ctx, air, 'herBreath', nose, age, { size: .32, face: -face, lean: -22 * face });
+  }
+}
+
+function drawMourner(ctx: CanvasRenderingContext2D, image: HTMLImageElement, who: Mourner, t: number, clock: number, still: boolean) {
+  const { from, to, start, face, scale, does } = who;
+  const way = smoothstep(start, start + 2.5, t), { lift, ...at } = feetOf(who, t);
+  const stance = stanceOf(who, t, still);
+  if (way < 1) {
+    const hop = Math.abs(Math.sin(way * 3 * Math.PI));
+    const running = way > 0 ? moveStride(Math.hypot(to.x - from.x, to.y - from.y), scale, scale, 2.5, t - start, { to: STANCES[does[0]![1]].pose }) : undefined;
+    parent(ctx, at, scale, face, hop > .45 ? 2 : 1, clock, 16 * hop * scale, .5 * (1 - hop), 0, running);
+  } else {
+    const settle = stance.settles === undefined ? undefined : { gait: 'walk', phase: 0, settle: { pose: stance.pose, share: stance.settles } } as const;
+    parent(ctx, at, scale, face, stance.pose, 0, lift, -SWELLS * chestOf(who, t, still), 0, settle, stance.leap);
+  }
+  if (who.behindCar && image.naturalWidth) {
+    ctx.save();
+    ctx.beginPath(); outline(ctx, CAR); outline(ctx, GLASS); ctx.clip('evenodd');
+    ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); outline(ctx, GLASS); ctx.clip();
+    ctx.globalAlpha = .6; ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
+    ctx.restore();
+  }
+  if (way < 1) return;
+  // Seen from the side, a face shows one eye.
+  const [x, y] = faceOf(who, t, still, 'eye');
+  glints(ctx, x, y, 3.4 * scale, still ? 1 : smoothstep(start + 2.5, start + 2.75, t), '#f0b04a', [0]);
 }

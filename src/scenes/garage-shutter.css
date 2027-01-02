@@ -6,23 +6,30 @@
   pointer-events:auto; background:#1e1510; color:#f6e5c7;
 }
 /* Two equal plates, one above the other. The gap below the shutter stays on
-   screen at the same height on both. Only the picture is magnified. */
+   screen at the same height on both. Only the picture is magnified, and with
+   it what moves in it. */
 .shutter-window, .shutter-receipt {
   grid-area:1 / 1; container-type:size; position:relative; width:100%; height:100%;
   min-width:0; min-height:0; overflow:hidden; padding:0; border:0;
   background:#25180f; cursor:zoom-in;
 }
-.shutter-window img {
+.shutter-window { --row:0%; }
+.shutter[data-side=out] .shutter-window { --row:-50%; }
+.shutter-window img, .shutter-life {
   pointer-events:none; position:absolute; max-width:none;
   width:max(148cqw,204cqh); height:auto;
-  --row:0%; left:54%; top:72%; translate:-40.5% calc(var(--row) - 36%);
+  left:54%; top:72%; translate:-40.5% calc(var(--row) - 36%);
+  /* On whole pixels, where a browser puts a picture anyway: what moves would be half a pixel beside it. */
+  left:round(54%,1px); top:round(72%,1px);
 }
-.shutter[data-side=out] .shutter-window img { --row:-50%; }
+.shutter-life { aspect-ratio:1; }
+.shutter-life canvas { display:block; height:auto; }
 .shutter-window[aria-pressed=true] { cursor:zoom-out; }
-.shutter-window[aria-pressed=true] img {
+.shutter-window[aria-pressed=true] :is(img, .shutter-life) {
   width:max(284cqw,335cqh); left:50%; top:63%; translate:-47% calc(var(--row) - 38%);
+  left:round(50%,1px); top:round(63%,1px);
 }
-.shutter[data-side=out] .shutter-window[aria-pressed=true] img { translate:-43% calc(var(--row) - 38%); }
+.shutter[data-side=out] .shutter-window[aria-pressed=true] :is(img, .shutter-life) { translate:-43% calc(var(--row) - 38%); }
 .shutter-inspect {
   position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left));
   padding:7px 12px 7px 40px; font:600 clamp(16px,1.4 * var(--vw),20px)/1.1 var(--hud-font);
@@ -79,7 +86,7 @@
   .shutter-desk .btn { min-height:44px; padding:3px; font-size:15px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .shutter-window img { transition:width .34s ease,top .34s ease,left .34s ease,translate .34s ease; }
+  .shutter-window img, .shutter-life { transition:width .34s ease,top .34s ease,left .34s ease,translate .34s ease; }
   .shutter-receipt { animation:shutter-behind .18s ease-out; }
   .shutter-slip { animation:shutter-slip-in .34s ease-out; }
   .shutter-desk > * { animation:shutter-said .26s ease-out; }

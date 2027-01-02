@@ -5,6 +5,7 @@ import { line as L } from '../engine/i18n';
 import { epicFlag, markEpic } from '../core/epics';
 import { audio } from '../engine/audio';
 import { closeSoftly } from '../engine/shade';
+import { animate } from '../engine/moving-picture';
 import { calmMotion } from '../engine/motion';
 import { smoothstep } from '../core/math';
 import './epic-finds.css';
@@ -12,12 +13,17 @@ import './epic-finds.css';
 import { observations, type Chapter, type Look } from './chapter-observations';
 import { notebookButton } from './field-notebook';
 
+/** Paints the stage as the clue of that index shows it, `seconds` after it was opened and `dt` after the last time: still, with nothing of what moves, before it opens. */
+type Painter = (ctx: CanvasRenderingContext2D, index: number, seconds: number | null, dt: number) => void;
+
 /** The first stationary shot is the source of the close-up, including the foreground
- * and current campaign's painted props. The scene owns its clock while it is open. */
-export function chapterLook(app: App, chapter: Chapter) {
+ * and current campaign's painted props. The scene owns its clock while it is open.
+ * With `paint`, the close-up goes on living; the notebook still keeps the still picture. */
+export function chapterLook(app: App, chapter: Chapter, paint?: Painter) {
   const layer = el('div', { class: 'chapter-look' });
   const dialog = el('dialog', { class: 'garage-key-dialog chapter-look-dialog' });
   let previous: HTMLButtonElement;
+  let freeze: (() => void) | undefined;
   function inspect(point: Look, index: number, source: HTMLButtonElement) {
     previous = source;
     const frame = el('canvas');
@@ -30,7 +36,12 @@ export function chapterLook(app: App, chapter: Chapter) {
     const bar = chapter === 'orchard' || chapter === 'radio' ? STAGE_H * .075 : 0;
     const y = Math.max(bar, Math.min(STAGE_H - bar - height, STAGE_H * point.y - height / 2));
     const sx = app.canvas.width / STAGE_W, sy = app.canvas.height / STAGE_H;
-    frame.getContext('2d')?.drawImage(app.canvas, x * sx, y * sy, width * sx, height * sy, 0, 0, frame.width, frame.height);
+    const ctx = frame.getContext('2d'), alive = ctx && paint && !calmMotion() ? { ctx, paint } : null;
+    if (alive) {
+      const scale = frame.width / width;
+      alive.ctx.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+      alive.paint(alive.ctx, index, null, 0);
+    } else ctx?.drawImage(app.canvas, x * sx, y * sy, width * sx, height * sy, 0, 0, frame.width, frame.height);
     const flag = chapter + 'Look';
     const seen = epicFlag(app.state!, flag);
     const id = chapter + index;
@@ -51,10 +62,14 @@ export function chapterLook(app: App, chapter: Chapter) {
     dialog.setAttribute('aria-label', point.label);
     dialog.replaceChildren(el('header', { class: 'find-heading' }, [el('h2', { text: point.label }), notebookButton(app, chapter)]), frame, el('p', { text: point.evidence }),
       el('button', { class: 'btn', text: L('Revenir à la scène', 'Back to the scene'), onClick: () => closeSoftly(dialog) }));
+    if (alive) freeze = animate(frame, (seconds, dt) => alive.paint(alive.ctx, index, seconds, dt));
     dialog.showModal();
   }
   dialog.addEventListener('keydown', e => e.stopPropagation());
-  dialog.addEventListener('close', () => previous?.focus({ preventScroll: true }));
+  dialog.addEventListener('close', () => {
+    freeze?.();
+    previous?.focus({ preventScroll: true });
+  });
   observations(chapter).forEach((point, index) => {
     const button = el('button', {
       class: 'chapter-point', title: point.label,

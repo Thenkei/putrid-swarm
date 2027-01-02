@@ -8,6 +8,7 @@ import { launch } from './browser.mjs';
 import { newCampaign, settleOrchard, clockLabel } from '../src/core/game.ts';
 import { ORCHARD } from '../src/core/orchard.ts';
 import cels from '../src/render/orchard-cels.json' with { type: 'json' };
+import fight from '../src/render/orchard-fight.json' with { type: 'json' };
 
 const [path, dir, branches='spared,maimed,throat,turned,bled,replay'] = process.argv.slice(2);
 const demo = process.argv.includes('--demo');
@@ -21,6 +22,11 @@ const browser = await launch();
 const errors = [];
 const morning = {...newCampaign(83),day:2,phase:'morning',orchard:'cut'};
 const layouts = [[1280,720],[1366,768],[1920,1080]];
+// Its jaws on the guard cel, and the square of its bent body that they are painted on: where that one starts in its sheet and on the cel.
+const jaws=[251,296], square=(()=>{
+  const [sx,sy,,,left,top]=fight.pieces.trunk,[x,y]=[[jaws[0],left],[jaws[1],top]].map(([at,from])=>Math.floor((at-from)/fight.cell)*fight.cell);
+  return {sx:sx+x,sy:sy+y,x:jaws[0]-left-x,y:jaws[1]-top-y};
+})();
 async function play(branch) {
   const replay=branch==='replay', safe=branch==='spared'||replay;
   const lang=branch==='bled'||branch==='throat'||replay?'en':'fr';
@@ -30,7 +36,7 @@ async function play(branch) {
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(String(e)));
   const initial=replay?newCampaign(122):morning;
-  await page.addInitScript(({initial,morning,lang,replay,bound})=>{
+  await page.addInitScript(({initial,morning,lang,replay,bound,square})=>{
     // The branch at the door should never reappear over the pole, tree or fence.
     const draw=CanvasRenderingContext2D.prototype.drawImage;
     window.branchDraws=0;
@@ -44,7 +50,8 @@ async function play(branch) {
       return {x:p.x*1280/ctx.canvas.width,y:p.y*720/ctx.canvas.height};
     };
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
-      const name=image.src?.split('/').pop().replace('.webp','');
+      // The bough over the lens is taken apart before it moves: what is cut out of it goes by its name.
+      const name=image.src?.split('/').pop().replace('.webp','')??image.dataset?.art;
       if(name==='orchard_fg_branch') window.branchDraws++;
       if(name==='orchard_cels_bound'){
         const [,,,,x,y,w,h]=args;
@@ -52,6 +59,8 @@ async function play(branch) {
       }else if(name==='orchard_cels_leap'||name==='orchard_cels_guard'&&args[0]>0){
         const [,,,,x,y,w,h]=args,hung=name==='orchard_cels_guard';
         window.seen.jaws.push({...stage(this,x+w*(hung?251/527:.564),y+h*(hung?296/640:.474)),hung,at:performance.now()});
+      }else if(name==='orchard_fight'&&args[0]===square.sx&&args[1]===square.sy){
+        window.seen.jaws.push({...stage(this,square.x,square.y),hung:true,at:performance.now()});
       }else if(window.seen[name]){
         const [x,y,w,h]=args;
         window.seen[name].push(Math.min(...[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(p=>stage(this,...p).y)));
@@ -71,13 +80,13 @@ async function play(branch) {
       const text=said.textContent,picture=shot.bottom-shot.height*54/720;
       window.foot.lines[text]=true;
       if(line.top<picture-1||line.bottom>shot.bottom+1||line.left<shot.left||line.right>shot.right)window.foot.bad.push(text+' is out of the foot at '+[innerWidth,innerHeight]+': '+[line.left,line.top,line.right,line.bottom].map(Math.round)+' in '+[shot.left,picture,shot.right,shot.bottom].map(Math.round));
-      for(const key of keys)for(const el of key.children)if(el.getBoundingClientRect().top<line.bottom-2)window.foot.bad.push(text+' is on the keys');
+      for(const key of keys)for(const el of key.children)if(el.getBoundingClientRect().top<line.bottom-2)window.foot.bad.push(text+' is on the keys, '+keys.length+' of them on '+new Set(keys.map(one=>Math.round(one.getBoundingClientRect().top))).size+' rows');
     };
     requestAnimationFrame(watch);
     const data={warned:'1',coach:'1',sound:'off',lang,'save.v1':JSON.stringify(initial)};
     if(replay) Object.assign(data,{'replay.v1.orchard':JSON.stringify(morning),endings:JSON.stringify(['orchard.spared'])});
     for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
-  },{initial,morning,lang,replay,bound:cels.bound});
+  },{initial,morning,lang,replay,bound:cels.bound,square});
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
   const click=q=>page.locator(q).click();
   const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+branch+'-'+label+'.png'})};
@@ -126,6 +135,9 @@ async function play(branch) {
             if(!el.contains(document.elementFromPoint(x,b.top+b.height/2)))bad.push(name+' marker unreachable');
           } else if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)bad.push(name+' overflows');
         }
+        // Four things to do at once hold on one row, inside the picture's foot.
+        const foot=box(document.querySelector('#stage')).bottom;
+        for(const key of document.querySelectorAll('.qte-tell'))if(key.offsetWidth&&box(key).bottom>foot+1)bad.push(key.textContent+' falls out of the foot');
         const look=document.querySelector('.chapter-look-dialog[open] canvas');
         if(look&&Math.abs(look.clientWidth/look.clientHeight-look.width/look.height)>.01)bad.push('empty bands beside the detail');
         const meter=document.querySelector('.orchard-meter.on');
@@ -261,16 +273,23 @@ async function play(branch) {
       for(let i=0;i<d.length;i+=40)sum+=d[i]+d[i+1]+d[i+2];
       return sum;
     });
-    const under=await light();
+    // A busy machine lays the shade late, and lifts it late: what counts is what it comes to, not where it is at a given instant.
+    const comesTo=async wanted=>{
+      for(const late=Date.now()+8000;;await page.waitForTimeout(200)){
+        const now=await light();
+        if(wanted(now)||Date.now()>late)return now;
+      }
+    };
+    let last=0;
+    const under=await comesTo(now=>{const laid=Math.abs(now/last-1)<.01;last=now;return laid;});
     await click('.chapter-revisit summary');
     await see('.chapter-revisit[open]');
     assert.equal(await page.locator('.orchard-card .btn:visible').count(),0);
-    await page.waitForTimeout(600);
-    assert.ok(await light()>under*1.3,'the picture asked for stays in the dark of the report');
+    const lifted=now=>now>under*1.3, back=now=>Math.abs(now/under-1)<.08;
+    assert.ok(lifted(await comesTo(lifted)),'the picture asked for stays in the dark of the report');
     await shot('revisit');
     await click('.chapter-revisit summary');
-    await page.waitForTimeout(600);
-    assert.ok(Math.abs(await light()/under-1)<.08,'the report comes back without its shade');
+    assert.ok(back(await comesTo(back)),'the report comes back without its shade');
     await click('.orchard-card .btn');
     await see(replay?'[data-menu-item=continue]':demo?'.demo-end':'.yard-frame');
   }else{

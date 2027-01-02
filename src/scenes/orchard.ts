@@ -45,7 +45,11 @@ import { ARM_TRAVEL, Atmosphere, drawArm } from './atmosphere';
 import { calmMotion } from '../render/lighting';
 import { drawArmInfection } from '../render/orchard-infection';
 import { CELS, CLAP_KEYS, TUMBLE_ON_ARM, celArt, drawCelAt, drawFlyingCel, drawRabbitCel, hasCels } from '../render/orchard-cels';
+import { FIGHT_SPRITE, drawDrops, drawRabbitFight, drawUnbitten, fighting, jerks, wrenched } from '../render/orchard-fight';
+import { CANOPY_SPRITE, bared, drawApple, drawHanging, gaze, type Stroke } from '../render/orchard-canopy';
+import { HAND_SPRITE, drawHand, onHand, unruly } from '../render/orchard-hand';
 import { RUN_GRASS, RUN_LANDINGS, RUN_SECONDS, pawGap, runAt, runSize } from '../render/orchard-run';
+import { OPENING, barePlate, drawNearBough, drawNearGrass, drawStop, drawYard, forgetYard, overheard } from '../render/orchard-yard';
 import { cardLaid } from './common';
 import { goDay, goEnd, goTitle } from './flow';
 import './orchard.css';
@@ -74,6 +78,8 @@ interface Point {
 const at = (shot: Shot, fx: number, fy: number): Point => ({ x: fx * PLATE.w, y: fy * PLATE.h - OVER * shot.focusY });
 
 const POLE_FADE_START = 0.74;
+/** Seconds the wind takes to rise in the picture of a stop, once it is there. */
+const WIND_RISES = 1.5;
 
 /** Where things stand in the pictures. */
 const SPOT = {
@@ -225,6 +231,11 @@ export class OrchardScene implements Scene {
   private readonly cam: Cam = { zoom: 1.04, x: CX, y: CY };
   /** 0 on the ground, 1 looking up through the branches. */
   private canopy = 0;
+  /** 0 to 1: how far the wind has risen at each stop. */
+  private readonly wind: Record<Place, number> = { pole: 0, tree: 0, fence: 0 };
+  /** Seconds since he looked up at branches that can move, and the strokes of the saw the tree has felt. */
+  private lookedUp = 0;
+  private readonly strokes: Stroke[] = [];
   private stride = 0;
   private gaitWeight = 0;
   private shake = 0;
@@ -236,6 +247,9 @@ export class OrchardScene implements Scene {
   private fling: number | null = null;
   private interceptedAt = 0;
   private kick = 0;
+  /** Seconds since its teeth closed on the sleeve, and those at which he pulled. */
+  private hung = 0;
+  private readonly tugs: number[] = [];
   private sawSide: Side | null = null;
   private sawSwing = 0;
   private spliced = false;
@@ -267,6 +281,7 @@ export class OrchardScene implements Scene {
 
   private readonly queue: { at: number; run: () => void }[] = [];
   private readonly armCanvas = document.createElement('canvas');
+  private bareCanopy: HTMLCanvasElement | null = null;
 
   private root!: HTMLElement;
   private titleEl!: HTMLElement;
@@ -292,7 +307,7 @@ export class OrchardScene implements Scene {
 
   prepare(): Promise<void> {
     // The wide view in the dark, the close-ups and the cels while it is being looked at.
-    const first = warmArt(['plate_orchard']);
+    const first = warmArt(['plate_orchard', 'orchard_yard']);
     void warmArt(artOf('orchard'));
     return first;
   }
@@ -318,7 +333,7 @@ export class OrchardScene implements Scene {
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.orchard.title);
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
-    this.opening = chapterLook(this.app, 'orchard');
+    this.opening = chapterLook(this.app, 'orchard', (ctx, index, seconds, dt) => this.paintClue(ctx, index, seconds, dt));
     this.opening.layer.hidden = true;
     this.root.append(this.opening.layer);
     this.app.ui.append(this.root);
@@ -329,6 +344,7 @@ export class OrchardScene implements Scene {
     this.left = true;
     hush();
     this.stopWorkSound();
+    forgetYard();
   }
 
   // ───────────────────────────── Small machinery ─────────────────────────────
@@ -420,6 +436,7 @@ export class OrchardScene implements Scene {
         audio.play('yank');
         this.shake = Math.max(this.shake, 9);
         this.kick = 1;
+        this.tugs.push(this.hung);
         this.atmo.spray(300, 440, 5, '#7a1408', { angle: -1.1, spread: 1.4, speed: 380, size: 3.2 });
         break;
       case 'torn':
@@ -455,6 +472,7 @@ export class OrchardScene implements Scene {
         this.sawSide = cue.side;
         this.sawSwing = 1;
         // Every stroke shakes the tree he is leaning on.
+        this.strokes.push({ at: this.time, side: cue.side });
         this.atmo.gust(0.5);
         break;
       case 'severed':
@@ -688,6 +706,7 @@ export class OrchardScene implements Scene {
       this.phaseTime = 0;
     }
     if (this.phase === 'play') this.play(dt);
+    this.fight(dt);
     if (this.phase === 'outro' && this.ending && this.phaseTime >= OUTRO[this.ending]) {
       if (isFate(this.ending)) this.settle();
       else this.showCard();
@@ -695,7 +714,9 @@ export class OrchardScene implements Scene {
 
     const up = this.orchard.beat === 'sawing' || this.orchard.beat === 'bleeding' || (this.phase === 'outro' && (this.ending === 'maimed' || this.ending === 'bled')) ? 1 : 0;
     this.canopy = clamp01(this.canopy + (up ? dt : -dt) * 2.4);
+    this.lookedUp = this.canopy > 0 && this.canopyArt() ? this.lookedUp + dt : 0;
     this.follow(dt);
+    this.raiseWind(dt);
     this.reach(dt);
     this.syncHud();
   }
@@ -759,6 +780,17 @@ export class OrchardScene implements Scene {
       this.pulse = 1;
       audio.play('heartbeat', o.beat === 'bleeding' ? clamp01(1.1 - o.clock / ORCHARD.bleedSeconds) : 0.7 + o.infection * 0.5);
     }
+  }
+
+  /** It fights for as long as it hangs there, and through the moment it is thrown off: each jerk of it is felt. */
+  private fight(dt: number): void {
+    const before = this.hung;
+    if (this.orchard.beat !== 'clamped') {
+      if (this.fling !== null) this.hung += dt;
+      return;
+    }
+    this.hung = this.orchard.clock - CATCH_SECONDS;
+    if (this.fightArt() && jerks(this.hung) > jerks(before)) this.shake = Math.max(this.shake, 3);
   }
 
   /** Where a point of the current shot lands on screen, through the camera. */
@@ -943,14 +975,13 @@ export class OrchardScene implements Scene {
   }
 
   /** Draws a plate through a camera, then whatever stands in it, in the same space. */
-  private drawShot(ctx: CanvasRenderingContext2D, shot: Shot, cam: Cam, alpha: number, props?: () => void): void {
+  private drawShot(ctx: CanvasRenderingContext2D, shot: Shot, cam: Cam, alpha: number, props?: () => void, painting: CanvasImageSource | undefined = sprite(shot.plate)?.img): void {
     if (alpha <= 0) return;
     const top = -OVER * shot.focusY;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.transform(...shotTransform(shot, cam));
-    const art = sprite(shot.plate);
-    if (art) ctx.drawImage(art.img, 0, top, PLATE.w, PLATE.h);
+    if (painting) ctx.drawImage(painting, 0, top, PLATE.w, PLATE.h);
     else {
       ctx.fillStyle = '#2b3220';
       ctx.fillRect(0, top, PLATE.w, PLATE.h);
@@ -1166,10 +1197,64 @@ export class OrchardScene implements Scene {
   }
 
   private drawGround(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    this.keepBetweenBars(ctx);
     for (const layer of this.groundShots()) {
-      const props = layer.place ? this.propsOf(layer.place) : undefined;
-      this.drawShot(ctx, layer.shot, layer.cam, layer.alpha, props);
+      const { shot, cam, alpha, place } = layer;
+      const props = place && this.propsOf(place);
+      if (alpha < 1) this.drawShot(ctx, shot, cam, alpha, props);
+      else this.drawShot(ctx, shot, cam, alpha, () => {
+        this.drawAir(ctx, layer);
+        props?.();
+      }, barePlate(place));
     }
+    ctx.restore();
+  }
+
+  /**
+   * One comes to a stop through a dissolve. Seen through, what lies over a painting would show what it hides: until the
+   * dissolve is over, it is the painting alone, and the wind rises from there.
+   */
+  private raiseWind(dt: number): void {
+    const layers = this.groundShots();
+    for (const place of PLACES) {
+      const whole = layers.some((layer) => layer.place === place && layer.alpha === 1);
+      this.wind[place] = whole ? Math.min(1, this.wind[place] + dt / WIND_RISES) : 0;
+    }
+  }
+
+  /**
+   * What the two black bars will cover is a sixth of the painting: it is not worth drawing. A blow shakes the picture under
+   * them, and their own edge falls between two pixels of most screens: a little more than is seen is drawn.
+   */
+  private keepBetweenBars(ctx: CanvasRenderingContext2D): void {
+    const loose = Math.ceil(this.shake) + 1;
+    ctx.beginPath();
+    ctx.rect(-loose, BAR - loose, STAGE_W + 2 * loose, STAGE_H - 2 * (BAR - loose));
+    ctx.clip();
+  }
+
+  /** What the wind moves in a painting, laid over it in its own pixels. */
+  private drawAir(ctx: CanvasRenderingContext2D, { shot, place }: ShotLayer<Place>, time = this.time, acts = OPENING): void {
+    ctx.save();
+    ctx.translate(0, -OVER * shot.focusY);
+    if (place) drawStop(ctx, place, time, smooth(this.wind[place]));
+    else drawYard(ctx, time, acts);
+    ctx.restore();
+  }
+
+  /** The wide view in the frame of a clue. The scene's clock stands while one is open: the wind, the leaves and the rabbit go on from there. */
+  private paintClue(ctx: CanvasRenderingContext2D, index: number, seconds: number | null, dt: number): void {
+    const layer = this.groundShots()[0];
+    if (!layer) return;
+    const acts = index === 0 ? overheard(this.time) : OPENING;
+    const air = seconds === null ? undefined : () => this.drawAir(ctx, layer, this.time + seconds, acts);
+    this.atmo.update(dt);
+    this.drawShot(ctx, layer.shot, layer.cam, 1, air, air && barePlate());
+    this.atmo.drawBack(ctx);
+    // Its leaves are a few flat strokes, made to be seen from afar. This close, only the painted ones go by.
+    if (!air) this.atmo.drawFront(ctx);
+    this.drawVeil(ctx);
   }
 
   /** The grass and overhanging bough are by the back door. Walk past them before the pole comes into view. */
@@ -1177,32 +1262,66 @@ export class OrchardScene implements Scene {
     const o = this.orchard;
     if (o.beat !== 'arrive' || o.walk >= POLE_FADE_START) return;
     const still = calmMotion();
-    const sway = still ? 0 : Math.sin(this.time * 1.1) * 0.025 + Math.sin(this.time * 2.7) * 0.008;
     const bob = still ? 0 : Math.sin(this.stride * Math.PI) * this.gaitWeight * 12;
     const progress = o.walk / POLE_FADE_START;
     const push = still ? 0 : smooth(progress);
     ctx.save();
+    this.keepBetweenBars(ctx);
     ctx.globalAlpha *= 1 - smooth((progress - 0.35) / 0.65);
-    this.drawSprite(ctx, 'orchard_fg_grass_a', 96 - 400 * push, STAGE_H + 84 + bob, 590, { rot: sway });
-    this.drawSprite(ctx, 'orchard_fg_grass_b', 1196 + 400 * push, STAGE_H + 80 + bob, 560, { rot: -sway * 0.8 });
-    this.drawSprite(ctx, 'orchard_fg_branch', 1072 + 220 * push, -34 - 170 * push + bob * 0.4, 268, { ay: 0, rot: sway * 0.8 });
+    drawNearGrass(ctx, 'orchard_fg_grass_a', 96 - 400 * push, STAGE_H + 84 + bob, 590, this.time);
+    drawNearGrass(ctx, 'orchard_fg_grass_b', 1196 + 400 * push, STAGE_H + 80 + bob, 560, this.time);
+    drawNearBough(ctx, 1072 + 220 * push, -34 - 170 * push + bob * 0.4, 268, this.time);
     ctx.restore();
   }
 
-  /** Looking anywhere but down: the branches, swaying more with every stroke. */
-  private drawCanopy(ctx: CanvasRenderingContext2D, alpha: number): void {
-    if (calmMotion()) {
-      this.drawShot(ctx, CANOPY, { zoom: 1.2, x: CX, y: CY }, alpha);
-      return;
-    }
+  /** How he sees the branches: swaying, jolted by every stroke, and with his eyes going to the apple. */
+  private canopyView(): Cam {
+    if (calmMotion()) return { zoom: 1.2, x: CX, y: CY };
     const o = this.orchard;
     const fall = o.beat === 'bleeding' ? clamp01(o.clock / ORCHARD.bleedSeconds) : this.ending === 'bled' ? 1 : 0;
-    const sway = Math.sin(this.time * 1.3) * 0.02 + this.sawSwing * (this.sawSide === 'left' ? -0.02 : 0.02) + fall * 0.22;
+    const roll = Math.sin(this.time * 1.3) * 0.02 + this.sawSwing * (this.sawSide === 'left' ? -0.02 : 0.02) + fall * 0.22;
+    const zoom = 1.2 + fall * 0.35 + Math.sin(this.time * 0.8) * 0.01;
+    // The painting ends a little past the apple: however he is shaken, its edge stays out of sight.
+    const last = PLATE.w - (CX * Math.cos(roll) + CY * Math.abs(Math.sin(roll)) + this.shake) / zoom;
+    const x = CX + gaze(this.lookedUp, fall) + Math.sin(this.time * 0.9) * 14;
+    return { zoom, roll, x: Math.min(x, last), y: CY + Math.cos(this.time * 0.7) * 10 };
+  }
+
+  /** What hangs in the painting of the branches, cut loose. Without it, and with motion reduced, the painting stays whole and still. */
+  private canopyArt(): ReturnType<typeof sprite> {
+    return calmMotion() ? undefined : sprite(CANOPY_SPRITE);
+  }
+
+  /** The branches over him, and what every stroke shakes in them, `since` seconds after they came into sight. */
+  private drawBranches(ctx: CanvasRenderingContext2D, cam: Cam, alpha: number, since: number): void {
+    const art = this.canopyArt(), plate = sprite(CANOPY.plate);
+    const bare = this.bareCanopy ??= plate && art ? bared(plate, art, PLATE.w, PLATE.h) : null;
+    if (!art || !bare) {
+      this.drawShot(ctx, CANOPY, cam, alpha);
+      return;
+    }
     ctx.save();
-    ctx.translate(CX, CY);
-    ctx.rotate(sway);
-    ctx.translate(-CX, -CY);
-    this.drawShot(ctx, CANOPY, { zoom: 1.2 + fall * 0.35 + Math.sin(this.time * 0.8) * 0.01, x: CX + Math.sin(this.time * 0.9) * 14, y: CY + Math.cos(this.time * 0.7) * 10 }, alpha);
+    ctx.globalAlpha = alpha;
+    ctx.transform(...shotTransform(CANOPY, cam));
+    ctx.translate(0, -OVER * CANOPY.focusY);
+    ctx.drawImage(bare, 0, 0);
+    drawHanging(ctx, art, this.time, this.strokes, since);
+    ctx.restore();
+  }
+
+  /** The apple he holds on to stays clear while the red and the white come over everything else. The dark takes it too. */
+  private drawClearApple(ctx: CanvasRenderingContext2D): void {
+    const o = this.orchard, art = this.canopyArt();
+    if (!art || o.strokes === 0 || this.canopy === 0) return;
+    const dark = o.beat === 'bleeding' ? clamp01(o.clock / ORCHARD.bleedSeconds) ** 2
+      : this.ending === 'maimed' ? clamp01((this.phaseTime - 1.6) / 1.2)
+      : this.ending === 'bled' ? 1 : 0;
+    ctx.save();
+    ctx.globalAlpha = .9 * smooth(o.strokes / ORCHARD.sawStrokes) * this.canopy * (1 - dark);
+    this.jolt(ctx);
+    ctx.transform(...shotTransform(CANOPY, this.canopyView()));
+    ctx.translate(0, -OVER * CANOPY.focusY);
+    drawApple(ctx, art, this.time, this.strokes);
     ctx.restore();
   }
 
@@ -1221,7 +1340,11 @@ export class OrchardScene implements Scene {
     if (!g) return null;
     g.clearRect(0, 0, art.w, art.h);
     g.drawImage(art.img, 0, 0, art.w, art.h);
-    drawArmInfection(g, infection, pulse, tied);
+    const fingers = step || calmMotion() ? undefined : sprite(HAND_SPRITE);
+    // The knot takes half its strength away, and it keeps still while the rope is drawn round the arm.
+    const hand = fingers && unruly(this.time, infection, (tied ? .5 : 1) * (1 - smooth(this.knotPose / .12)));
+    if (fingers && hand) drawHand(g, fingers, tied, hand);
+    drawArmInfection(g, infection, pulse, tied, hand && onHand(hand, tied));
     return canvas;
   }
 
@@ -1259,25 +1382,38 @@ export class OrchardScene implements Scene {
     this.drawSprite(ctx, art, x, y, height, { ay: .5, squash: crouching ? 1.12 : 1, rot: -.06 * caught, alpha: 1 - smooth((caught - .64) / .36) });
   }
 
+  /** What it is taken apart into so that it can fight. Without it, and with motion reduced, it hangs there as it was painted. */
+  private fightArt(): ReturnType<typeof sprite> {
+    return calmMotion() ? undefined : sprite(FIGHT_SPRITE);
+  }
+
   /** Where the guard arm is drawn: the same place for the arm and for the rabbit hanging on it. */
   private guardPlace(contact: number, recoil: number, shiver: number, still: boolean): { x: number; y: number; rot: number } {
+    const give = this.fightArt() ? wrenched(this.hung, this.tugs) : { x: 0, y: 0, turn: still ? 0 : -this.kick * .07 };
     return {
-      x: -34 - recoil * 27 + shiver * this.shake * .3,
-      y: STAGE_H + 92 + (1 - contact) * 720 + recoil * 48,
-      rot: still ? 0 : -this.kick * 0.07 - .08 * recoil + shiver * .008,
+      x: -34 - recoil * 27 + shiver * this.shake * .3 + give.x,
+      y: STAGE_H + 92 + (1 - contact) * 720 + recoil * 48 + give.y,
+      rot: still ? 0 : give.turn - .08 * recoil + shiver * .008,
     };
   }
 
-  /** The guard arm without the rabbit, and the rabbit alone where it hangs on it (tools/orchard-cels.py guard). */
-  private drawGuard(ctx: CanvasRenderingContext2D, place: { x: number; y: number; rot: number }, layers: { arm: boolean; rabbit: boolean }): void {
+  /** The guard arm without the rabbit (tools/orchard-cels.py guard), and the rabbit alone, fighting where it hangs on it. */
+  private drawGuard(ctx: CanvasRenderingContext2D, place: { x: number; y: number; rot: number }, layers: { bitten: boolean; rabbit: boolean }): void {
     const art = sprite(CELS.guard.sprite);
     if (!art) return;
     const scale = 810 / CELS.guard.cellH;
     ctx.save();
     ctx.translate(place.x, place.y);
     ctx.rotate(place.rot);
-    if (layers.arm) drawCelAt(ctx, 'guard', 0, 0, -810, scale);
-    if (layers.rabbit) drawCelAt(ctx, 'guard', 1, 0, -810, scale);
+    drawCelAt(ctx, 'guard', 0, 0, -810, scale);
+    const fight = this.fightArt();
+    if (fight) {
+      ctx.translate(0, -810);
+      ctx.scale(scale, scale);
+      if (!layers.bitten) drawUnbitten(ctx, fight);
+      if (layers.rabbit) drawRabbitFight(ctx, fight, fighting(this.hung, this.tugs));
+      drawDrops(ctx, this.hung, this.tugs);
+    } else if (layers.rabbit) drawCelAt(ctx, 'guard', 1, 0, -810, scale);
     ctx.restore();
   }
 
@@ -1308,7 +1444,7 @@ export class OrchardScene implements Scene {
       const caught = still ? 1 : clamp01(o.clock / CATCH_SECONDS);
       const recoil = still ? 0 : Math.sin(Math.PI * smooth((o.clock - .12) / .26));
       if (caught < 1) this.drawAttack(ctx, this.interceptedAt, caught, this.onGuard(this.guardPlace(1, recoil, shiver, still), ...JAWS_ON_ARM));
-      this.drawGuard(ctx, this.guardPlace(smooth(caught), recoil, shiver, still), { arm: true, rabbit: caught === 1 });
+      this.drawGuard(ctx, this.guardPlace(smooth(caught), recoil, shiver, still), { bitten: caught === 1, rabbit: caught === 1 });
       return;
     }
 
@@ -1332,8 +1468,9 @@ export class OrchardScene implements Scene {
       if (!still && hasCels('guard') && hasCels('tumble')) {
         // The arm drops away; the rabbit, torn off where it hung, tumbles over the grass on its painted cels.
         const start = this.guardPlace(1, 0, 0, false);
-        start.rot = 0;
-        if (drop < 1) this.drawGuard(ctx, { x: start.x - drop * 160, y: start.y + drop * drop * 860, rot: -drop * .5 }, { arm: true, rabbit: false });
+        const fight = this.fightArt();
+        if (!fight) start.rot = 0;
+        if (drop < 1) this.drawGuard(ctx, { x: start.x - drop * 160, y: start.y + drop * drop * 860, rot: start.rot - drop * .5 }, { bitten: true, rabbit: false });
         const [x0, y0, x1, y1] = TUMBLE_ON_ARM.guardBox;
         const from = this.onGuard(start, (x0 + x1) / 2, (y0 + y1) / 2);
         // The cel is drawn so the rabbit of its first frame is exactly as large as on the arm.
@@ -1341,8 +1478,14 @@ export class OrchardScene implements Scene {
         const frame = t < .06 ? 0 : Math.min(5, 1 + Math.floor((t - .06) / .94 * 5));
         ctx.save();
         ctx.translate(lerp(from.x, FLUNG.x, t), lerp(from.y, FLUNG.y, t) - Math.sin(t * Math.PI) * 190);
-        ctx.rotate(t * 1.6);
-        drawFlyingCel(ctx, 'tumble', frame, 0, 0, onArm * lerp(1, FLUNG.size, t));
+        ctx.rotate(start.rot + t * 1.6);
+        if (fight && frame === 0) {
+          // It leaves the arm in the very pose it was fighting in.
+          const size = 810 / CELS.guard.cellH * lerp(1, FLUNG.size, t);
+          ctx.scale(size, size);
+          ctx.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+          drawRabbitFight(ctx, fight, fighting(this.hung, this.tugs));
+        } else drawFlyingCel(ctx, 'tumble', frame, 0, 0, onArm * lerp(1, FLUNG.size, t));
         ctx.restore();
       } else if (!still) {
         if (drop < 1) this.drawSprite(ctx, 'orchard_arm_guard', -34 - drop * 160, STAGE_H + 92 + drop * drop * 860, 810, { ax: 0, ay: 1, rot: -drop * 0.5 });
@@ -1511,6 +1654,11 @@ export class OrchardScene implements Scene {
     }
   }
 
+  /** What shakes him shakes all he sees. */
+  private jolt(ctx: CanvasRenderingContext2D): void {
+    if (!calmMotion()) ctx.translate(Math.sin(this.time * 49) * this.shake, Math.sin(this.time * 61) * this.shake * .64);
+  }
+
   render(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
@@ -1518,12 +1666,13 @@ export class OrchardScene implements Scene {
     const shown = !(this.phase === 'outro' && this.ending === 'throat' && this.phaseTime > 1.5);
     if (shown) {
       ctx.save();
-      if (!calmMotion()) ctx.translate(Math.sin(this.time * 49) * this.shake, Math.sin(this.time * 61) * this.shake * .64);
+      this.jolt(ctx);
       // He comes to on his back under the apple tree: the branches, and no plate with the rabbit painted back in it.
-      if (this.phase === 'card' && this.ending === 'maimed') this.drawShot(ctx, CANOPY, { zoom: 1.08 + (calmMotion() ? 0 : 0.04 * (1 - Math.exp(-this.phaseTime / 10))), x: CX, y: CY }, 1);
+      if (this.phase === 'card' && this.ending === 'maimed') this.drawBranches(ctx, { zoom: 1.08 + (calmMotion() ? 0 : 0.04 * (1 - Math.exp(-this.phaseTime / 10))), x: CX, y: CY }, 1, this.phaseTime);
       else {
         if (this.canopy < 1) this.drawGround(ctx);
-        if (this.canopy > 0) this.drawCanopy(ctx, this.canopy);
+        // Looking anywhere but down.
+        if (this.canopy > 0) this.drawBranches(ctx, this.canopyView(), this.canopy, this.lookedUp);
       }
       const slide = -(this.cam.x - CX) * 0.5;
       this.atmo.drawBack(ctx, slide, this.phase === 'card' ? 0.5 : 1 - this.canopy * 0.6);
@@ -1533,6 +1682,7 @@ export class OrchardScene implements Scene {
       if (this.phase !== 'card') this.drawBody(ctx);
     }
     this.drawVeil(ctx);
+    if (this.phase !== 'card') this.drawClearApple(ctx);
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, BAR);

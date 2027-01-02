@@ -3049,5 +3049,135 @@
     "file": "sprites/news_studio.webp",
     "w": 1216,
     "h": 880
+  },
+  "shed_baker_face": {
+    "file": "sprites/shed_baker_face.webp",
+    "w": 512,
+    "h": 1078
+  },
+  "orchard_yard": {
+    "file": "sprites/orchard_yard.webp",
+    "w": 1024,
+    "h": 523
+  },
+  "orchard_stops": {
+    "file": "sprites/orchard_stops.webp",
+    "w": 1024,
+    "h": 792
+  },
+  "orchard_fight": {
+    "file": "sprites/orchard_fight.webp",
+    "w": 300,
+    "h": 690
+  },
+  "orchard_canopy": {
+    "file": "sprites/orchard_canopy.webp",
+    "w": 620,
+    "h": 466
+  },
+  "orchard_hand": {
+    "file": "sprites/orchard_hand.webp",
+    "w": 330,
+    "h": 376
+  },
+  "epic_wolf_howl": {
+    "file": "sprites/epic_wolf_howl.webp",
+    "w": 1150,
+    "h": 713
+  },
+  "epic_cub_alive": {
+    "file": "sprites/epic_cub_alive.webp",
+    "w": 340,
+    "h": 127
+  },
+  "epic_pack_reunion": {
+    "file": "sprites/epic_pack_reunion.webp",
+    "w": 560,
+    "h": 590
+  },
+  "intro_smoke": {
+    "file": "sprites/intro_smoke.webp",
+    "w": 1024,
+    "h": 916
+  },
+  "watch_room_life": {
+    "file": "sprites/watch_room_life.webp",
+    "w": 1024,
+    "h": 589
+  },
+  "finale_desk_shapes": {
+    "file": "sprites/finale_desk_shapes.webp",
+    "w": 1280,
+    "h": 977
+  },
+  "finale_desk_paint": {
+    "file": "sprites/finale_desk_paint.webp",
+    "w": 1024,
+    "h": 776
+  },
+  "finale_dawn_mist": {
+    "file": "sprites/finale_dawn_mist.webp",
+    "w": 520,
+    "h": 352
+  },
+  "finale_dawn_before": {
+    "file": "sprites/finale_dawn_before.webp",
+    "w": 740,
+    "h": 320
+  },
+  "finale_dawn_wind": {
+    "file": "sprites/finale_dawn_wind.webp",
+    "w": 200,
+    "h": 162
+  },
+  "townhall_sun": {
+    "file": "sprites/townhall_sun.webp",
+    "w": 512,
+    "h": 484
+  },
+  "garage_sun": {
+    "file": "sprites/garage_sun.webp",
+    "w": 512,
+    "h": 1050
+  },
+  "shed_sun": {
+    "file": "sprites/shed_sun.webp",
+    "w": 512,
+    "h": 1163
+  },
+  "shed_mower_sun": {
+    "file": "sprites/shed_mower_sun.webp",
+    "w": 512,
+    "h": 1159
+  },
+  "hardware_sun": {
+    "file": "sprites/hardware_sun.webp",
+    "w": 512,
+    "h": 373
+  },
+  "grocery_sun": {
+    "file": "sprites/grocery_sun.webp",
+    "w": 512,
+    "h": 541
+  },
+  "post_sun": {
+    "file": "sprites/post_sun.webp",
+    "w": 512,
+    "h": 914
+  },
+  "police_sun": {
+    "file": "sprites/police_sun.webp",
+    "w": 512,
+    "h": 789
+  },
+  "morning_wind": {
+    "file": "sprites/morning_wind.webp",
+    "w": 1024,
+    "h": 1104
+  },
+  "morning_wind_tall": {
+    "file": "sprites/morning_wind_tall.webp",
+    "w": 1024,
+    "h": 441
   }
 }

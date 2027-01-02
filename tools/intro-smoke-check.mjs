@@ -9,15 +9,20 @@ const [url, out] = process.argv.slice(2);
 if (out) await mkdir(out, { recursive: true });
 const browser = await launch();
 try {
-  for (const motion of ['no-preference', 'reduce']) {
+  // The last time without the sheet he is animated from: the painting, and the smoke that closes over it, as ever.
+  for (const [motion, bare] of [['no-preference', false], ['reduce', false], ['no-preference', true]]) {
     const page = await browser.newPage({ reducedMotion: motion, viewport: { width: 1280, height: 720 } });
+    if (bare) await page.route('**/intro_smoke*.webp', route => route.abort());
     await page.addInitScript(() => localStorage.setItem('putrid-swarm.warned', '1'));
     await page.goto(url);
     await page.locator('.menu button').first().waitFor({ state: 'attached' });
-    await page.evaluate(async () => {
-      const { sprite } = await import('/src/engine/assets.ts');
-      window.introArtReady = () => !!sprite('plate_title_desk') && !!sprite('plate_smoke') && !!sprite('fx_smoke');
-    });
+    await page.evaluate(async bare => {
+      const [{ sprite }, { NEWS_ART }, { SMOKE_ART }] = await Promise.all([
+        import('/src/engine/assets.ts'), import('/src/render/newscast.ts'), import('/src/render/intro-smoke.ts')]);
+      // The set is on behind him: the shot needs the bulletin as well.
+      const art = ['plate_title_desk', 'fx_smoke', ...NEWS_ART, ...SMOKE_ART].filter(key => !(bare && key === 'intro_smoke'));
+      window.introArtReady = () => art.every(key => sprite(key));
+    }, bare);
     await page.waitForFunction(() => window.introArtReady());
     const hashes = [];
     for (const hz of [30, 60, 144]) {
@@ -83,8 +88,8 @@ try {
           return { clouds, image, still, skipped, cleared, card, clean, before, automatic, automaticClouds, held, started: !!fixture.started };
         } finally { Math.random = rand; }
       }, hz);
-      const reduced = motion === 'reduce';
-      assert.equal(result.clouds, reduced ? 0 : 93, JSON.stringify({ motion, hz, ...result, image: undefined }));
+      const reduced = motion === 'reduce', name = motion + (bare ? '-bare' : '');
+      assert.equal(result.clouds, reduced ? 0 : 93, JSON.stringify({ name, hz, ...result, image: undefined }));
       assert.equal(result.still, reduced);
       assert.equal(result.skipped > 0, !reduced);
       assert.equal(result.cleared + result.automaticClouds, 0);
@@ -92,8 +97,8 @@ try {
       assert.ok(result.card && result.before && result.automatic && result.held && result.started);
       const png = Buffer.from(result.image.split(',')[1], 'base64');
       hashes.push(createHash('sha256').update(png).digest('hex'));
-      if (out && hz === 60) await writeFile(join(out, 'smoke-' + motion + '.png'), png);
-      console.log(motion, hz + ' Hz', result.clouds + ' clouds', hashes.at(-1));
+      if (out && hz === 60) await writeFile(join(out, 'smoke-' + name + '.png'), png);
+      console.log(name, hz + ' Hz', result.clouds + ' clouds', hashes.at(-1));
     }
     assert.equal(new Set(hashes).size, 1);
     await page.close();

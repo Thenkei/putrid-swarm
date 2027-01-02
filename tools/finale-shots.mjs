@@ -6,7 +6,8 @@
 //   late     a house lost on night 5: the desk all the same, and the end screen's sentence for that night
 //   onearm   the same with one arm
 //   dawn     the seventh night held: the dawn that does not send them home, the song left early (a first
-//            record), then played again from the end screen to its last chord (a new record)
+//            record), then played again from the end screen to its last chord (a new record). It is long, and
+//            comes in two halves as well: `held`, then `encore`
 //   fates    the end screens of the orchard's three deaths, and a run saved as `won` before there was no winning
 //   title    the title screen, with its count of endings seen
 // Endings and records are kept from one branch to the next (storage is cleared once, at the start), so the
@@ -19,7 +20,7 @@ import { launch } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(process.argv[2] ?? 'shots');
-const BRANCHES = (process.argv[3] ?? 'desk,late,onearm,dawn,fates,title').split(',');
+const BRANCHES = (process.argv[3] ?? 'desk,late,onearm,dawn,fates,title').split(',').flatMap((branch) => (branch === 'dawn' ? ['held', 'encore'] : branch));
 const URL = process.argv[4] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const LANG = process.env.PS_LANG ?? 'fr';
 const JAM = process.env.PS_JAM === 'soft' ? 'soft' : 'hard';
@@ -38,13 +39,15 @@ page.on('console', (m) => {
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
 const wait = (ms) => page.waitForTimeout(ms);
 const shot = async (name) => {
+  // Between two scenes the screen is black, and on a busy machine it stays so longer than any wait.
+  await page.waitForFunction(() => document.querySelector('#ui').style.opacity === '1', null, { timeout: 30000 });
   await page.screenshot({ path: join(OUT, `${name}.png`) });
   console.log(`shot ${name}`);
 };
 const T =
   LANG === 'fr'
-    ? { cont: 'Continuer', night: 'Attendre la nuit', begin: 'Prendre le poste', encore: 'Rejouer le morceau', menu: 'Menu' }
-    : { cont: 'Continue', night: 'Wait for night', begin: 'Take the desk', encore: 'Play the song again', menu: 'Menu' };
+    ? { cont: 'Continuer', night: 'Attendre la nuit', begin: 'Prendre le poste', back: 'Reprendre la veille', encore: 'Rejouer le morceau', menu: 'Menu' }
+    : { cont: 'Continue', night: 'Wait for night', begin: 'Take the desk', back: 'Back to the desk', encore: 'Play the song again', menu: 'Menu' };
 const CHORD_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'];
 
 let fresh = true;
@@ -75,9 +78,15 @@ async function night(save) {
   await page.getByText(T.night, { exact: true }).click();
   await wait(1200);
   await page.getByText(T.begin, { exact: true }).click();
-  await wait(1500);
+  // Pressed while the evening is still fading out, the key would be lost.
+  await page.waitForSelector('.night-desk', { state: 'attached', timeout: 30000 });
   await page.keyboard.press('F4');
-  await page.waitForSelector('.finale', { state: 'attached', timeout: 240000 });
+  // The night stops for its own sequences and for whoever comes in: leave the one, turn the page of the other, go on.
+  const stop = page.getByRole('button', { name: T.back, exact: true }).or(page.locator('.night-beat button')).first();
+  for (const limit = Date.now() + 240000; !(await page.locator('.finale').count()); await wait(150)) {
+    if (Date.now() > limit) throw new Error('the night never ended');
+    if (await stop.count()) await stop.click({ timeout: 1000 }).catch(() => {});
+  }
 }
 
 /**
@@ -173,7 +182,7 @@ for (const branch of BRANCHES) {
   if (branch === 'desk') await deskAndEnd('f', saves.doomedEarly);
   if (branch === 'late') await deskAndEnd('g', saves.doomedLate);
   if (branch === 'onearm') await deskAndEnd('h', saves.doomedOneArm);
-  if (branch === 'dawn') {
+  if (branch === 'held') {
     await night(saves.lastEvening);
     await wait(1200);
     await shot('d-01-calm');
@@ -191,8 +200,12 @@ for (const branch of BRANCHES) {
     await play(first, 31, [{ at: 14, name: 'd-06-jam-line' }]);
     await bowOut('d-07');
     await swarmAndEnd('d-08');
-    // Again, from the end screen, and this time to the last chord: a new record.
-    await page.getByText(T.encore, { exact: true }).click();
+  }
+  if (branch === 'encore') {
+    const again = page.getByText(T.encore, { exact: true });
+    // By itself it has no end screen to start from: a week held long ago opens on one.
+    if (!(await again.count())) await open(saves.legacyWon);
+    await again.click();
     await page.waitForSelector('.jam-modes', { state: 'attached', timeout: 10000 });
     await wait(2000);
     await shot('d-09-encore-shed');

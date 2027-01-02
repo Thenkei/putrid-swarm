@@ -5,25 +5,16 @@
 
 import type { Sprite } from '../engine/assets';
 import { clamp01 } from '../core/math';
+import { nod, sway } from './alive';
+import { DEGREE, place, type Pieces, type Pivot } from './cutout';
 import { hash2, smoothstep } from './noise';
 import LAYOUT from './newscast.json';
 import VOICE from './newscast-voice.json';
 
-/** Where a piece is in its atlas, where its corner lies on the painting it was cut from, and how many times finer than it. */
-export type Piece = readonly [sx: number, sy: number, w: number, h: number, left: number, top: number, fine?: number];
-type Pivot = readonly [x: number, y: number];
-
-const PIECES = LAYOUT.anchor as unknown as Readonly<Record<string, Piece>>;
+const PIECES = LAYOUT.anchor as unknown as Pieces;
 const PIVOTS = LAYOUT.pivots as unknown as Readonly<Record<string, Pivot>>;
 /** Where her neck carries her head. */
 const NECK: Pivot = [478, 470];
-const DEGREE = Math.PI / 180;
-
-export function place(ctx: CanvasRenderingContext2D, art: Sprite, piece: Piece | undefined, dx = 0, dy = 0): void {
-  if (!piece) return;
-  const [sx, sy, w, h, left, top, fine = 1] = piece;
-  ctx.drawImage(art.img, sx, sy, w, h, left + dx, top + dy, w / fine, h / fine);
-}
 
 /** At the camera, aside to the picture beside her, off to somebody the camera does not show, down at her notes. */
 type Look = 'At' | 'Aside' | 'Off' | 'Down';
@@ -71,13 +62,6 @@ interface Pose {
   /** Painted pixels her brows are up. */
   readonly brows: number;
 }
-
-/** -1 to 1, never still and never twice the same: two slow waves that do not meet. */
-const sway = (t: number, rate: number, seed: number): number =>
-  (Math.sin(Math.PI * 2 * rate * t + seed * 1.7) + .6 * Math.sin(Math.PI * 2 * rate * 1.73 * t + seed * 4.1)) / 1.6;
-
-/** A nod starts a little before the syllable it leans on and takes its time to come back. */
-const nod = (since: number): number => smoothstep(-.1, .05, since) * (1 - smoothstep(.05, .5, since));
 
 function pose(t: number, acting: Acting): Pose {
   const at = acting.loop ? t % acting.loop : t;

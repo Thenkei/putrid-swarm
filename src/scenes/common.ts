@@ -6,7 +6,8 @@ import { DAY_HOURS } from '../core/data/locations';
 import { dayPeriod } from '../core/day-rhythm';
 import { smoothstep } from '../core/math';
 import { refugeWear } from '../core/refuge';
-import { drawWatchRoom } from '../render/refuge';
+import { brownout, drawWatchRoom } from '../render/refuge';
+import { drawWatchRoomLife, watchOpens } from '../render/watch-room-life';
 import { calmMotion } from '../render/lighting';
 import { epicFlag, mopedCargo } from '../core/epics';
 import { hasLeftArm } from '../core/orchard';
@@ -128,8 +129,13 @@ export const plateArt = (key: string | Picture, armless = false): string[] =>
   typeof key === 'string' ? [heroArt(key, armless)] : [key.plate, ...key.over];
 
 export function drawControlRoom(ctx: CanvasRenderingContext2D, state: GameState, zoom: number, time: number) {
-  const rect = drawPlate(ctx, 'plate_control_room', { zoom, focusY: .42, oneArmed: oneArmed(state) });
-  if (rect) drawWatchRoom(ctx, rect, refugeWear(state), time, calmMotion());
+  const armless = oneArmed(state);
+  const rect = drawPlate(ctx, 'plate_control_room', { zoom, focusY: .42, oneArmed: armless });
+  if (!rect) return;
+  const wear = refugeWear(state);
+  // What moves was cut from the painting that is shown, which is the one with both arms if its twin could not be had.
+  drawWatchRoomLife(ctx, rect, heroArt('plate_control_room', armless) !== 'plate_control_room', watchOpens(state.day) + time, brownout(wear.day, time));
+  drawWatchRoom(ctx, rect, wear, time, calmMotion());
 }
 
 /** Where a point of a plate (as a 0..1 fraction of the image) lands on the stage, for the same cover framing. */
