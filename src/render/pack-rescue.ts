@@ -1,17 +1,21 @@
 import { clamp01, smoothstep } from '../core/math';
 import { blend, felledCel, FRAME, glints, moveStride, ownGround, parent, plate, pup, risingCel, runningCel, straggler, thrownCel, WIDE, type Body, type Cel, type Shot, type Spot } from './moon-hollow';
-import { wolfLeapCel } from './moon-pack';
+import { wolfBreath, wolfLeapCel } from './moon-pack';
+import { attending, bearing, cubListens, howlBreath, howlCel, howlingParent, howlShot, listeningCub, moonlight, MOON_HOWL } from './pack-howl';
 
-// The parents take the three stragglers apart, the family meets, and goes. One clock runs it all:
+/** The close-up comes in the silence after the howl, and the rest follows from there. */
+const CLOSE = MOON_HOWL.over;
+
+// The parents take the three stragglers apart, the family meets, the father howls, and they go. One clock runs it all:
 // two blows each hold the picture for an instant, then the wide shot, a close one, and the wide shot again.
 export const RESCUE = {
   /** Eyes open in the dark before anything moves. */
   leap: .6, hit: .95, stop: .14,
   burst: 1.2, second: 1.62,
-  gather: 2.5, close: 4, wide: 7.2, look: 8.45, gone: 9.9,
+  gather: 2.5, close: CLOSE, wide: CLOSE + 3.2, look: CLOSE + 4.45, gone: CLOSE + 5.9,
 } as const;
 /** Hold the family together for the notebook photograph before anyone turns for the oak. */
-export const REUNION_AT = 5.2;
+export const REUNION_AT = CLOSE + 1.2;
 
 export interface RescueStart {
   readonly bodies: readonly Body[];
@@ -27,9 +31,9 @@ export const PACK_GONE_AT = RESCUE.gone + RESCUE.stop + SECOND_STOP;
 
 /** The moment of the staging shown after `elapsed` seconds: each blow holds its frame. */
 export function rescueMoment(elapsed: number, still = false): number {
-  // Six held pictures tell it when movement is reduced.
+  // Seven held pictures tell it when movement is reduced.
   if (still) return elapsed < .7 ? .5 : elapsed < 1.5 ? RESCUE.hit + .06 : elapsed < 2.6 ? RESCUE.second + .08
-    : elapsed < RESCUE.close ? RESCUE.close - .05 : elapsed < RESCUE.wide ? REUNION_AT : elapsed < RESCUE.gone ? RESCUE.look + .4 : RESCUE.gone;
+    : elapsed < 3.6 ? MOON_HOWL.gathered : elapsed < RESCUE.close ? MOON_HOWL.held : elapsed < RESCUE.wide ? REUNION_AT : elapsed < RESCUE.gone ? RESCUE.look + .4 : RESCUE.gone;
   const first = elapsed < RESCUE.hit ? elapsed : Math.max(RESCUE.hit, elapsed - RESCUE.stop);
   return first < RESCUE.second ? first : Math.max(RESCUE.second, first - SECOND_STOP);
 }
@@ -67,7 +71,8 @@ function behindOak(ctx: CanvasRenderingContext2D) {
 /** The left edge of the picture the rescue ends on, in the painting: the fallen lie whole on this side of it. */
 const LAST_LEFT = 300;
 
-/** The camera of the wide shots: it throws itself at each blow, breathes out, then leans towards the arch. */
+/** The camera of the wide shots: it throws itself at each blow, breathes out, goes up to the moon with the howl, and
+ * at the end leans towards the arch. */
 export function rescueShot(start: RescueStart, moment: number, from: Shot): Shot {
   const blows = rescueBlows(start), met = meeting(start);
   const onFirst: Shot = { x: blows.first.x + 20, y: blows.first.y - 6, zoom: 1.42 };
@@ -81,7 +86,7 @@ export function rescueShot(start: RescueStart, moment: number, from: Shot): Shot
   shot = blend(shot, onFirst, smoothstep(RESCUE.leap, RESCUE.hit, moment) ** 2);
   shot = blend(shot, onSecond, smoothstep(RESCUE.burst - .1, RESCUE.second, moment));
   shot = blend(shot, breath, smoothstep(RESCUE.second + .12, RESCUE.gather, moment));
-  return blend(shot, onFamily, smoothstep(RESCUE.gather + .2, RESCUE.close, moment));
+  return howlShot(blend(shot, onFamily, smoothstep(RESCUE.gather + .2, RESCUE.gather + 1.5, moment)), moment);
 }
 
 /** A straggler of the rescue: where it is, the cel of its fall or its flight once it is in one, how far off the ground
@@ -130,6 +135,7 @@ export function takenApart(start: RescueStart, t: number): Scattered[] {
 /** The wide shots of the rescue, in the units of the painting. */
 export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElement, start: RescueStart, moment: number, clock: number) {
   plate(ctx, image);
+  moonlight(ctx, moment);
   const t = moment, cast = roles(start.bodies), met = meeting(start);
   const leaving = t >= RESCUE.wide, d = t - RESCUE.wide;
   const figures: { y: number; draw: () => void }[] = [];
@@ -154,14 +160,17 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const lift = 78 * hop(leap) * (leap < 1 ? 1 : 0) + 26 * hop(chase) * (chase < 1 ? 1 : 0) + 9 * Math.abs(Math.sin(guard * Math.PI * 3)) * (guard < 1 ? 1 : 0)
       + 12 * Math.abs(Math.sin(out * Math.PI * 4)) * (out > 0 && out < 1 ? 1 : 0);
     const squash = leap >= 1 ? 1 - smoothstep(RESCUE.hit, RESCUE.hit + .34, t) : 0;
-    const face = out > 0 ? 1 : guard > 0 && guard < 1 ? (met.father.x > stood.x ? 1 : -1) : chase > 0 ? -1 : 1;
+    const face = out > 0 || guard >= 1 ? 1 : guard > 0 ? (met.father.x > stood.x ? 1 : -1) : chase > 0 ? -1 : 1;
     const pose = out > 0 ? (Math.sin(out * 7 * Math.PI) > .2 ? 2 : 1) : guard >= 1 ? 0 : leap < 1 || t < RESCUE.second + .7 ? 2 : 1;
     const tilt = leap < 1 ? -.34 + .42 * leap : 0;
     // The bound from the lair and the short one after the runner are painted leaps, each ending on the crouch.
     const chaseEnd = RESCUE.second + .55;
     const bound = running ? undefined : leap < 1 ? wolfLeapCel(leap) : chase > 0 && chase < 1 ? wolfLeapCel(chase)
       : t < RESCUE.hit + .34 ? wolfLeapCel(1, (t - RESCUE.hit) / .34) : chase >= 1 ? wolfLeapCel(1, (t - chaseEnd) / .13) : undefined;
-    if (out < 1) figures.push({ y: gone.y + .5, draw: () => parent(ctx, gone, 1.06 - .5 * out, face, pose, clock, lift, squash, tilt, running, bound) });
+    const howling = howlCel('father', t);
+    const { tall, lean, open } = bearing(t);
+    if (howling) figures.push({ y: gone.y + .5, draw: () => howlingParent(ctx, 'father', howling, gone, 1.06, { face, tall: tall * wolfBreath(clock), lean, open }) });
+    else if (out < 1) figures.push({ y: gone.y + .5, draw: () => parent(ctx, gone, 1.06 - .5 * out, face, pose, clock, lift, squash, tilt, running, bound) });
   }
 
   // The mother bursts out of the arch, then lowers her nose until the cub is there.
@@ -182,7 +191,10 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const pose = out > 0 ? (Math.sin(out * 6 * Math.PI) > .2 ? 2 : 1) : settle >= 1 ? 1 : 2;
     // Out of the arch in one painted leap, landing on the crouch.
     const bound = running ? undefined : burst < 1 ? wolfLeapCel(burst) : wolfLeapCel(1, (t - RESCUE.second) / .3);
-    if (out < 1) figures.push({ y: at.y, draw: () => parent(ctx, at, scale, face, pose, clock, lift * scale, squash, 0, running, bound) });
+    const raised = howlCel('mother', t);
+    const { tall, lean } = attending(t);
+    if (raised) figures.push({ y: at.y, draw: () => howlingParent(ctx, 'mother', raised, at, scale, { face, tall: tall * wolfBreath(clock), lean }) });
+    else if (out < 1) figures.push({ y: at.y, draw: () => parent(ctx, at, scale, face, pose, clock, lift * scale, squash, 0, running, bound) });
   }
 
   // The cub keeps low while it lasts, runs to them, and looks back once from the mouth of the arch.
@@ -194,12 +206,15 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
   const cubScale = mix(mix(mix(start.cub.scale, .86, run), .6, toArch), .44, slips);
   const cubMoving = (run > 0 && run < 1) || (toArch > 0 && toArch < 1) || (slips > 0 && slips < 1);
   const cubFace = looking ? -1 : leaving ? 1 : run > 0 && run < 1 ? (met.cub.x > start.cub.x ? 1 : -1) : run >= 1 ? met.cubFace : start.cub.x < 540 ? 1 : -1;
-  if (slips < 1) figures.push({ y: cubAt.y + .2, draw: () => pup(ctx, cubAt, cubScale, cubFace, clock, cubMoving, run > 0 ? 0 : .8, run > 0 ? 0 : 1) });
+  const listening = cubListens(t, met.cubFace > 0);
+  if (listening) figures.push({ y: cubAt.y + .2, draw: () => listeningCub(ctx, listening, cubAt, cubScale) });
+  else if (slips < 1) figures.push({ y: cubAt.y + .2, draw: () => pup(ctx, cubAt, cubScale, cubFace, clock, cubMoving, run > 0 ? 0 : .8, run > 0 ? 0 : 1) });
 
   ctx.save();
   if (leaving) behindOak(ctx);
   for (const figure of figures.sort((a, b) => a.y - b.y)) figure.draw();
   ctx.restore();
+  howlBreath(ctx, met.father, 1.06, cubAt, cubScale, t);
 
   // What waits in the dark is seen before it moves.
   const peer = smoothstep(.12, .45, t);

@@ -122,6 +122,9 @@ function cel(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number,
   ctx.restore();
 }
 
+/** How tall a standing wolf is drawn as it breathes, from its feet up. */
+export const wolfBreath = (time: number): number => 1 + Math.sin(time * 1.8) * .009;
+
 // Outlines stay in the cache between frames, including when the operator switches cameras.
 let body: Path2D, head: Path2D;
 /** A grown wolf, feet at (x, y). A `stride` (see wolfStride) puts a moving wolf on its prowl or its run; without
@@ -144,8 +147,7 @@ export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
   const sheet = sprite('epic_pack_art')?.img;
   if (sheet) {
     // The feet line up at y=491 in each painted cel. A small breath stays anchored there.
-    const breath = 1 + Math.sin(time * 1.8) * .009;
-    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale * breath);
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale * wolfBreath(time));
     ctx.drawImage(sheet, pose * 384, 0, 384, 505, -58, -147.3, 115.2, 151.5);
     ctx.restore();
     return;

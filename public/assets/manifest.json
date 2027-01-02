@@ -3079,5 +3079,10 @@
     "file": "sprites/orchard_hand.webp",
     "w": 330,
     "h": 376
+  },
+  "epic_wolf_howl": {
+    "file": "sprites/epic_wolf_howl.webp",
+    "w": 1150,
+    "h": 713
   }
 }

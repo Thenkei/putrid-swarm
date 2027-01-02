@@ -166,6 +166,7 @@ async function run(mode) {
     assert.equal(await button('Reprendre la veille').count(),0);
     await page.waitForTimeout(1050);await shot('charge');
     await page.waitForTimeout(1500);await shot('melee');
+    await page.waitForTimeout(1600);await shot('hurlement');
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).moonPrints?.some(p=>p.camera===2));
     await shot('famille');
     await button('Reprendre la veille').waitFor();
