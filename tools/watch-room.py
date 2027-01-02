@@ -618,6 +618,7 @@ BOAR = [(965.6, 153.8), (966.4, 151.4), (968.4, 149), (970, 146.4), (970.6, 143.
         (1034, 156), (1036.2, 159.6), (1036.6, 163.4), (1035.4, 167), (1031.6, 166.6), (1031.4, 163), (1028.4, 160), (1024, 157.8), (1021.4, 157.4), (1022.4, 161), (1020.6, 163), (1016, 161), (1013.6, 157.6),
         (1013, 154.2), (1008, 154), (1003, 153), (1002.6, 160), (1001, 164), (998.6, 163.6), (998.4, 159), (996.6, 155.6), (993.6, 154.4), (990.4, 156), (987, 160), (984.4, 162), (982.6, 160.4),
         (985.4, 156.4), (988.4, 152.2), (987, 151.2), (983, 153.8), (978, 156), (975, 158.2), (970.6, 158.8), (967.4, 157.4)]
+AT_ITS_SNOUT = [(962, 156.4), (967.2, 157.2), (970.6, 158.6), (975, 158), (978.2, 155.8), (983.4, 153.6), (986, 156), (982, 164), (962, 164)]
 # Where the two in the orchard are dark against the evening, each with the shadow at his feet, and where their heads are.
 STRAYS = {
     "strayLeft": [(966.5, 256), (972.8, 256), (973.4, 262), (974.6, 272.8), (970.8, 273.6), (971, 280), (978, 283), (977, 287), (966, 285.6), (958.4, 284), (959, 271.6), (958.4, 267), (961, 262), (966, 260)],
@@ -639,10 +640,16 @@ def gate(picture, sheet, who):
     band = rim(boar, 1.6, 4) * planted
     band = np.maximum(band, spread(area(SHAPE, [(964, 153), (970, 146), (977, 150), (984, 153), (976, 158.6), (968, 159)], 0), 1) * spread(boar, 1.6))
     soft = np.maximum(blurred(band, .6), band).clip(0, 1) * glass
-    yard = carried(picture, np.maximum(spread(solid(boar), 1.6), band), .6)
+    # As it lifts its head to listen, all the mud under its snout is seen.
+    lifts = spread(boar, 1.6) * ((984 - columns()) / 3).clip(0, 1) * glass
+    # The shade at its snout is on the mud, and stays there.
+    shade = area(SHAPE, AT_ITS_SNOUT, .4) * (1 - boar)
+    soft = np.maximum(soft, lifts) * (1 - shade)
+    mud = across(picture, spread(solid(boar), 2), .145, glass[..., 0] > .9)
+    yard = over(carried(picture, np.maximum(spread(solid(boar), 1.6), band), .6), mud, blurred(lifts, 1))
     sheet.add(f"{who}.yard", yard, soft, 0, 0)
     layers = Layers(sheet, who, picture, over(picture, yard, soft), tinted(picture, glass[..., 0] > .9))
-    line = darker(picture, layers.now, NIGHT, blurred(spread(solid(boar), 1.4), .5) * (1 - boar))
+    line = darker(picture, layers.now, NIGHT, blurred(spread(solid(boar), 1.4), .5) * (1 - boar) * (1 - shade))
     whole = np.maximum(boar, line)
     neck = ((columns() + (rows() - 140) * .25 - 983) / 9).clip(0, 1)
     layers.lay("boar", whole * planted * ((columns() - 977) / 4).clip(0, 1))
@@ -701,6 +708,10 @@ STEPS = (
 TRUNK = [(-3, -23.4), (-1.2, -24.6), (1.4, -24.4), (3.2, -22.2), (3.8, -18.4), (3.2, -12), (-1.8, -12), (-2.2, -16), (-3, -20)]
 
 
+# The creases of his coat, and its hem.
+FOLDS = ([(2.6, -21), (1.2, -18.6), (1.8, -15.6)], [(3, -17), (1.6, -15), (1, -13)], [(-1.9, -12.4), (.8, -11.9), (3.1, -12.4)])
+
+
 def passer_by(tint, sheet):
     """He is only ever drawn where he is paler than the garden, so the poles and the trellis stay in front of him."""
     size, left, up, large = (34 * LARGE, 20 * LARGE), 10, 31, LARGE
@@ -711,12 +722,14 @@ def passer_by(tint, sheet):
         far, near = (area(size, at(leg), .25 * large) for leg in reversed(step["legs"]))
         trunk, arm = area(size, at(TRUNK), .3 * large), area(size, at(step["arm"]), .25 * large)
         head = dot(-3 if looks else -3.4, -25.3, 1.95 if looks else 1.7, 2.3)
+        # His left side is towards the house and its light; what is in front of a part of him throws a shade on it.
         paint = np.full((*size, 3), 74, np.float32)
-        for mask, tone in ((far, 62), (near, 82), (trunk, 90), (head, 106), (arm, 108)):
-            paint = over(paint, np.full(3, tone, np.float32), mask)
-        # The lamp of the camera is above: the top of him is the palest.
-        rows_ = np.arange(size[0], dtype=np.float32)[:, None, None] / large - up
-        paint = paint * (1.2 - .02 * (rows_ + 28))
+        for mask, tone in ((far, 70), (near, 92), (trunk, 84), (head, 104), (arm, 96)):
+            lit = mask * (1 - np.roll(mask, (round(.9 * large), round(.9 * large)), (0, 1)))
+            paint = paint * (1 - .45 * blurred(np.roll(mask, round(.8 * large), 1), .3 * large))
+            paint = over(over(paint, np.full(3, tone, np.float32), mask), np.full(3, tone + 46, np.float32), blurred(lit, .15 * large) * mask)
+        for fold in FOLDS:
+            paint = ink(paint, at(fold), .55 * large, (48, 48, 48), .7, .2 * large)
         whole = np.maximum.reduce([far, near, trunk, head, arm])
         half = lambda picture: cv2.resize(blurred(picture, .26 * large), None, fx=2 / large, fy=2 / large, interpolation=cv2.INTER_AREA)
         paint = tint(half(paint))

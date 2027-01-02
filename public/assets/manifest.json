@@ -3103,7 +3103,7 @@
   "watch_room_life": {
     "file": "sprites/watch_room_life.webp",
     "w": 1024,
-    "h": 587
+    "h": 589
   },
   "finale_desk_shapes": {
     "file": "sprites/finale_desk_shapes.webp",

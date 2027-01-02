@@ -185,10 +185,10 @@ function drawGate(ctx: Ctx, art: Sprite, cut: Cut, time: number): void {
   place(ctx, art, cut('yard'));
   ctx.save();
   ctx.translate(...BOAR_FEET);
-  ctx.transform(1, 0, .05 * shove - .016 * listens, 1 + .016 * breath(time, 2.9) * smoothstep(0, 1, time), 0, 0);
+  ctx.transform(1, 0, .07 * shove - .02 * listens, 1 + .016 * breath(time, 2.9) * smoothstep(0, 1, time), 0, 0);
   ctx.translate(-BOAR_FEET[0], -BOAR_FEET[1]);
   place(ctx, art, cut('boar'));
-  hinged(ctx, art, cut('boarHead'), BOAR_NECK, (9 * listens - 7 * shove) * DEGREE, -1.6 * shove, .8 * shove);
+  hinged(ctx, art, cut('boarHead'), BOAR_NECK, (15 * listens - 11 * shove) * DEGREE, -2.2 * shove, 1.1 * shove);
   ctx.restore();
   veil(ctx, art, cut('yardVeil'), 1 - smoothstep(0, .5, time));
 }
@@ -252,6 +252,9 @@ export function inTheGarden(time: number): PasserBy | null {
   return { x: from - gone, gone, looks: since > COMES_IN + .25 && since < COMES_IN + waits - .2 };
 }
 
+/** The height of the ground he walks on: down to the corner of the fence, then along it, towards the house. */
+const pathAt = (x: number): number => 393 + (x > 965 ? .14 : -.06) * (x - 965);
+
 function drawGarden(ctx: Ctx, art: Sprite, time: number): void {
   const passer = inTheGarden(time);
   if (!passer) return;
@@ -261,7 +264,7 @@ function drawGarden(ctx: Ctx, art: Sprite, time: number): void {
   clipTo(ctx, GLASS.garden);
   // He is paler than the night and darker than the poles: he goes behind them.
   ctx.globalCompositeOperation = 'lighten';
-  place(ctx, art, PIECES[`passer${cel}`], passer.x, 393 + (passer.x - 965) * .14 - .8 * Math.abs(Math.sin(Math.PI * step)));
+  place(ctx, art, PIECES[`passer${cel}`], passer.x, pathAt(passer.x) - .8 * Math.abs(Math.sin(Math.PI * step)));
   ctx.restore();
 }
 
@@ -554,7 +557,7 @@ function drawWatcher(ctx: Ctx, art: Sprite, cut: Cut, armless: boolean, time: nu
   drawLight(ctx, art, cut, 'desk', light);
   if (lifts > 0) {
     place(ctx, art, cut('underFinger'));
-    hinged(ctx, art, cut('finger'), KNUCKLE[armless ? 'one' : 'two'], (armless ? -9 : -12) * DEGREE * lifts);
+    hinged(ctx, art, cut('finger'), KNUCKLE[armless ? 'one' : 'two'], (armless ? -12 : -18) * DEGREE * lifts);
   }
 }
 

@@ -211,6 +211,12 @@ describe('the screens', () => {
     for (const time of night) expect(Math.abs(wandering(time, 7, 6.1).at)).toBeLessThanOrEqual(1);
   });
 
+  it('have the boar dig and lift its head far enough to be seen from where the player sits', () => {
+    const snout = seconds(.05, 24).map((time) => cornersAt(time).get('two.boarHead')![3]![1]);
+    expect(Math.max(...snout) - snout[0]!, 'into the mud').toBeGreaterThan(3);
+    expect(snout[0]! - Math.min(...snout), 'up, to listen').toBeGreaterThan(4);
+  });
+
   it('never show the boar or the two in the orchard past the edge of their glass, where nothing would stop them', () => {
     const glass = LAYOUT.glass as unknown as Readonly<Record<'gate' | 'orchard', readonly Spot[]>>;
     for (const time of seconds(.2, 200)) {
